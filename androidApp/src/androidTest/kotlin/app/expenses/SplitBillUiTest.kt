@@ -48,7 +48,7 @@ class SplitBillUiTest {
         compose.openFormMore(); tap("split_toggle")
         for (name in listOf("Asha", "Ravi")) { tap("split_new_person"); type("new_person_name", name); tap("new_person_ok"); waitFor("split_person_$name") }
         compose.waitUntil(10_000) { has("split_summary") && textOf("split_summary").startsWith("You pay ₹300.00 of it; each of the 2 owes ₹300.00") }
-        tap("save"); waitFor("add")
+        compose.closeFormMore(); tap("save"); waitFor("add")
         runBlocking { container.write { ok ->
             val entries = ok.db.schemaQueries.recentEntries(10).executeAsList()
             assertEquals(1, entries.size, "one entry, not one per friend")
@@ -72,7 +72,7 @@ class SplitBillUiTest {
         newPerson("Asha", "split_new_person"); waitFor("split_amount_Asha"); type("split_amount_Asha", "250")
         newPerson("Ravi", "split_new_person"); waitFor("split_amount_Ravi"); type("split_amount_Ravi", "400")
         compose.waitUntil(10_000) { textOf("split_summary").startsWith("You pay ₹350.00 of it") }
-        tap("save"); waitFor("add")
+        compose.closeFormMore(); tap("save"); waitFor("add")
         runBlocking { container.write { ok ->
             val e = ok.db.schemaQueries.recentEntries(5).executeAsList().single()
             assertEquals(100_000L, e.amount_minor)
@@ -81,7 +81,7 @@ class SplitBillUiTest {
         // a different bill that Asha paid: the amount is your share, she is owed it, and no account of yours moves
         tap("add"); waitFor("amount"); type("amount", "300"); tap("category_chip_Food"); compose.openFormMore(); tap("split_toggle"); tap("split_mode_2"); tap("split_payer_Asha")
         compose.waitUntil(10_000) { textOf("split_summary").startsWith("You owe Asha") }
-        tap("save"); waitFor("add")
+        compose.closeFormMore(); tap("save"); waitFor("add")
         runBlocking { container.write { ok ->
             assertEquals(-100_000L, ok.store.balances().values.sumOf { it.minorUnits }, "only the first bill moved money out of your accounts; the one Asha paid moved none")
             assertEquals(2, ok.db.schemaQueries.recentEntries(5).executeAsList().size)

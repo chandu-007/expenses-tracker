@@ -46,7 +46,7 @@ class ForeignExpenseUiTest {
         compose.openFormMore(); tap("foreign_toggle"); tap("foreign_cur_USD"); type("foreign_amount", "25"); type("foreign_rate", "83.20")
         compose.waitUntil(10_000) { textOf("foreign_summary").startsWith("That is ₹2,080.00 from your account") }
         assertEquals("2080.00", textOf("amount"), "the amount follows what is worked out")
-        tap("save"); waitFor("add")
+        compose.closeFormMore(); tap("save"); waitFor("add")
         runBlocking { container.write { ok ->
             val e = ok.db.schemaQueries.recentEntries(5).executeAsList().single()
             assertEquals(208_000L, e.amount_minor, "what left the account"); assertEquals("INR", e.currency)
@@ -65,7 +65,7 @@ class ForeignExpenseUiTest {
         compose.openFormMore(); tap("foreign_toggle"); tap("foreign_cur_EUR"); type("foreign_amount", "100")
         assertTrue(textOf("foreign_summary").contains("does not look rates up"), textOf("foreign_summary"))
         type("foreign_rate", "90"); compose.waitUntil(10_000) { textOf("foreign_summary").startsWith("That is ₹9,000.00") }
-        tap("save"); waitFor("add")
+        compose.closeFormMore(); tap("save"); waitFor("add")
         tap("row_Hotel"); compose.waitUntil(10_000) { compose.onAllNodes(hasText("paid in EUR", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 }

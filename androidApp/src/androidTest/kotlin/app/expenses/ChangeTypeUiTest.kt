@@ -236,7 +236,8 @@ class ChangeTypeUiTest {
         tap("kind_EXPENSE"); waitGone("kind_change_note")
         tap("cancel"); tap("detail_back"); waitFor("add")
         tap("add"); waitFor("kind_EXPENSE")
-        assertTrue(has("kind_INCOME") && has("kind_TRANSFER") && has("kind_LOAN")); assertFalse(has("kind_REFUND")); assertFalse(has("kind_change_note"))
+        assertTrue(has("kind_INCOME") && has("kind_TRANSFER")); assertFalse(has("kind_LOAN"), "Loan left the type switch (D2): it is I gave / I got in Details"); assertFalse(has("kind_REFUND"))
+        compose.openFormMore(); assertTrue(has("loan_gave") && has("loan_got"), "the loan is recorded from the Details sheet"); compose.closeFormMore(); assertFalse(has("kind_change_note"))
         tap("kind_TRANSFER"); assertFalse(has("kind_change_note")); assertFalse(has("kind_change_problem"))
     }
 
@@ -246,14 +247,14 @@ class ChangeTypeUiTest {
     fun anExpenseExpectedBackIsRefusedInTheFormWithWhatToDoAndChangesNothing() {
         accounts(); seedExpense()
         db { ok -> ok.expects.set("e1", "Raj", null, amount) }
-        edit("e1"); node("expect_toggle").assertIsSelected()
-        tap("kind_TRANSFER"); waitGone("expect_toggle")
+        edit("e1"); compose.openFormMore(); node("expect_toggle").assertIsSelected(); compose.closeFormMore()
+        tap("kind_TRANSFER"); waitGone("expect_toggle") // the toggle is not offered for a transfer
         tap("save"); waitFor("kind_change_problem")
         node("kind_change_problem").assertTextEquals("Turn off \"I expect this back\" first: save the expense with it off, then change its type.")
         assertEquals(listOf("EXPENSE"), kinds()); assertEquals("e1", liveRows().single().id); assertTrue(db { ok -> ok.expects.get("e1") } != null)
         // back to expense: the message goes; switch the expectation off and save as it is; now the type can be changed
-        tap("kind_EXPENSE"); waitGone("kind_change_problem"); node("expect_toggle").assertIsSelected()
-        tap("expect_toggle"); tap("save"); waitFor("add")
+        tap("kind_EXPENSE"); waitGone("kind_change_problem"); compose.openFormMore(); node("expect_toggle").assertIsSelected()
+        tap("expect_toggle"); compose.closeFormMore(); tap("save"); waitFor("add")
         compose.waitUntil(10_000) { db { ok -> ok.expects.get("e1") } == null }
         edit("e1"); tap("kind_TRANSFER"); tap("save"); waitFor("add"); waitKinds("TRANSFER")
     }
@@ -270,7 +271,8 @@ class ChangeTypeUiTest {
         waitFor("amount"); assertFalse(has("kind_TRANSFER") || has("kind_EXPENSE") || has("kind_INCOME") || has("kind_REFUND"))
         tap("cancel"); waitFor("add")
         scenario!!.onActivity { androidx.lifecycle.ViewModelProvider(it)[LedgerViewModel::class.java].openEditor("l1") }; compose.continueToForm()
-        waitFor("loan_gave"); assertFalse(has("kind_TRANSFER") || has("kind_EXPENSE") || has("kind_INCOME") || has("kind_LOAN"))
+        waitFor("amount"); assertFalse(has("kind_TRANSFER") || has("kind_EXPENSE") || has("kind_INCOME") || has("kind_LOAN"))
+        compose.openFormMore(); waitFor("loan_gave"); node("loan_gave").assertIsSelected() // an existing loan shows it set in Details (l1 was money given)
     }
 
     @Test

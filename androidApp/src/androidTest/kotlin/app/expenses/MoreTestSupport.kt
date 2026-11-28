@@ -58,6 +58,19 @@ fun ComposeTestRule.openFormMore() {
     waitUntil(10_000) { hasTag("form_more_panel") }
 }
 
+/** Closes the Details sheet (Done) if it is open: while it is up it covers the form's lower part, so Save, the tiles and the chips are tapped after this. */
+fun ComposeTestRule.closeFormMore() {
+    if (hasTag("form_more_panel")) onNodeWithTag("details_done", useUnmergedTree = true).performClick()
+    waitUntil(10_000) { !hasTag("form_more_panel") }
+}
+
+/** D2: records a loan from the Details sheet: "I gave" or "I got" turns the entry into a loan (the old Loan tab) and closes the sheet, leaving who it was with to be chosen under the amount. */
+fun ComposeTestRule.chooseLoan(gave: Boolean) {
+    openFormMore()
+    onNodeWithTag(if (gave) "loan_gave" else "loan_got", useUnmergedTree = true).performScrollTo().performClick()
+    waitUntil(10_000) { !hasTag("form_more_panel") }
+}
+
 /** Chooses a category in the form: its tile when it is one of the tiles, else through "More". */
 fun ComposeTestRule.pickCategory(id: String) {
     if (!hasTag("category_chip_$id")) {

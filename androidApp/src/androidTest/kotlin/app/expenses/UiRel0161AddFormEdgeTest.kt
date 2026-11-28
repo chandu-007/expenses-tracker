@@ -57,7 +57,9 @@ class UiRel0161AddFormEdgeTest {
         // Slice 135: on API 26 the window can be narrower than the screen with the wallpaper (not black) beside it, and the form is short enough now that this row shows it: the colour is read only across the
         // keypad's own width, which is inside the window at every size
         val padNode = node("number_pad").fetchSemanticsNode()
-        left = maxOf(left, padNode.positionOnScreen.x.toInt() + 2); right = minOf(right, (padNode.positionOnScreen.x + padNode.size.width).toInt() - 2)
+        val padW = padNode.size.width; val padX = padNode.positionOnScreen.x.toInt()
+        // only the middle half of the keypad's width: on API 26 after a size change the window can still be narrower than the pad says and the wallpaper shows at its edge (seen at 360 dp); a control above the pad spans the middle
+        left = maxOf(left, padX + padW / 4); right = minOf(right, padX + padW * 3 / 4)
         val reference = shot.getPixel(left, bottom)
         fun fail(msg: String): String { java.io.File(context.getExternalFilesDir(null), "edge_failure_${label.replace(Regex("[^A-Za-z0-9]+"), "_")}.png").outputStream().use { shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; return msg }
         for (y in top..bottom) {

@@ -59,7 +59,7 @@ class LoansUiTest {
     fun lendingToANewPersonThenPartAndFullRepaymentKeepsTheBalanceRightAndIsNeverSpending() {
         launch()
         // lend 5,000 to a new person, through the add form
-        tap("add"); tap("kind_LOAN"); type("amount", "5000")
+        tap("add"); waitFor("amount"); compose.chooseLoan(gave = true); type("amount", "5000")
         newPerson(); type("new_person_name", "Chandu"); tap("new_person_ok")
         waitFor("person_chip_Chandu"); tap("account_menu"); tap("account_chip_Bank"); tap("save")
         waitFor("add")
@@ -91,7 +91,7 @@ class LoansUiTest {
     @Test
     fun borrowingShowsWhatIsOwedTheOtherWayAndAnUnusedPersonCanBeRemoved() {
         launch()
-        tap("add"); tap("kind_LOAN"); tap("loan_got"); type("amount", "800"); newPerson(); type("new_person_name", "Asha"); tap("new_person_ok")
+        tap("add"); waitFor("amount"); compose.chooseLoan(gave = false); type("amount", "800"); newPerson(); type("new_person_name", "Asha"); tap("new_person_ok")
         waitFor("person_chip_Asha"); tap("account_menu"); tap("account_chip_Cash"); tap("save"); waitFor("add")
         openLoans()
         node("loan_state_Asha").assertTextEquals("you owe"); node("loans_owe").assertTextContains("₹800.00", substring = true)
@@ -105,7 +105,7 @@ class LoansUiTest {
     @Test
     fun aLentEntryCanBeEditedFromThePersonsHistory() {
         launch()
-        tap("add"); tap("kind_LOAN"); type("amount", "1000"); newPerson(); type("new_person_name", "Ravi"); tap("new_person_ok")
+        tap("add"); waitFor("amount"); compose.chooseLoan(gave = true); type("amount", "1000"); newPerson(); type("new_person_name", "Ravi"); tap("new_person_ok")
         waitFor("person_chip_Ravi"); tap("account_menu"); tap("account_chip_Bank"); tap("save"); waitFor("add")
         openLoans(); tap("loan_row_Ravi"); waitFor("loan_balance")
         val id = entries().single().id

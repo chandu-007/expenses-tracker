@@ -54,7 +54,7 @@ class QuickEntryTest {
         compose.onNodeWithTag("account_menu", useUnmergedTree = true).performScrollTo().performClick(); compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("account_chip_$account"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }; compose.onNodeWithTag("account_chip_$account", useUnmergedTree = true).performClick()
         compose.onNodeWithTag("note").performTextInput(note)
         // The form scrolls; with the keyboard open the checkbox can be below the visible area.
-        if (asTemplate) { compose.openFormMore(); compose.onNodeWithTag("save_template").performScrollTo().performClick() }
+        if (asTemplate) { compose.openFormMore(); compose.onNodeWithTag("save_template").performScrollTo().performClick(); compose.closeFormMore() }
         compose.onNodeWithTag("save").performClick()
     }
 

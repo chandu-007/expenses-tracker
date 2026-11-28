@@ -19,6 +19,12 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -300,9 +306,8 @@ fun EntryFormScreen(
     val dateLabel = shortDateLabel(draft.occurredAt, zone)
     val split = EntryDrafts.isSplit(draft)
     val activeAccounts = accounts
-    // what is asked for only now and then is behind one "More": open at once for an entry that already has any of it
-    var moreOpen by rememberSaveable { mutableStateOf((restored ?: start).let { it.tags.isNotEmpty() || it.expectBack || it.foreignCode.isNotEmpty() || it.splitWith.isNotEmpty() || it.paidBy.isNotEmpty() || EntryDrafts.isSplit(it) }) }
-    LaunchedEffect(attachments.isNotEmpty()) { if (attachments.isNotEmpty()) moreOpen = true }
+    // what is asked for only now and then is in the Details sheet, closed when the form opens (an entry that has any of it says so on the chip: "Details · 2")
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     // "Usually Food for Chai": what earlier entries with this note were put under, asked a moment after the typing stops
     var usual by remember { mutableStateOf<UsualCategoryUi?>(null) }
     if (usualCategory != null) LaunchedEffect(draft.note, draft.kind) {
@@ -429,10 +434,6 @@ fun EntryFormScreen(
                 if (words != null) Text(words, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.testTag("amount_words"))
             }
             if (draft.kind == DraftKind.LOAN) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = draft.gave, onClick = { draft = draft.copy(gave = true) }, label = { Text("I gave") }, modifier = Modifier.testTag("loan_gave"))
-                    FilterChip(selected = !draft.gave, onClick = { draft = draft.copy(gave = false) }, label = { Text("I got") }, modifier = Modifier.testTag("loan_got"))
-                }
                 Text(if (draft.gave) "Gave to (lending, or paying someone back)" else "Got from (borrowing, or being paid back)", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     people.forEach { p -> FilterChip(selected = p.id == draft.personId, onClick = { draft = draft.copy(personId = p.id) }, label = { Text(p.name) }, modifier = Modifier.testTag("person_chip_${p.name}")) }
@@ -487,6 +488,8 @@ fun EntryFormScreen(
                 val day = dateOfMillis(draft.occurredAt, zone).toEpochDays().toLong()
                 tripWindows.firstOrNull { day >= it.startDay && day <= it.endDay }
             } else null
+            // what is set in the Details sheet, counted: tags, a category split, another currency, friends sharing, expecting it back, a loan, files, a quick entry
+            val detailsSet = listOf(draft.tags.isNotEmpty(), split, draft.foreignCode.isNotEmpty(), draft.splitWith.isNotEmpty() || draft.paidBy.isNotEmpty(), draft.expectBack, draft.kind == DraftKind.LOAN, attachments.isNotEmpty(), saveAsTemplate).count { it }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val accountName = activeAccounts.firstOrNull { it.id == draft.accountId }?.name ?: "Account"
                 Box {
@@ -505,9 +508,9 @@ fun EntryFormScreen(
                 )
                 tripHere?.let { t -> TripTagChip(t, on = !draft.noTripTag, showNote = false) { draft = draft.copy(noTripTag = !draft.noTripTag) } }
                 AssistChip(
-                    onClick = { moreOpen = !moreOpen },
-                    label = { Text(if (moreOpen) "Fewer details" else "Details", maxLines = 1) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("form_more").semantics { stateDescription = if (moreOpen) "Expanded" else "Collapsed" },
+                    onClick = { moreOpen = true },
+                    label = { Text(if (detailsSet > 0) "Details \u00B7 $detailsSet" else "Details", maxLines = 1) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("form_more").semantics { stateDescription = if (moreOpen) "Open" else if (detailsSet > 0) "$detailsSet set" else "None set" },
                 )
             }
             tripHere?.takeIf { draft.noTripTag }?.let { Text("Saved without the trip tag.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).testTag("trip_chip_note")) }
@@ -520,8 +523,47 @@ fun EntryFormScreen(
                 Text("Moving money between your own accounts is not spending or income: use it for an ATM withdrawal, paying a card bill, or topping up a wallet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            if (moreOpen) Column(Modifier.fillMaxWidth().testTag("form_more_panel"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (draft.kind == DraftKind.EXPENSE && !split) AssistChip(onClick = { draft = draft.copy(splits = listOf(SplitDraft(draft.category, ""), SplitDraft("", ""))) }, label = { Text("Split across categories") }, modifier = Modifier.testTag("split_start"))
+            }
+            if (origin != null) OriginSection(origin)
+            if (onHistory != null) {
+                OutlinedButton(onClick = onHistory, modifier = Modifier.testTag("history_open")) { Text("History of this entry") }
+            }
+            if (onRefund != null && draft.kind == start.kind) {
+                OutlinedButton(onClick = onRefund, modifier = Modifier.testTag("refund_start")) { Text("Record a refund for this expense") }
+            }
+        }
+    }
+    // The Details sheet, the app's one sheet (the Filters panel's: dimming and panel arrive and leave with motion, the short cross-fade under Reduce motion). Composed only while it is open, so the
+    // form's first frame and Add open are as they were; Back, Done, the dimmed form and the cross close it; it scrolls, and rises over the keyboard.
+    if (moreOpen) PlatformBackHandler(enabled = true) { moreOpen = false }
+    // (not even the AnimatedVisibility is composed until the sheet is first opened: the form's first frames carry nothing for it)
+    val sheetShown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    sheetShown.targetState = moreOpen
+    if (moreOpen || sheetShown.currentState || !sheetShown.isIdle) androidx.compose.animation.AnimatedVisibility(visibleState = sheetShown, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
+        DetailsSheet(onClose = { moreOpen = false }) {
+                // D2: a loan is recorded here. "I gave" and "I got" turn this entry into a loan exactly as the old Loan tab did (the same draft fields, the same save, the same Lent and borrowed page); pick who
+                // under the amount, where the loan's own block appears. Tapping the chosen one again turns it back into an expense. An entry that cannot become a loan (an existing expense) has no such row.
+                if (refundOf == null && draft.kind != DraftKind.REFUND && (start.id == null || start.kind == DraftKind.LOAN)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Lent or borrowed", style = MaterialTheme.typography.labelMedium)
+                    val isLoan = draft.kind == DraftKind.LOAN
+                    val canUndo = start.id == null
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(true to "I gave", false to "I got").forEach { (gave, label) ->
+                            val on = isLoan && draft.gave == gave
+                            FilterChip(
+                                selected = on,
+                                onClick = {
+                                    draft = if (on && canUndo) switchedKind(draft, start, DraftKind.EXPENSE, categories, activeAccounts, lastExpenseCategory, lastIncomeCategory)
+                                    else (if (isLoan) draft else switchedKind(draft, start, DraftKind.LOAN, categories, activeAccounts, lastExpenseCategory, lastIncomeCategory)).copy(gave = gave)
+                                    moreOpen = false
+                                },
+                                label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp).testTag(if (gave) "loan_gave" else "loan_got"),
+                            )
+                        }
+                    }
+                    Text("Money you lend or borrow is not spending or income. Choose who under the amount; it is kept on the Lent and borrowed page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (draft.kind == DraftKind.EXPENSE && !split) AssistChip(onClick = { draft = draft.copy(splits = listOf(SplitDraft(draft.category, ""), SplitDraft("", ""))); moreOpen = false }, label = { Text("Split across categories") }, modifier = Modifier.testTag("split_start"))
             // a new expense paid in another currency (travel): what was paid there and the rate you worked out; the app never looks a rate up
             if (draft.kind == DraftKind.EXPENSE && draft.id == null) {
                 var abroad by rememberSaveable { mutableStateOf(draft.foreignCode.isNotEmpty()) }
@@ -658,18 +700,45 @@ fun EntryFormScreen(
                 }
             }
 
-            }
-            }
-            if (origin != null) OriginSection(origin)
-            if (onHistory != null) {
-                OutlinedButton(onClick = onHistory, modifier = Modifier.testTag("history_open")) { Text("History of this entry") }
-            }
-            if (onRefund != null && draft.kind == start.kind) {
-                OutlinedButton(onClick = onRefund, modifier = Modifier.testTag("refund_start")) { Text("Record a refund for this expense") }
-            }
         }
     }
     }
+    }
+}
+
+/** The Details sheet: [content] under a handle and a title with Done, on the scrim, over the form. Same motion as the Filters panel; Reduce motion makes it a short cross-fade. */
+@Composable
+private fun androidx.compose.animation.AnimatedVisibilityScope.DetailsSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val reduce = LocalReduceMotion.current
+    val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().semantics { paneTitle = "Details"; isTraversalGroup = true }, contentAlignment = Alignment.BottomCenter) {
+        Box(
+            Modifier.fillMaxSize().animateEnterExit(
+                enter = androidx.compose.animation.fadeIn(tween(if (reduce) Motion.REDUCED_MS else Motion.SHEET_IN, easing = Motion.EaseOut)),
+                exit = androidx.compose.animation.fadeOut(tween(if (reduce) Motion.REDUCED_MS else Motion.CHIP, easing = Motion.EaseIn)),
+            ).background(Sheet.Scrim).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = "Close details", onClick = onClose).testTag("details_scrim"),
+        )
+        // it rises over the keyboard; at most nine tenths of what is left, and it scrolls inside that
+        val room = maxHeight
+        Surface(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().imePadding().heightIn(max = room * 0.9f).animateEnterExit(
+                enter = if (reduce) androidx.compose.animation.fadeIn(tween(Motion.REDUCED_MS)) else androidx.compose.animation.slideInVertically(tween(Motion.SHEET_IN, easing = Motion.EaseOut)) { rise } + androidx.compose.animation.fadeIn(tween(Motion.SHEET_IN, easing = Motion.EaseOut)),
+                exit = if (reduce) androidx.compose.animation.fadeOut(tween(Motion.REDUCED_MS)) else androidx.compose.animation.slideOutVertically(tween(Motion.CHIP, easing = Motion.EaseIn)) { rise } + androidx.compose.animation.fadeOut(tween(Motion.CHIP, easing = Motion.EaseIn)),
+            ).pointerInput(Unit) { detectTapGestures { } }.testTag("details_sheet"),
+            shape = Radius.SheetTop, color = MaterialTheme.colorScheme.surface, tonalElevation = Elevation.Chrome, shadowElevation = 12.dp,
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                SheetHandle()
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Details", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                    TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("details_done")) { Text("Done") }
+                }
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp).testTag("form_more_panel"),
+                    verticalArrangement = Arrangement.spacedBy(16.dp), content = content,
+                )
+            }
+        }
     }
 }
 

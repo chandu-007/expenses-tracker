@@ -124,14 +124,14 @@ class AttachmentsTest {
         launch(); tap("add"); waitFor("amount")
         val bytes = ByteArray(2_000) { (it * 3).toByte() }
         vm().stageAttachment(source("lightbill.jpg", bytes).toString())
-        waitFor("attachment_lightbill.jpg")
+        compose.openFormMore(); waitFor("attachment_lightbill.jpg") // the Details chip says a file is attached; the sheet shows it
         assertEquals(1, onDisk().size); assertEquals(0, db { ok -> ok.attachments.allIds().size }, "nothing is recorded until the entry exists")
         // closing the form throws the file away
-        compose.onNodeWithTag("cancel", useUnmergedTree = true).performClick(); waitFor("add")
+        compose.closeFormMore(); compose.onNodeWithTag("cancel", useUnmergedTree = true).performClick(); waitFor("add")
         compose.waitUntil(10_000) { onDisk().isEmpty() }
         // choosing it again and saving keeps it with the new entry
         tap("add"); waitFor("amount")
-        vm().stageAttachment(source("lightbill.jpg", bytes).toString()); waitFor("attachment_lightbill.jpg")
+        vm().stageAttachment(source("lightbill.jpg", bytes).toString()); compose.openFormMore(); waitFor("attachment_lightbill.jpg"); compose.closeFormMore()
         compose.onNodeWithTag("amount", useUnmergedTree = true).performTextInput("1842.50"); tap("save")
         waitFor("add"); compose.waitUntil(10_000) { db { ok -> ok.attachments.allIds().size } == 1 }
         val entry = db { ok -> ok.db.schemaQueries.recentEntries(5).executeAsList().single().id }
@@ -143,7 +143,7 @@ class AttachmentsTest {
     @Test
     fun aStagedFileCanBeRemovedAndTheTenFileLimitAppliesBeforeSaving() {
         launch(); tap("add"); waitFor("amount")
-        vm().stageAttachment(source("one.pdf", ByteArray(100)).toString()); waitFor("attachment_one.pdf")
+        vm().stageAttachment(source("one.pdf", ByteArray(100)).toString()); compose.openFormMore(); waitFor("attachment_one.pdf")
         tap("attachment_delete_one.pdf"); tap("attachment_remove_ok"); waitGone("attachment_one.pdf")
         compose.waitUntil(10_000) { onDisk().isEmpty() }
         for (i in 1..10) vm().stageAttachment(source("f$i.pdf", ByteArray(100)).toString())

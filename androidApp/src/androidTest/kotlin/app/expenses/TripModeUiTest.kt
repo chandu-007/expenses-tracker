@@ -183,7 +183,7 @@ class TripModeUiTest {
         // an edit of the note leaves the tag; the tag taken off in the editor stays off through the next edits
         editRow("row_Lunch"); type("note", "Lunch at the beach"); tap("save"); waitFor("add")
         assertEquals(listOf("Trip: Goa"), tagsOf(id))
-        editRow("row_Lunch at the beach"); tapUntil("tag_chip_Trip: Goa") { !has("tag_chip_Trip: Goa") }; tap("save"); waitFor("add")
+        editRow("row_Lunch at the beach"); compose.openFormMore(); tapUntil("tag_chip_Trip: Goa") { !has("tag_chip_Trip: Goa") }; compose.closeFormMore(); tap("save"); waitFor("add")
         assertTrue(tagsOf(id).isEmpty(), "taken off")
         editRow("row_Lunch at the beach"); type("note", "Beach lunch"); tap("save"); waitFor("add")
         assertTrue(tagsOf(id).isEmpty(), "and it stays off after the note is edited: the tag is added once, when the entry is made")

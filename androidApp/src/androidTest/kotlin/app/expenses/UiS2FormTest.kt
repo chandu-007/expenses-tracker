@@ -131,7 +131,7 @@ class UiS2FormTest {
         assertFalse(has("expect_toggle") || has("tag_input") || has("attachment_add") || has("foreign_toggle") || has("split_toggle") || has("split_start"), "none of it is composed until More is opened")
         compose.openFormMore()
         listOf("split_start", "foreign_toggle", "split_toggle", "expect_toggle", "tag_input", "attachment_add", "save_template").forEach { waitFor(it) }
-        tap("form_more"); waitGone("form_more_panel")
+        compose.closeFormMore() // Details is a sheet: Done closes it (the chip opens it)
     }
 
     @Test

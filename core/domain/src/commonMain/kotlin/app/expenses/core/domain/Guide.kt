@@ -48,8 +48,8 @@ object Guide {
             "add", "Add an expense in seconds", "The amount is all it takes. Sort it into a category, account and note now or later.",
             listOf(
                 "Tap Add on the home screen, type the amount here, and Save.",
-                "Choose Income, Transfer between your accounts, Refund, or Lent and borrowed at the top of the form.",
-                "Split one payment across categories, add tags or attach a photo of the bill.",
+                "Choose Income or Transfer between your accounts at the top of the form.",
+                "Details, the last chip under the note, holds the rest: split one payment across categories, add tags, attach a photo of the bill, or record money you lent or borrowed (I gave, I got).",
                 "Save a payment you repeat often as a template, and add it again in one tap.",
                 "Faster still: the home screen widget and the Quick Settings tile open this form directly.",
             ),
@@ -155,7 +155,7 @@ object Guide {
         ),
         GuideStep(
             "loans", "Lent and borrowed", "Keep track of who owes you and whom you owe.",
-            listOf("Add a person, then record money you gave or got.", "Repayments reduce what is owed; each person shows a running balance.", "None of it is counted as your own spending.", "An expense you expect back (switch on I expect this back in the Add form) waits here until the money comes. It still counts as spending until then."),
+            listOf("Add a person, then record money you gave or got (in the Add form: Details, then I gave or I got).", "Repayments reduce what is owed; each person shows a running balance.", "None of it is counted as your own spending.", "An expense you expect back (switch on I expect this back in the Add form) waits here until the money comes. It still counts as spending until then."),
             "More, then Lent and borrowed", GuideTarget.LOANS,
         ),
         GuideStep(
@@ -196,7 +196,7 @@ object Guide {
             listOf(
                 "Split with friends: share a bill equally, set what each owes, or say a friend paid. Only your share is spending; what friends owe shows under Lent and borrowed.",
                 "Paid in another currency: type what you paid there and the rate you worked out. The app never looks a rate up; the amount that left your account is that, and the foreign amount is kept beside it.",
-                "Both are options at the bottom of the Add form, under the account chips.",
+                "Both are in Details, the last chip under the note in the Add form.",
             ),
             "The Add button on Home", GuideTarget.ADD, since = 3,
         ),

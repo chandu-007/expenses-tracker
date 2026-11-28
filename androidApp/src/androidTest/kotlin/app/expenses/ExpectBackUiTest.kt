@@ -65,7 +65,7 @@ class ExpectBackUiTest {
         compose.openFormMore(); tap("expect_toggle"); waitFor("expect_note")
         node("expect_note").assertTextContains("still counts as spending", substring = true) // the reports say so, in the form
         type("expect_from", "the office"); type("expect_amount", "800")
-        tap("save"); waitFor("add")
+        compose.closeFormMore(); tap("save"); waitFor("add")
         val e = entries().single()
         val x = runBlocking { container.write { it.expects.get(e.id) } }!!
         assertEquals("the office", x.from); assertEquals(80_000L, x.expectedMinor); assertEquals(false, x.closed)
@@ -86,8 +86,8 @@ class ExpectBackUiTest {
         // edit: the toggle is on; choose Asha and save
         waitFor("add")
         scenario!!.onActivity { androidx.lifecycle.ViewModelProvider(it)[LedgerViewModel::class.java].openEditor(id) }; compose.continueToForm()
-        waitFor("expect_toggle"); node("expect_toggle").assertIsSelected()
-        tap("expect_person_Asha"); tap("save"); waitGone("expect_toggle")
+        compose.openFormMore(); waitFor("expect_toggle"); node("expect_toggle").assertIsSelected()
+        tap("expect_person_Asha"); compose.closeFormMore(); tap("save"); waitGone("expect_toggle")
         compose.waitUntil(10_000) { runBlocking { container.write { it.expects.get(id)?.personId } } != null }
         // the list says "from Asha"
         waitFor("waiting_banner"); tap("waiting_banner"); waitFor("waiting_section")
@@ -95,7 +95,7 @@ class ExpectBackUiTest {
         tap("loans_back"); compose.closeMore(); waitFor("add")
         // edit again and switch it off: it is forgotten and the chip goes
         scenario!!.onActivity { androidx.lifecycle.ViewModelProvider(it)[LedgerViewModel::class.java].openEditor(id) }; compose.continueToForm()
-        waitFor("expect_toggle"); tap("expect_toggle"); tap("save"); waitGone("expect_toggle")
+        compose.openFormMore(); waitFor("expect_toggle"); tap("expect_toggle"); compose.closeFormMore(); tap("save"); waitGone("expect_toggle")
         compose.waitUntil(10_000) { runBlocking { container.write { it.expects.get(id) } } == null }
         waitGone("waiting_banner")
     }
@@ -164,7 +164,7 @@ class ExpectBackUiTest {
         compose.waitUntil(10_000) { !has("expect_toggle") } // sharing hides it
         tap("split_toggle") // and takes it back
         waitFor("expect_toggle")
-        tap("kind_INCOME"); waitGone("expect_toggle")
+        compose.closeFormMore(); tap("kind_INCOME"); waitGone("expect_toggle")
         tap("cancel")
     }
 }
