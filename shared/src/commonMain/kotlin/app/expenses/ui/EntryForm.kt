@@ -25,6 +25,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -356,7 +357,7 @@ fun EntryFormScreen(
     // a phone-width column in the middle of a wide window (the form was one very wide column with a keypad 1,000 dp wide on an unfolded foldable)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Scaffold(
-        modifier = Modifier.widthIn(max = 560.dp).fillMaxHeight(),
+        modifier = Modifier.widthIn(max = 560.dp).fillMaxHeight().then(if (moreOpen) Modifier.semantics { hideFromAccessibility() } else Modifier),
         containerColor = Color.Transparent,
         topBar = {
             Column(Modifier.statusBarsPadding()) {
@@ -377,7 +378,7 @@ fun EntryFormScreen(
             val feel = rememberFeel()
             Column {
                 if (built is DraftResult.Problem && (draft.amountText.isNotEmpty() || draft.kind == DraftKind.TRANSFER || draft.kind == DraftKind.LOAN || split)) {
-                    Text(built.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("form_problem"))
+                    Text(built.message, style = MaterialTheme.typography.bodySmall, color = if (draft.kind == DraftKind.LOAN && draft.personId.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("form_problem"))
                 }
                 AnimatedVisibility(
                     visible = padOn && rest,
@@ -725,18 +726,24 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.DetailsSheet(onCl
                 enter = if (reduce) androidx.compose.animation.fadeIn(tween(Motion.REDUCED_MS)) else androidx.compose.animation.slideInVertically(tween(Motion.SHEET_IN, easing = Motion.EaseOut)) { rise } + androidx.compose.animation.fadeIn(tween(Motion.SHEET_IN, easing = Motion.EaseOut)),
                 exit = if (reduce) androidx.compose.animation.fadeOut(tween(Motion.REDUCED_MS)) else androidx.compose.animation.slideOutVertically(tween(Motion.CHIP, easing = Motion.EaseIn)) { rise } + androidx.compose.animation.fadeOut(tween(Motion.CHIP, easing = Motion.EaseIn)),
             ).pointerInput(Unit) { detectTapGestures { } }.testTag("details_sheet"),
-            shape = Radius.SheetTop, color = MaterialTheme.colorScheme.surface, tonalElevation = Elevation.Chrome, shadowElevation = 12.dp,
+            // the board's sheet: the card white (the dark and black themes' card), not the grey of a tonal lift; what is in it is drawn with the 3:1 outline (below)
+            shape = Radius.SheetTop, color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp, shadowElevation = 12.dp,
         ) {
+            // (a screen reader: the form behind is hidden from it, so its focus has only the sheet to go to, and the pane's title is announced. Moving the keyboard focus into the sheet was tried and
+            // dropped: on API 26 it brought the keyboard up when the sheet closed and took the number pad down)
+            // inside the sheet a chip's or a button's off-state outline is the theme's 3:1 outline, not the hairline (which is 1.2:1 on white: the controls read as bare text)
+            MaterialTheme(colorScheme = MaterialTheme.colorScheme.let { it.copy(outlineVariant = it.outline) }) {
             Column(Modifier.fillMaxWidth()) {
                 SheetHandle()
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Details", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                    Text("Details", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).testTag("details_title").semantics { heading() })
                     TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("details_done")) { Text("Done") }
                 }
                 Column(
                     Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp).testTag("form_more_panel"),
                     verticalArrangement = Arrangement.spacedBy(16.dp), content = content,
                 )
+            }
             }
         }
     }

@@ -68,7 +68,7 @@ class UiS136DetailsSheetTest {
         tap("form_more"); waitFor("details_sheet")
         listOf("form_more_panel", "details_done", "loan_gave", "loan_got", "split_start", "foreign_toggle", "split_toggle", "tag_input", "save_template").forEach { t -> assertTrue(has(t), "$t is in the Details sheet") }
         assertTrue(bounds("details_sheet").height <= context.resources.displayMetrics.heightPixels * 0.9f + 2f, "the sheet is at most nine tenths of the screen"); assertTrue(bounds("details_sheet").bottom >= bounds("save").bottom - 2f, "it rises from the bottom edge, over Save")
-        tap("details_done"); waitGone("details_sheet"); assertTrue(has("amount") && has("number_pad"), "the form is still there")
+        tap("details_done"); waitGone("details_sheet"); compose.waitUntil(10_000) { has("amount") && has("number_pad") }
     }
 
     @Test
@@ -128,5 +128,42 @@ class UiS136DetailsSheetTest {
         val soon = bounds("details_sheet").top; compose.mainClock.advanceTimeBy(2_000); val settled = bounds("details_sheet").top
         compose.mainClock.autoAdvance = true
         assertEquals(settled, soon, 1f, "under Reduce motion the sheet does not travel")
+    }
+
+    private fun hiddenFromReaders(tag: String): Boolean {
+        var n: androidx.compose.ui.semantics.SemanticsNode? = node(tag).fetchSemanticsNode()
+        while (n != null) { if (n.config.contains(SemanticsProperties.HideFromAccessibility)) return true; n = n.parent }
+        return false
+    }
+
+    /** TalkBack: while the sheet is up the form behind it is hidden from a screen reader and its pane is the only thing left to read; both are undone when it closes. */
+    @Test
+    fun whileTheSheetIsUpTheFormBehindItIsHiddenFromAScreenReaderAndItsPaneIsTheOnlyThingToRead() {
+        openAdd()
+        assertFalse(hiddenFromReaders("save"), "the form is read normally with the sheet closed")
+        tap("form_more"); waitFor("details_sheet")
+        compose.waitUntil(10_000) { hiddenFromReaders("save") }
+        assertTrue(hiddenFromReaders("amount") && hiddenFromReaders("note"), "the whole form is hidden")
+        assertFalse(hiddenFromReaders("details_done") || hiddenFromReaders("loan_gave"), "the sheet itself is read")
+        fun up(f: (androidx.compose.ui.semantics.SemanticsNode) -> Boolean): Boolean { var n: androidx.compose.ui.semantics.SemanticsNode? = node("details_sheet").fetchSemanticsNode(); while (n != null) { if (f(n)) return true; n = n.parent }; return false }
+        assertTrue(up { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Details" }, "the sheet is a pane with a title, announced when it arrives")
+        assertTrue(up { it.config.getOrNull(SemanticsProperties.IsTraversalGroup) == true }, "and one group to read")
+        tap("details_done"); waitGone("details_sheet")
+        compose.waitUntil(10_000) { !hiddenFromReaders("save") }
+    }
+
+    /** The sheet's controls are drawn: a chip or button off has the theme's 3:1 outline (not the 1.2:1 hairline) on the white card. */
+    @Test
+    fun theSheetsControlsHaveAVisibleOutlineOnTheCard() {
+        openAdd(); tap("form_more"); waitFor("details_sheet"); Thread.sleep(800)
+        val shot = instrumentation.uiAutomation.takeScreenshot()
+        fun lum(c: Int): Double { fun f(v: Int): Double { val x = v / 255.0; return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }; return 0.2126 * f(android.graphics.Color.red(c)) + 0.7152 * f(android.graphics.Color.green(c)) + 0.0722 * f(android.graphics.Color.blue(c)) }
+        fun ratio(a: Int, b: Int) = (maxOf(lum(a), lum(b)) + 0.05) / (minOf(lum(a), lum(b)) + 0.05)
+        listOf("loan_gave", "loan_got", "split_start", "foreign_toggle").forEach { t ->
+            val n = node(t).fetchSemanticsNode(); val x = (n.positionOnScreen.x + n.size.width / 2).toInt(); val top = n.positionOnScreen.y.toInt()
+            val card = shot.getPixel(x, top - 10)
+            var best = 1.0; for (dy in -5..5) best = maxOf(best, ratio(shot.getPixel(x, top + dy), card))
+            assertTrue(best >= 3.0, "$t has an edge of contrast ${"%.1f".format(best)}:1 against the card; it needs 3:1")
+        }
     }
 }
