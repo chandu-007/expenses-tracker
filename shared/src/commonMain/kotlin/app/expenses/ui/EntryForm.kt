@@ -349,6 +349,7 @@ fun EntryFormScreen(
         ) { DatePicker(state = picker) }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalFormFit provides rememberFormFit()) {
     Surface(
         modifier = Modifier.fillMaxSize(),
         shape = Sheet.Shape,
@@ -376,6 +377,7 @@ fun EntryFormScreen(
         // Pinned above the keyboard so Save is always reachable, however small the screen: the pad and the button are one layer that rises together.
         bottomBar = {
             val feel = rememberFeel()
+            val fitBar = LocalFormFit.current
             Column {
                 if (built is DraftResult.Problem && (draft.amountText.isNotEmpty() || draft.kind == DraftKind.TRANSFER || draft.kind == DraftKind.LOAN || split)) {
                     Text(built.message, style = MaterialTheme.typography.bodySmall, color = if (draft.kind == DraftKind.LOAN && draft.personId.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("form_problem"))
@@ -392,14 +394,18 @@ fun EntryFormScreen(
                 Button(
                     onClick = { if (built is DraftResult.Ok && exprComplete) { feel(Feel.SAVE); onSave(draft, saveAsTemplate) } },
                     enabled = built is DraftResult.Ok && exprComplete,
-                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 52.dp).testTag("save"),
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = fitDp(fitBar, 8f, 4f)).heightIn(min = fitDp(fitBar, 52f, 48f)).testTag("save"),
                 ) { Text(echo, maxLines = 2, textAlign = TextAlign.Center) }
             }
         },
     ) { padding ->
         // 0.16.1: the form scrolls under the pinned pad (or keyboard) and Save, so the top edge of whatever comes next could show as a sliver just above them; the last few dp of the
         // scrolling area fade out (the content's own pixels, whatever the colour behind), so a control is cut off softly or not at all, never as a thin strip
-        Column(Modifier.fillMaxSize().padding(padding).fadeBottomEdge(FORM_EDGE_FADE_DP.dp).testTag("form_scroll").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val formScroll = rememberScrollState()
+        // the soft edge is for a form that goes under the keypad; one that fits (no scroll) is not cut by anything and keeps its last control whole
+        val scrolls by remember(formScroll) { androidx.compose.runtime.derivedStateOf { formScroll.canScrollForward } }
+        val fit = LocalFormFit.current
+        Column(Modifier.fillMaxSize().padding(padding).then(if (scrolls) Modifier.fadeBottomEdge(FORM_EDGE_FADE_DP.dp) else Modifier).testTag("form_scroll").verticalScroll(formScroll).padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(fitDp(fit, 12f, 6f))) {
             if (kinds.size > 1) {
                 SegmentedChoice(
                     kinds.map { Segment(it, it.label, "kind_${it.name}") }, draft.kind,
@@ -415,7 +421,7 @@ fun EntryFormScreen(
                 if (kindChangeProblem != null && start.id != null && draft.kind != start.kind) Text(kindChangeProblem, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("kind_change_problem"))
             }
             if (refundOf != null) Text("Refund of $refundOf", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("refund_of"))
-            Column(Modifier.fillMaxWidth().heightIn(min = 78.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+            Column(Modifier.fillMaxWidth().heightIn(min = fitDp(fit, 78f, 68f)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                 val hide = LocalHideAmounts.current
                 // 450+120 small and what it comes to big (the board): the field is the expression, the figure under it is the answer; a plain amount is just the big field
                 val hasOp = expr.drop(1).any { it == '+' || it == '-' || it == '×' || it == '÷' }
@@ -426,7 +432,7 @@ fun EntryFormScreen(
                     fieldModifier = Modifier.focusRequester(focus).onFocusChanged { if (it.isFocused) { platform.trace("add: amount focused"); padOn = false } }.tourSpot("amount").testTag("amount"),
                 )
                 if (maths is AmountMath.Outcome.Value && maths.complete && amount != null && !hide && hasOp) CappedFontScale(LARGE_TEXT_SCALE) {
-                    MoneyText(amount.formatted(), style = NumberStyle.Hero.copy(fontSize = 48.sp, lineHeight = 54.sp), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("amount_result"))
+                    MoneyText(amount.formatted(), style = NumberStyle.Hero.copy(fontSize = (48f - 8f * fit).sp, lineHeight = (54f - 9f * fit).sp), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("amount_result"))
                 }
                 if (maths == AmountMath.Outcome.Error) Text("This cannot be worked out", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 4.dp).testTag("amount_problem"))
                 else if (draft.amountText.isNotEmpty() && amount == null) Text("Enter an amount with at most ${currency.minorUnitDigits} decimals", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 4.dp).testTag("amount_problem"))
@@ -705,6 +711,7 @@ fun EntryFormScreen(
     }
     }
     }
+    }
 }
 
 /** The Details sheet: [content] under a handle and a title with Done, on the scrim, over the form. Same motion as the Filters panel; Reduce motion makes it a short cross-fade. */
@@ -747,6 +754,26 @@ private fun androidx.compose.animation.AnimatedVisibilityScope.DetailsSheet(onCl
             }
         }
     }
+}
+
+/**
+ * How much the form tightens for a short window, 0 (a window [FIT_TALL_DP] tall or more: the sizes of the board) to 1 ([FIT_SHORT_DP] or less): gaps, tiles, the amount figure, the keypad's gaps and Save
+ * shrink with it so the note, the category grid and the chip row stay above the keypad on a 780 to 851 dp phone without a scroll. No control goes under its 48 dp target. Over 115% text the form
+ * scrolls as before (0). Read from the platform's window size, which is right in the first frame.
+ */
+internal val LocalFormFit = androidx.compose.runtime.compositionLocalOf { 0f }
+internal const val FIT_TALL_DP = 880f
+internal const val FIT_SHORT_DP = 780f
+internal fun fitDp(t: Float, tall: Float, short: Float): androidx.compose.ui.unit.Dp = (tall + (short - tall) * t).dp
+
+@Composable
+private fun rememberFormFit(): Float {
+    val info = androidx.compose.ui.platform.LocalWindowInfo.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val platform = platformWindowSizeDp()
+    val hDp = platform?.height?.value ?: (info.containerSize.height / density.density)
+    if (density.fontScale > 1.15f || hDp <= 0f) return 0f
+    return ((FIT_TALL_DP - hDp) / (FIT_TALL_DP - FIT_SHORT_DP)).coerceIn(0f, 1f)
 }
 
 /** The height of the soft edge above the pinned keypad and Save: fully opaque at the top of it, fully clear for the last [FORM_EDGE_CLEAR_DP], so a control's top edge that peeks out there is not seen. */
@@ -803,7 +830,7 @@ private fun AmountHero(
 ) {
     val colors = MaterialTheme.colorScheme
     // a plain amount is the big figure (stops growing at 54 sp by [MoneyText]'s rule: this is a field, so it is capped here); an expression is the small line over the answer
-    val size = if (small) 18.sp else when { expr.length > 18 -> 28.sp; expr.length > 11 -> 36.sp; else -> 48.sp }
+    val size = if (small) 18.sp else when { expr.length > 18 -> 28.sp; expr.length > 11 -> 36.sp; else -> (48f - 8f * LocalFormFit.current).sp }
     val style = NumberStyle.Hero.copy(fontSize = size, lineHeight = size * 1.15f, color = if (error) colors.error else if (small) colors.onSurfaceVariant else colors.onSurface, textAlign = TextAlign.Center)
     CappedFontScale(LARGE_TEXT_SCALE) {
         BasicTextField(
@@ -838,7 +865,7 @@ private fun NumberPad(onKey: (String) -> Unit) {
     val reduce = LocalReduceMotion.current
     CappedFontScale(HEADER_TEXT_SCALE) {
         // UI S9 (U-24): never wider than [WindowLayout.PAD_MAX_WIDTH_DP], centred (a 1,000 dp keypad on an unfolded foldable is a hard target); a phone's pad is narrower than that and unchanged
-        Column(Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = app.expenses.core.domain.WindowLayout.PAD_MAX_WIDTH_DP.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("number_pad"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = app.expenses.core.domain.WindowLayout.PAD_MAX_WIDTH_DP.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = fitDp(LocalFormFit.current, 4f, 2f)).testTag("number_pad"), verticalArrangement = Arrangement.spacedBy(fitDp(LocalFormFit.current, 6f, 3f))) {
             PadRows.forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { key ->
@@ -877,7 +904,8 @@ private fun CategoryTiles(
 ) {
     val picks = remember(offered, selected) { CategoryChoices.tiles(offered.map { it.id to it.uses }, selected.ifEmpty { null }) }
     val byId = remember(categories) { categories.associateBy { it.id } }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val fit = LocalFormFit.current
+    Column(verticalArrangement = Arrangement.spacedBy(fitDp(fit, 8f, 6f))) {
         if (optional) Text("Category (optional)", style = MaterialTheme.typography.labelMedium)
         if (suggestionLabel != null) AssistChip(onClick = onSuggestion, label = { Text(suggestionLabel, maxLines = 2) }, modifier = Modifier.testTag("income_suggestion"))
         if (usualLabel != null) AssistChip(onClick = onUsual, label = { Text(usualLabel, maxLines = 2) }, modifier = Modifier.testTag("usual_category"))
@@ -890,11 +918,11 @@ private fun CategoryTiles(
                 row.forEach { c ->
                     if (c != null) CategoryTile(c, displayName(categories, c), c.id == selected, Modifier.weight(1f)) { onPick(c.id) }
                     else Column(
-                        Modifier.weight(1f).heightIn(min = 64.dp).clip(Radius.M).border(1.dp, MaterialTheme.colorScheme.outlineVariant, Radius.M)
-                            .clickable(onClickLabel = "Show all categories", onClick = onMore).padding(horizontal = 4.dp, vertical = 6.dp).testTag("more_categories"),
+                        Modifier.weight(1f).heightIn(min = fitDp(fit, 64f, 52f)).clip(Radius.M).border(1.dp, MaterialTheme.colorScheme.outlineVariant, Radius.M)
+                            .clickable(onClickLabel = "Show all categories", onClick = onMore).padding(horizontal = 4.dp, vertical = fitDp(fit, 6f, 3f)).testTag("more_categories"),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.MoreHoriz, contentDescription = null) }
+                        Box(Modifier.size(fitDp(fit, 32f, 28f)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.MoreHoriz, contentDescription = null) }
                         Text("All ${offered.size}", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
                     }
                 }
@@ -907,16 +935,17 @@ private fun CategoryTiles(
 @Composable
 private fun CategoryTile(c: CategoryUi, name: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val fit = LocalFormFit.current
     Column(
-        modifier.heightIn(min = 64.dp).clip(Radius.M)
+        modifier.heightIn(min = fitDp(fit, 64f, 52f)).clip(Radius.M)
             .background(if (selected) colors.primaryContainer else colors.surfaceContainerLow)
             .border(1.dp, if (selected) colors.primary else colors.outlineVariant, Radius.M)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp).testTag("category_chip_${c.id}"),
+            .padding(horizontal = 4.dp, vertical = fitDp(fit, 6f, 3f)).testTag("category_chip_${c.id}"),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            CategoryAvatar(c.name, c.name, size = 32.dp)
+            CategoryAvatar(c.name, c.name, size = fitDp(fit, 32f, 28f))
             // not colour alone: the chosen tile has a check as well as its outline
             if (selected) Box(Modifier.align(Alignment.BottomEnd).size(16.dp).clip(Radius.Full).background(colors.primary), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(12.dp))

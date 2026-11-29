@@ -35,7 +35,11 @@ class UiS135AddLayoutTest {
     private var scenario: ActivityScenario<MainActivity>? = null
 
     @Before fun fresh() { runBlocking { container.startFresh(); container.write { it.templates.putSetting("welcome_dismissed", "1"); it.templates.putSetting("first_week_dismissed", "1") } } }
-    @After fun cleanUp() { compose.waitForIdle(); scenario?.close(); runBlocking { container.startFresh() } }
+    @After fun cleanUp() { compose.waitForIdle(); scenario?.close(); shell("wm size reset"); shell("wm density reset"); runBlocking { container.startFresh() } }
+    private fun shell(cmd: String) {
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd)).use { it.readBytes() }
+        Thread.sleep(if (cmd.startsWith("wm ")) 1_500 else 400)
+    }
 
     private fun has(tag: String) = compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun waitFor(tag: String) = compose.waitUntil(15_000) { has(tag) }
@@ -131,5 +135,32 @@ class UiS135AddLayoutTest {
         assertEquals(1, tops.size, "one row of chips: $tops (a phone narrower than about 390 dp may wrap it; this check is for the 393 dp the board is drawn for)")
         assertTrue(bounds("form_more").bottom <= bounds("number_pad").top, "Details shows above the pad")
         assertTrue(node("trip_chip").fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().joinToString(" ").startsWith("Tagged for Goa trip"))
+    }
+
+    /**
+     * 0.17.0 (the owner's read of the Play picture): at 100% text the note, the grid and the chip row sit whole above the keypad, with nothing to scroll, on the phone heights that are common: 393 x 851
+     * (1080 x 2340 at 440 dpi), 360 x 780, 412 x 915 and the 891 dp one the board was read at. The form tightens its gaps, tiles, figure and keypad gaps on a short window (FIT_*); no control goes under 48 dp.
+     */
+    @Test
+    fun theNoteTheGridAndTheChipsFitWholeAboveThePadAtTheCommonPhoneHeightsAndEveryTargetKeeps48dp() {
+        // (name, size, density): the emulator's panel is 1080 x 2340; a taller phone is a taller logical size
+        listOf(Triple("393 x 851", "1080x2340", 440), Triple("360 x 780", "1080x2340", 480), Triple("412 x 915", "1080x2400", 420), Triple("393 x 891", "1031x2340", 420)).forEach { (name, size, dpi) ->
+            shell("wm size $size"); shell("wm density $dpi")
+            launch(); tap("add"); waitFor("number_pad"); waitFor("form_more"); waitFor("account_menu"); compose.waitForIdle(); Thread.sleep(600)
+            val d = context.resources.displayMetrics.density
+            val scroll = node("form_scroll").fetchSemanticsNode()
+            val range = scroll.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)!!
+            fun bottomOf(tag: String) = node(tag).fetchSemanticsNode().let { it.positionOnScreen.y + it.size.height }
+            val padTop = node("number_pad").fetchSemanticsNode().positionOnScreen.y
+            listOf("note", "category_chip_Food", "category_chip_Health", "more_categories", "account_menu", "date", "form_more").forEach { t ->
+                assertTrue(bottomOf(t) <= padTop + 1f, "$name: $t ends at ${bottomOf(t) / d} dp, the pad begins at ${padTop / d} dp")
+            }
+            assertTrue(range.maxValue() <= 1f, "$name: the form scrolls (${range.maxValue() / d} dp more than fits); at 100% text it must not")
+            // the pad keys and every chip keep a 48 dp target, and the last control is clear of the soft edge: it is not drawn faded when nothing scrolls
+            (listOf("pad_7", "pad_back", "pad_times", "pad_divide", "pad_dot", "pad_00", "save", "account_menu", "date", "form_more", "amount_pad_toggle", "category_chip_Food", "more_categories", "kind_EXPENSE")).forEach { t ->
+                val n = node(t).fetchSemanticsNode(); assertTrue(n.size.height / d >= 47.9f, "$name: $t is ${n.size.height / d} dp high, a target is 48")
+            }
+            val pw = node("pad_divide").fetchSemanticsNode().size.width / d; assertTrue(pw >= 47.9f, "$name: divide is $pw dp wide")
+        }
     }
 }
