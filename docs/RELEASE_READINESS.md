@@ -319,7 +319,7 @@ Count: **478**.
 
 ## Release notes 0.17.0
 
-For the `bundlePlaySms` AAB 0.17.0, versionCode 47 (`redesign-0.17`, release commit `fffb3ae`; content since 0.16.1: Slices 129 to 136, the redesign of Home, Add, the Activity tab, colours and fonts). Android only. Counted on 2026-11-29 with `printf %s "<text>" | wc -m` on exactly the text in the block (no trailing newline). Both are at most 480 characters.
+For the `bundlePlaySms` AAB 0.17.0, versionCode 47 (second pass, product tip `419bbbb` on `main`: the first-pass files `fffb3ae` are superseded; the notes below are unchanged; content since 0.16.1: Slices 129 to 136, the redesign of Home, Add, the Activity tab, colours and fonts). Android only. Counted on 2026-11-29 with `printf %s "<text>" | wc -m` on exactly the text in the block (no trailing newline). Both are at most 480 characters.
 
 ### (a) Open testing (testers have 0.16.1)
 
