@@ -402,8 +402,8 @@ fun EntryFormScreen(
         // 0.16.1: the form scrolls under the pinned pad (or keyboard) and Save, so the top edge of whatever comes next could show as a sliver just above them; the last few dp of the
         // scrolling area fade out (the content's own pixels, whatever the colour behind), so a control is cut off softly or not at all, never as a thin strip
         val formScroll = rememberScrollState()
-        // the soft edge is for a form that goes under the keypad; one that fits (no scroll) is not cut by anything and keeps its last control whole
-        val scrolls by remember(formScroll) { androidx.compose.runtime.derivedStateOf { formScroll.canScrollForward } }
+        // the soft edge is for a form that scrolls under the keypad (at any scroll position, its end included: the last control is then just above the pad); one that fits has nothing under the pad and keeps its last control whole
+        val scrolls by remember(formScroll) { androidx.compose.runtime.derivedStateOf { formScroll.maxValue > 0 } }
         val fit = LocalFormFit.current
         Column(Modifier.fillMaxSize().padding(padding).then(if (scrolls) Modifier.fadeBottomEdge(FORM_EDGE_FADE_DP.dp) else Modifier).testTag("form_scroll").verticalScroll(formScroll).padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(fitDp(fit, 12f, 6f))) {
             if (kinds.size > 1) {
