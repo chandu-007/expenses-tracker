@@ -317,6 +317,38 @@ Count: **478**.
 
 (b) is the 0.16.0 production text unchanged.
 
+## Release notes 0.17.0
+
+For the `bundlePlaySms` AAB 0.17.0, versionCode 47 (`redesign-0.17`, release commit `fffb3ae`; content since 0.16.1: Slices 129 to 136, the redesign of Home, Add, the Activity tab, colours and fonts). Android only. Counted on 2026-11-29 with `printf %s "<text>" | wc -m` on exactly the text in the block (no trailing newline). Both are at most 480 characters.
+
+### (a) Open testing (testers have 0.16.1)
+
+```
+• New look: teal accent, new fonts, calmer cards
+• Home leads with "Left to spend" and a pace bar
+• Activity tab replaces Search
+• Add: one note field that also reads "chai 20 yesterday", a 4×2 category grid, a live sum
+• Details sheet: tags, split, receipts, I gave / I got for loans
+• Expenses show without a minus sign
+```
+Count: **321**.
+
+### (b) Production (users have 0.10.6)
+
+```
+• New look: teal, new fonts; Home shows "Left to spend"
+• Activity tab for search; expenses without a minus
+• New Add: keypad sums, "chai 20 yesterday", Details with I gave / I got
+• Travel mode: trips tag their own spending
+• To review: Expense, Income or Transfer
+• Card bill payments recognised
+• Charts you can drag or read as a table
+• Budget shows what bills due will take
+• Test a backup before you need it
+• Black dark theme, high contrast, foldable panes
+```
+Count: **463**.
+
 ---
 
 ## 6. Release checklist for this release

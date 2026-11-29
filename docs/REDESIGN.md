@@ -118,3 +118,5 @@ Estimate: 55 to 78 engineer-days including tests; about 3 to 4 weeks at the pace
 | 0.20 | P14 Money tools (10 screens) · P15 first run, empty, hidden, over, 200%, dark · P16 widgets (Android, iPhone Swift) · P17 iPhone checks · P18 release pictures and gate | 18–27 |
 
 P1 first: every later package uses its tokens and components. P4 (Add) is the riskiest change (about 100 test files use the `add` tag).
+
+**Status (2026-11-29).** 0.17 is built, gated and ready to upload: P1 to P4 are done (Slices 129 to 136), released as Android 0.17.0 (47) and iPhone 0.17.0 (44) from `redesign-0.17` commit `fffb3ae`, with the gate in `docs/PHASE2_PROGRESS.md` ("Release 0.17.0 integration"). Open before 0.18: the Reports and Search scroll cost on the frame logger (more frames over 100 ms than 0.16.1 on the emulator, no phone baseline), the Add chip row on phones shorter than about 890 dp, and TalkBack for the redesigned screens. 0.18 starts with P5 (entry detail).

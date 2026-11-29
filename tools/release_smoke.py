@@ -191,9 +191,9 @@ def tap_save():
 def open_form_more():
     """The form keeps split, another currency, friends, expect back, tags, receipts and the quick entry behind one "More" chip (UI S2): opens it unless it is open."""
     screen.refresh()
-    if screen.find(text="Fewer options"):
+    if screen.find(text="Done"):
         return
-    scroll_to_and_tap("the form's More chip", "More")
+    scroll_to_and_tap("the form's Details chip", "Details")  # 0.17: Details opens a sheet (Done closes it)
 
 
 def screen_size():
@@ -332,7 +332,7 @@ def step_add_expense():
     if not typed or "123" not in typed.text:
         raise StepFailed(f"the amount field does not show 123 after typing it. Visible: {screen.texts()[:40]}")
     # a note, so that Search (which looks in notes and merchants, not in amounts) can find the entry
-    scroll_to_and_tap("the note field", "Note or merchant")
+    scroll_to_and_tap("the note field", "What for? Try \u201cchai 20 yesterday\u201d")
     sh("input", "text", NOTE)
     time.sleep(0.8)
     if not form_open():
@@ -365,7 +365,7 @@ def wait_home_top():
 
 
 def step_search():
-    tap("the Search tab", text="Search")
+    tap("the Activity tab", text="Activity")
     field = wait_for("the search field", cls="EditText", timeout=20)
     tap_xy(*field.centre)
     time.sleep(0.5)
@@ -514,6 +514,10 @@ def step_save_quick_entry():
     # the bill-photo step can leave its (empty) form open under the keyboard: close it first, or Add would tap the form's own tag button
     for _ in range(3):
         screen.refresh()
+        if screen.find(text="Done") and screen.find(text="Details"):  # 0.17: the Details sheet of the bill-photo step is still open
+            tap("Done", text="Done")
+            time.sleep(0.8)
+            screen.refresh()
         if screen.find(desc="Cancel") and save_node():
             tap("Cancel", text="Cancel")
             time.sleep(1)
@@ -532,7 +536,7 @@ def step_save_quick_entry():
     time.sleep(0.4)
     sh("input", "text", QUICK_AMOUNT)
     time.sleep(0.6)
-    scroll_to_and_tap("the note field", "Note or merchant")
+    scroll_to_and_tap("the note field", "What for? Try \u201cchai 20 yesterday\u201d")
     sh("input", "text", QUICK_NOTE)
     time.sleep(0.6)
     if not form_open():
@@ -555,8 +559,10 @@ def step_save_quick_entry():
         raise StepFailed(f"the 'Save as a quick entry' checkbox never came on screen. Visible: {screen.texts()[:40]}")
     tap_xy(*box.centre)
     time.sleep(0.6)
+    tap("Done", text="Done")  # the Details sheet covers Save
+    time.sleep(0.8)
     tap_save()
-    wait_for(f"the quick entry {QUICK_NOTE} on Home", text=f"{QUICK_NOTE} ₹{QUICK_AMOUNT}.00", timeout=20)
+    wait_for(f"the quick entry {QUICK_NOTE} on Home", text=f"{QUICK_NOTE} \u00b7 ₹{QUICK_AMOUNT}", timeout=20)
 
 
 def find_in_picker(text, low=0.2, tries=16):
@@ -640,7 +646,7 @@ def step_widget_eye():
 def search_count(term, amount):
     """How many rows of the app's Search for [term] show [amount]."""
     launch_app()
-    tap("the Search tab", text="Search")
+    tap("the Activity tab", text="Activity")
     field = wait_for("the search field", cls="EditText", timeout=20)
     tap_xy(*field.centre)
     time.sleep(0.5)
