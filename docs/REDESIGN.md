@@ -122,3 +122,51 @@ P1 first: every later package uses its tokens and components. P4 (Add) is the ri
 **Status (2026-11-29).** 0.17 is built, gated and ready to upload: P1 to P4 are done (Slices 129 to 136), released as Android 0.17.0 (47) and iPhone 0.17.0 (44) from `redesign-0.17` commit `fffb3ae`, with the gate in `docs/PHASE2_PROGRESS.md` ("Release 0.17.0 integration"). Open before 0.18: the Reports and Search scroll cost on the frame logger (more frames over 100 ms than 0.16.1 on the emulator, no phone baseline), the Add chip row on phones shorter than about 890 dp, and TalkBack for the redesigned screens. 0.18 starts with P5 (entry detail).
 
 **Status update (2026-11-30).** 0.17.0 was reworked before upload: the Add form now adapts to short windows (a test at 393 x 851, 360 x 780, 412 x 915 and 391 x 891 asserts that the note, the grid and the chip row sit above the keypad) and the "Reports and Search scroll cost" open item is closed (8-run frame A/B against 0.16.1: equal). Still open: TalkBack for the redesigned screens, a phone baseline for the frame figures, and the fonts' ~10-20% median-frame cost on the emulator. See `docs/PHASE2_PROGRESS.md`, "Release 0.17.0, second pass".
+
+### 0.18 plan (approved by the owner, 2026-12-06)
+
+Branch `redesign-0.18` from `main` (`aa99824`). One slice at a time; after each slice: pictures in `../expenses_builds/redesign_build/<slice>/`, a `docs/PHASE2_PROGRESS.md` entry, stop for review. Surveys: P5 to P7 `local://p018-survey-a.md`, P8 to P10 `../expenses_builds/redesign_build/p018_survey_b.md`.
+
+**Decisions (owner approved every recommendation of both surveys).**
+
+| # | Decision |
+|---|---|
+| 1 | Entry: tapping the big amount or the date line opens the full form (`detail_edit` lives on that tap target). |
+| 2 | "Split with someone" opens the form with the Details sheet at "Split with friends". |
+| 3 | "This year" is the calendar year. |
+| 4 | Activity opens on this month's list only if the Search A/B shows no noticeable cost; otherwise the start page stays. |
+| 5 | "This month" is the calendar month; "This period" stays under Dates. |
+| 6 | Keep the "Save this search" button and its name dialog. |
+| 7 | Filters footer drops Reset (as the board); its test moves to Clear all. |
+| 8 | Reports keeps the budget line. |
+| 9 | Reports comparison wording is "₹X less than October by today", as on Home. |
+| 10 | A bar tap selects the month, with a "See entries" link. |
+| 11 | The "Bills took…" sentence leaves the screen; screen readers keep it on the stacked bar. |
+| 12 | Budget tile reads "₹1,448 held for 2 bills due"; the full sentence stays for screen readers. |
+| 13 | More always shows the To review and No category cards ("0 · All caught up"); Bills becomes a row "3 due this week". |
+| 14 | The backup row gets a small × that snoozes like Later. |
+| 15 | More subtitles come only from data already loaded. |
+| 16 | Privacy: "Free to use" is folded into the intro line. |
+| 17 | Privacy uses the board's OTP wording. |
+| 18 | "Never asks for" is read only from the installed app; iPhone keeps the App Privacy Report text and never claims Camera. |
+
+**Amendments.** Slice 142: the out and in totals, the count and the per-day totals come from ONE aggregate query (SUM out, SUM in, COUNT, per-day sums) over the same filter; the list stays capped or paged; speed-tested on the 100,000-entry ledger. Slice 149 runs the Home timing A/B and the Home to More frame rows, keeps `HomeNudges.moreNotice` (the signing notice outranks the backup one) and updates `docs/HOME_NUDGES.md:33`.
+
+**Slices.**
+
+| Slice | Scope | API 26 run |
+|---|---|---|
+| 137 | Entry detail layout (header with ⋯ menu, facts card, quiet list, Delete alone; rows still open the form) | yes (menu, dialog) |
+| 138 | Entry: change in place (category, account, tags, note, receipt) | yes |
+| 139 | Entry: merchant year total and "See all" | no |
+| 140 | To review frame: headline, sticky "Add all N · ₹X", "All caught up" | yes |
+| 141 | To review card: chips, one-line reason, other states restyled | yes |
+| 142 | Activity page: title, chips, summary line, day totals from one aggregate query, month default per decision 4 | yes |
+| 143 | Filters sheet: chip rows, Transfers and Refunds, "Show N entries" | yes |
+| 144 | Saved and recent searches on focus, fold state, A/B | yes |
+| 145 | Reports chrome and summary | no |
+| 146 | Reports bars | no |
+| 147 | Reports "Where it went" (stacked bar) | no |
+| 148 | Budget | no |
+| 149 | More regroup (with the Home A/B) | yes |
+| 150 | Privacy merge (D3) | no |
