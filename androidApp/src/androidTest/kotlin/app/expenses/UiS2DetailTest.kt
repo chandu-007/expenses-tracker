@@ -153,4 +153,56 @@ class UiS2DetailTest {
         val shown = node("detail_insight").fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)!!.joinToString("") { it.text }
         assertFalse(shown.any { it.isDigit() }, "no digit of a hidden amount is on screen: '$shown'")
     }
+
+    // ---- Slice 137: the board's layout (rows, quiet list, Delete alone, the figure and the ⋯ menu open the form) ----
+
+    @Test
+    fun everyRowOfTheFactsCardOpensTheFormAndCancelComesBackToTheDetail() {
+        spend("e1", 120, "Food", "Cafe")
+        launch(); compose.openEntryDetail("row_Cafe")
+        for (row in listOf("detail_category_change", "detail_account_change", "detail_tags_change", "detail_receipt_change")) {
+            tap(row); waitFor("amount"); tap("cancel"); waitFor("detail_edit"); waitGone("amount")
+        }
+    }
+
+    @Test
+    fun theFigureAndTheMoreMenuOpenTheFormAndTheMenuHoldsTheOtherActions() {
+        spend("e1", 120, "Food", "Cafe")
+        launch(); compose.openEntryDetail("row_Cafe")
+        tap("detail_more"); waitFor("detail_menu_edit"); assertTrue(has("detail_menu_duplicate") && has("detail_menu_history"), "the menu offers Duplicate and Edit history too")
+        tap("detail_menu_edit"); waitFor("amount"); waitGone("detail_more")
+        tap("cancel"); waitFor("detail_edit")
+        tap("detail_more"); waitFor("detail_menu_duplicate"); tap("detail_menu_duplicate"); waitFor("save")
+    }
+
+    @Test
+    fun theQuietListHoldsSplitRefundDuplicateAndHistoryAndDeleteStandsAloneBelowIt() {
+        spend("e1", 120, "Food", "Cafe")
+        launch(); compose.openEntryDetail("row_Cafe")
+        for (tag in listOf("detail_split", "refund_start", "detail_duplicate", "history_open")) waitFor(tag)
+        val y = { tag: String -> node(tag).fetchSemanticsNode().boundsInRoot.top }
+        compose.onNodeWithTag("detail_delete", useUnmergedTree = true).performScrollTo()
+        assertTrue(y("detail_delete") > y("history_open"), "Delete is below the quiet list")
+        assertFalse(has("detail_edit_button"), "there is no bottom bar with an Edit button")
+    }
+
+    @Test
+    fun splitWithSomeoneOpensTheFormWithItsDetailsSheetUp() {
+        spend("e1", 120, "Food", "Cafe")
+        launch(); compose.openEntryDetail("row_Cafe")
+        tap("detail_split"); waitFor("details_sheet"); waitFor("amount")
+    }
+
+    @Test
+    fun anIncomeWithNoNoteAsksForOneAndReceiptsAreRowsWithAnAttachAnotherLine() {
+        runBlocking { container.write { ok ->
+            ok.store.save(Income(EntryId("i1"), System.currentTimeMillis(), AccountId("cash"), Money(500_000, inr), CategoryId("income:salary")), EntryDetails())
+            ok.attachments.add("att1", "i1", "slip.pdf", "application/pdf", 1_000, "h")
+        } }
+        launch(); scenario!!.onActivity { androidx.lifecycle.ViewModelProvider(it)[LedgerViewModel::class.java].openEditor("i1") }
+        waitFor("detail_edit")
+        node("detail_note").assertTextContains("Add a note")
+        waitFor("attachment_open_slip.pdf"); node("detail_receipt").assertTextContains("Attach another")
+        assertFalse(has("detail_split"), "an income has no Split row")
+    }
 }

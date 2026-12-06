@@ -133,6 +133,13 @@ private fun tileColors(slotKey: String, style: CategoryStyle?): CategoryLook.Til
     }
 }
 
+/** The colour of a category's dot (beside its name on the entry detail): the glyph colour of its tile, so the dot and the tile agree. Null when [name] is not one of the person's categories. */
+@Composable
+internal fun categoryDot(name: String): Color? {
+    val style = LocalCategoryLooks.current[name] ?: return null
+    return tileColors(style.id, style).glyph.opaque()
+}
+
 private fun tileShape(size: Dp) = if (size >= 36.dp) Radius.M else Radius.S
 
 /**

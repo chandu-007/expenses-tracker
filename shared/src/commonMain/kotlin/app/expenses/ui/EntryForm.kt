@@ -246,6 +246,8 @@ fun EntryFormScreen(
     tripWindows: List<app.expenses.TripWindowUi> = emptyList(),
     /** What the person usually puts a payee like the note typed in under ("Usually Food for Chai"), or null: asked a moment after the note stops changing. */
     usualCategory: (suspend (note: String) -> UsualCategoryUi?)? = null,
+    /** The Details sheet is up when the form opens ("Split with someone" on the entry's detail). */
+    startWithDetails: Boolean = false,
 
 ) {
     var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(restored ?: start) }
@@ -308,7 +310,7 @@ fun EntryFormScreen(
     val split = EntryDrafts.isSplit(draft)
     val activeAccounts = accounts
     // what is asked for only now and then is in the Details sheet, closed when the form opens (an entry that has any of it says so on the chip: "Details · 2")
-    var moreOpen by rememberSaveable { mutableStateOf(false) }
+    var moreOpen by rememberSaveable { mutableStateOf(startWithDetails) }
     // "Usually Food for Chai": what earlier entries with this note were put under, asked a moment after the typing stops
     var usual by remember { mutableStateOf<UsualCategoryUi?>(null) }
     if (usualCategory != null) LaunchedEffect(draft.note, draft.kind) {

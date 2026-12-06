@@ -1,3 +1,4 @@
+// Entry detail (UI S2, laid out as the redesign board in Slice 137)
 package app.expenses.ui
 
 import androidx.compose.animation.AnimatedVisibility
@@ -11,8 +12,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.runtime.produceState
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -83,8 +96,9 @@ internal fun EntryDraft.flow(): Flow3 = when (kind) {
 }
 
 /**
- * The read-only detail of an entry (UI S2): tapping an entry opens this, not the editor. A glyph tile and the merchant, the amount big, its date and time, a card of the facts (category with "Change", account,
- * note, tags and what the kind adds), where it was read from, its history, and the actions: Edit (the form, as before), Duplicate and Delete (Home offers Undo). The tapped row grows into it
+ * The read-only detail of an entry (UI S2; laid out as the redesign board in Slice 137): tapping an entry opens this, not the editor. A glyph tile and the merchant, the amount big with its kind and date (the figure and
+ * the date are one tap that opens the form), one white card of the facts (category with its colour dot, account, tags, note, receipt: each row a tap that opens the form until Slice 138 changes them in place), where it was
+ * read from, a quiet list (Split with someone, Record a refund, Duplicate, Edit history) and Delete alone at the end (Home offers Undo). The ⋯ menu has "Edit all details". The tapped row grows into it
  * ([sharedContainer]); Back or Close leaves it. Amounts are drawn with this package's [Text] and [MoneyText], so Hide amounts masks them, and the spoken amount is the exact one.
  */
 @Composable
@@ -101,6 +115,8 @@ fun EntryDetailScreen(
     onHistory: (() -> Unit)?,
     onRefund: (() -> Unit)?,
     onOpenAttachment: (AttachmentUi) -> Unit,
+    /** "Split with someone": the form with its Details sheet open (an existing expense can be split into categories there). Null where there is no such row. */
+    onSplit: (() -> Unit)? = null,
     /** How the amount compares with what the person usually pays the same payee, asked once the detail is on screen (it never delays the open); null where the screen has no such source. */
     usualAmount: (suspend (entryId: String?, note: String, amountMinor: Long) -> UsualAmountUi?)? = null,
 ) {
@@ -121,26 +137,42 @@ fun EntryDetailScreen(
         else -> d.note.trim().ifEmpty { d.kind.label }
     }
     val sub = listOfNotNull(
-        when { EntryDrafts.isSplit(d) -> "Split"; d.kind == DraftKind.EXPENSE || d.kind == DraftKind.INCOME -> categoryName ?: "No category"; else -> d.kind.label },
+        // the kind is in the date line under the amount, so a loan or a transfer does not say it twice here
+        when { EntryDrafts.isSplit(d) -> "Split"; d.kind == DraftKind.EXPENSE || d.kind == DraftKind.INCOME -> categoryName ?: "No category"; else -> null },
         account(d.accountId).takeIf { d.kind != DraftKind.TRANSFER },
     ).joinToString(" · ")
-    Surface(Modifier.fillMaxSize().sharedContainer("entry:${d.id}"), shape = Sheet.Shape, color = MaterialTheme.colorScheme.surface) {
+    Surface(Modifier.fillMaxSize().sharedContainer("entry:${d.id}"), shape = Sheet.Shape, color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             SheetHandle(Modifier.testTag("sheet_handle"))
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            var menuOpen by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back")) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-                Text(d.kind.label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                Spacer(Modifier.weight(1f))
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("detail_more")) { Icon(Icons.Outlined.MoreVert, contentDescription = "More actions") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Edit all details") }, leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) }, onClick = { menuOpen = false; onEdit() }, modifier = Modifier.testTag("detail_menu_edit"))
+                        if (onDuplicate != null) DropdownMenuItem(text = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) }, onClick = { menuOpen = false; onDuplicate() }, modifier = Modifier.testTag("detail_menu_duplicate"))
+                        if (onHistory != null) DropdownMenuItem(text = { Text("Edit history") }, leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) }, onClick = { menuOpen = false; onHistory() }, modifier = Modifier.testTag("detail_menu_history"))
+                    }
+                }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // the tile, the merchant, what it was and the amount in the middle, as the mock-up has it
+                // the tile, the merchant, what it was and the amount in the middle, as the board has it
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     EntryTile(title, if (d.kind == DraftKind.EXPENSE || d.kind == DraftKind.INCOME) categoryName.orEmpty() else "", d.kind.name, size = 56.dp)
-                    Text(title, style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp).testTag("detail_title"))
-                    Text(sub, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("detail_sub"))
-                    CappedFontScale(LARGE_TEXT_SCALE) {
-                        SpokenAmount(amountText, flow, Modifier.padding(top = 8.dp)) { MoneyText(signedAmount(amountText, flow), style = NumberStyle.Hero, color = amountColor(flow), minFontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp), modifier = Modifier.testTag("detail_amount")) }
+                    Text(title, style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp).semantics { heading() }.testTag("detail_title"))
+                    if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("detail_sub"))
+                    // the figure and the date line are one tap target: they are not rows (the amount and the time have no picker of their own), so they open the whole form
+                    Column(
+                        Modifier.padding(top = 4.dp).clip(Radius.S).clickable(onClickLabel = "Edit amount and date", role = Role.Button, onClick = onEdit).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp).testTag("detail_edit"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CappedFontScale(LARGE_TEXT_SCALE) {
+                            SpokenAmount(amountText, flow) { MoneyText(signedAmount(amountText, flow), style = NumberStyle.Hero, color = amountColor(flow), minFontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp), modifier = Modifier.testTag("detail_amount")) }
+                        }
+                        Text(d.kind.label + " · " + formatMillis(d.occurredAt, "EEE, d MMM yyyy · HH:mm", zone), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("detail_date"))
                     }
-                    Text(formatMillis(d.occurredAt, "EEE, d MMM yyyy · HH:mm", zone), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("detail_date"))
                     insight?.let { u ->
                         val reduce = LocalReduceMotion.current
                         AnimatedVisibility(
@@ -159,51 +191,106 @@ fun EntryDetailScreen(
                     }
                 }
 
-                Column(Modifier.fillMaxWidth().standardCard().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    if (d.kind == DraftKind.EXPENSE || d.kind == DraftKind.INCOME) {
-                        FactRow("Category", if (EntryDrafts.isSplit(d)) d.splits.joinToString(" · ") { p -> (categories.firstOrNull { it.id == p.category }?.let { displayName(categories, it) } ?: "No category") + " " + (parseAmount(p.amountText, currency)?.formatted() ?: p.amountText) } else categoryName ?: "None", "detail_category", action = "Change" to onEdit)
+                // the facts: one white card, every row a tap that opens the form (Slice 138 makes them change in place)
+                val plain = d.kind == DraftKind.EXPENSE || d.kind == DraftKind.INCOME
+                val rows = buildList<@Composable () -> Unit> {
+                    if (plain) add {
+                        DetailRow("Category", "detail_category", onEdit) {
+                            if (EntryDrafts.isSplit(d)) RowValue(d.splits.joinToString(" · ") { p -> (categories.firstOrNull { it.id == p.category }?.let { displayName(categories, it) } ?: "No category") + " " + (parseAmount(p.amountText, currency)?.formatted() ?: p.amountText) }, "detail_category")
+                            else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val dot = categoryName?.let { categoryDot(it) }
+                                if (dot != null) Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+                                RowValue(categoryName ?: "None", "detail_category")
+                            }
+                        }
                     }
-                    FactRow(when (d.kind) { DraftKind.TRANSFER -> "From"; DraftKind.INCOME -> "Received in"; DraftKind.REFUND -> "Refunded to"; DraftKind.LOAN -> if (d.gave) "Paid from" else "Received in"; else -> "Account" }, account(d.accountId), "detail_account")
-                    if (d.kind == DraftKind.TRANSFER) FactRow("To", account(d.toAccountId), "detail_to_account")
-                    if (d.kind == DraftKind.LOAN && personName != null) FactRow(if (d.gave) "Gave to" else "Got from", personName, "detail_person")
-                    if (d.kind != DraftKind.EXPENSE && d.kind != DraftKind.LOAN && d.note.isNotBlank()) FactRow("Note", d.note.trim(), "detail_note")
-                    if (d.kind == DraftKind.LOAN && d.note.isNotBlank()) FactRow("Note", d.note.trim(), "detail_note")
-                    if (d.tags.isNotEmpty()) FactRow("Tags", d.tags.joinToString(", "), "detail_tags")
-                    if (d.expectBack) FactRow("Expecting back", listOfNotNull(people.firstOrNull { it.id == d.expectPersonId }?.name ?: d.expectFrom.takeIf { it.isNotBlank() }, d.expectAmount.takeIf { it.isNotBlank() }?.let { parseAmount(it, currency)?.formatted() }).joinToString(" · ").ifEmpty { "all of it" }, "detail_expect")
-                    if (d.kind == DraftKind.REFUND && form.refundOf != null) FactRow("Refund of", form.refundOf, "detail_refund_of")
+                    add { DetailRow(when (d.kind) { DraftKind.TRANSFER -> "From"; DraftKind.INCOME -> "Received in"; DraftKind.REFUND -> "Refunded to"; DraftKind.LOAN -> if (d.gave) "Paid from" else "Received in"; else -> "Paid from" }, "detail_account", onEdit) { RowValue(account(d.accountId), "detail_account") } }
+                    if (d.kind == DraftKind.TRANSFER) add { DetailRow("To", "detail_to_account", onEdit) { RowValue(account(d.toAccountId), "detail_to_account") } }
+                    if (d.kind == DraftKind.LOAN && personName != null) add { DetailRow(if (d.gave) "Gave to" else "Got from", "detail_person", onEdit) { RowValue(personName, "detail_person") } }
+                    // an expense's note is its name (the title above); every other kind has a note of its own
+                    if (d.kind != DraftKind.EXPENSE) add { DetailRow("Note", "detail_note", onEdit) { if (d.note.isNotBlank()) RowValue(d.note.trim(), "detail_note") else RowPrompt("Add a note", "detail_note") } }
+                    if (plain || d.tags.isNotEmpty()) add {
+                        DetailRow("Tags", "detail_tags", onEdit) {
+                            if (d.tags.isEmpty()) RowPrompt("Add tags", "detail_tags")
+                            else Text(d.tags.joinToString(", "), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.clip(Radius.Full).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp, vertical = 4.dp).testTag("detail_tags"))
+                        }
+                    }
+                    if (d.expectBack) add { DetailRow("Expecting back", "detail_expect", onEdit) { RowValue(listOfNotNull(people.firstOrNull { it.id == d.expectPersonId }?.name ?: d.expectFrom.takeIf { it.isNotBlank() }, d.expectAmount.takeIf { it.isNotBlank() }?.let { parseAmount(it, currency)?.formatted() }).joinToString(" · ").ifEmpty { "all of it" }, "detail_expect") } }
+                    if (d.kind == DraftKind.REFUND && form.refundOf != null) add { DetailRow("Refund of", "detail_refund_of", null) { RowValue(form.refundOf, "detail_refund_of") } }
+                    // receipts and files: each opens, then one line to add another (a photo or a file is picked in the form)
+                    attachments.forEachIndexed { i, a -> add { DetailRow(if (i == 0) "Receipt" else "", "detail_receipt_${a.id}", { onOpenAttachment(a) }, rowTag = "attachment_open_${a.name}") { Text("${a.name} · ${a.sizeText}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) } } }
+                    add { DetailRow(if (attachments.isEmpty()) "Receipt" else "", "detail_receipt", onEdit) { RowPrompt(if (attachments.isEmpty()) "Take a photo or attach" else "Attach another", "detail_receipt") } }
+                }
+                Column(Modifier.fillMaxWidth().standardCard()) {
+                    rows.forEachIndexed { i, row -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant); row() }
                 }
 
                 form.origin?.let { DetailOrigin(it) }
-                if (attachments.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Receipts and files", style = MaterialTheme.typography.titleSmall)
-                    attachments.forEach { a -> TextButton(onClick = { onOpenAttachment(a) }, modifier = Modifier.testTag("attachment_open_${a.name}")) { Text("${a.name} · ${a.sizeText}", maxLines = 1) } }
+
+                // the quiet list: what else can be done with this entry
+                if ((d.kind == DraftKind.EXPENSE && onSplit != null) || onRefund != null || onDuplicate != null || onHistory != null) Column(Modifier.fillMaxWidth().standardCard()) {
+                    val actions = buildList<@Composable () -> Unit> {
+                        if (d.kind == DraftKind.EXPENSE && onSplit != null) add { QuietRow(Icons.Outlined.Groups, "Split with someone", "detail_split", onSplit) }
+                        if (onRefund != null) add { QuietRow(Icons.Outlined.Replay, "Record a refund", "refund_start", onRefund) }
+                        if (onDuplicate != null) add { QuietRow(Icons.Outlined.ContentCopy, "Duplicate", "detail_duplicate", onDuplicate) }
+                        if (onHistory != null) add { QuietRow(Icons.Outlined.History, "Edit history", "history_open", onHistory) }
+                    }
+                    actions.forEachIndexed { i, row -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant); row() }
                 }
-                if (onHistory != null) OutlinedButton(onClick = onHistory, modifier = Modifier.testTag("history_open")) { Text("History of this entry") }
-                if (onRefund != null) OutlinedButton(onClick = onRefund, modifier = Modifier.testTag("refund_start")) { Text("Record a refund for this expense") }
-            }
-            HorizontalDivider()
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onEdit, modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("detail_edit")) {
-                    Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Edit")
+
+                // Delete stands alone at the very end, in red; Home offers Undo
+                TextButton(
+                    onClick = onDelete, modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp).testTag("detail_delete"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = Signal.over),
+                ) {
+                    Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                    Text("Delete entry", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 }
-                if (onDuplicate != null) FilledTonalIconButton(onClick = onDuplicate, modifier = Modifier.size(52.dp).testTag("detail_duplicate")) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Duplicate") }
-                FilledTonalIconButton(onClick = onDelete, modifier = Modifier.size(52.dp).testTag("detail_delete"), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "Delete")
-                }
+                Spacer(Modifier.navigationBarsPadding())
             }
         }
     }
 }
 
-/** One line of the facts card: the name small and the value, with an optional link at the end. */
+/**
+ * One row of the facts card (Slice 137): the name small at the left, the value, and a chevron when the row can be tapped. A tappable row opens the form as Edit does (from Slice 138 it changes the field in place);
+ * its tag is `<tag>_change`, the value carries `<tag>` itself. From 140% text the name goes over the value so neither is cut.
+ */
 @Composable
-private fun FactRow(label: String, value: String, tag: String, action: Pair<String, () -> Unit>? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun DetailRow(label: String, tag: String, onClick: (() -> Unit)?, rowTag: String = "${tag}_change", value: @Composable () -> Unit) {
+    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+    val base = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+    val rowModifier = (if (onClick != null) base.clickable(onClickLabel = if (rowTag.startsWith("attachment_open_")) "Open" else "Change ${label.lowercase()}", role = Role.Button, onClick = onClick).testTag(rowTag) else base).padding(horizontal = 16.dp, vertical = 8.dp)
+    val chevron: @Composable () -> Unit = { if (onClick != null) Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    if (stacked) Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag(tag))
+            if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            value()
         }
-        if (action != null) TextButton(onClick = action.second, modifier = Modifier.heightIn(min = 48.dp).testTag("${tag}_change")) { Text(action.first) }
+        chevron()
+    } else Row(rowModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
+        Box(Modifier.weight(1f)) { value() }
+        chevron()
+    }
+}
+
+/** The text of a row that has no value yet ("Add a note"): the accent, so it reads as the thing to tap. */
+@Composable
+private fun RowPrompt(text: String, tag: String) = Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag(tag))
+
+@Composable
+private fun RowValue(text: String, tag: String) = Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag(tag))
+
+/** One line of the quiet list under the facts: an icon, the action in words, a tap. */
+@Composable
+private fun QuietRow(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
     }
 }
 
