@@ -246,8 +246,6 @@ fun EntryFormScreen(
     tripWindows: List<app.expenses.TripWindowUi> = emptyList(),
     /** What the person usually puts a payee like the note typed in under ("Usually Food for Chai"), or null: asked a moment after the note stops changing. */
     usualCategory: (suspend (note: String) -> UsualCategoryUi?)? = null,
-    /** The Details sheet is up when the form opens ("Split with someone" on the entry's detail). */
-    startWithDetails: Boolean = false,
 
 ) {
     var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(restored ?: start) }
@@ -310,7 +308,7 @@ fun EntryFormScreen(
     val split = EntryDrafts.isSplit(draft)
     val activeAccounts = accounts
     // what is asked for only now and then is in the Details sheet, closed when the form opens (an entry that has any of it says so on the chip: "Details · 2")
-    var moreOpen by rememberSaveable { mutableStateOf(startWithDetails) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     // "Usually Food for Chai": what earlier entries with this note were put under, asked a moment after the typing stops
     var usual by remember { mutableStateOf<UsualCategoryUi?>(null) }
     if (usualCategory != null) LaunchedEffect(draft.note, draft.kind) {
@@ -572,7 +570,7 @@ fun EntryFormScreen(
                     }
                     Text("Money you lend or borrow is not spending or income. Choose who under the amount; it is kept on the Lent and borrowed page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (draft.kind == DraftKind.EXPENSE && !split) AssistChip(onClick = { draft = draft.copy(splits = listOf(SplitDraft(draft.category, ""), SplitDraft("", ""))); moreOpen = false }, label = { Text("Split across categories") }, modifier = Modifier.testTag("split_start"))
+                if (draft.kind == DraftKind.EXPENSE && !split && draft.splitWith.isEmpty()) AssistChip(onClick = { draft = draft.copy(splits = listOf(SplitDraft(draft.category, ""), SplitDraft("", ""))); moreOpen = false }, label = { Text("Split across categories") }, modifier = Modifier.testTag("split_start"))
             // a new expense paid in another currency (travel): what was paid there and the rate you worked out; the app never looks a rate up
             if (draft.kind == DraftKind.EXPENSE && draft.id == null) {
                 var abroad by rememberSaveable { mutableStateOf(draft.foreignCode.isNotEmpty()) }
@@ -999,7 +997,7 @@ private fun SplitEditor(draft: EntryDraft, categories: List<CategoryUi>, currenc
 
 /** Tags on this entry (tap one to take it off), the most-used existing tags to add with a tap, and a field for a new one. */
 @Composable
-private fun TagsEditor(tags: List<String>, suggestions: List<String>, onChange: (List<String>) -> Unit) {
+internal fun TagsEditor(tags: List<String>, suggestions: List<String>, onChange: (List<String>) -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     fun add(text: String) {

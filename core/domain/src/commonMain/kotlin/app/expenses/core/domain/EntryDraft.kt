@@ -46,7 +46,7 @@ data class EntryDraft(
     val personId: String = "",
     /** For [DraftKind.LOAN]: true when the money went to the person (lent, or paid back), false when it came from them (borrowed, or paid to you). */
     val gave: Boolean = true,
-    /** For a new expense: the people the bill is shared equally with (their ids). The whole amount leaves the account; only your share is spending, and each of them owes theirs. */
+    /** For an expense, new or saved: the people the bill is shared with (their ids). The whole amount leaves the account; only your share is spending, and each of them owes theirs. */
     val splitWith: List<String> = emptyList(),
     /** For a new expense paid in another currency: its code, what was paid in it and the rate chosen (units of the ledger's currency for one of it). The amount that left the account is worked out from these. */
     val foreignCode: String = "",
@@ -149,7 +149,7 @@ object EntryDrafts {
             val parts = if (d.category.isEmpty()) emptyList() else listOf(CategorySplit(CategoryId(d.category), amount))
             if (d.paidBy.isNotEmpty() && d.id == null) return DraftResult.Ok(FriendPaid(id, d.occurredAt, PersonId(d.paidBy), amount, if (d.category.isEmpty()) emptyList() else listOf(CategorySplit(CategoryId(d.category), amount))))
             val friends = d.splitWith.distinct()
-            if (friends.isEmpty() || d.id != null) return DraftResult.Ok(Expense(id, d.occurredAt, AccountId(d.accountId), amount, parts, original = original))
+            if (friends.isEmpty()) return DraftResult.Ok(Expense(id, d.occurredAt, AccountId(d.accountId), amount, parts, original = original))
             if (d.splitAmounts.isNotEmpty()) {
                 // each friend's part was typed: yours is what is left
                 val owed = friends.indices.map { i -> parseAmount(d.splitAmounts.getOrElse(i) { "" }, currency)?.minorUnits ?: return DraftResult.Problem("Enter what friend ${i + 1} owes.") }
@@ -159,6 +159,7 @@ object EntryDrafts {
             val (each, mine) = BillSplit.shares(amount.minorUnits, friends.size) ?: return DraftResult.Problem("That amount is too small to share between ${friends.size + 1} people.")
             return DraftResult.Ok(Expense(id, d.occurredAt, AccountId(d.accountId), amount, parts, listOf(Share(null, Money(mine, currency))) + friends.map { Share(PersonId(it), Money(each, currency)) }, original))
         }
+        if (d.splitWith.isNotEmpty()) return DraftResult.Problem("A bill shared with friends cannot also be split across categories.")
         val parts = ArrayList<CategorySplit>()
         for ((i, s) in d.splits.withIndex()) {
             if (s.category.isEmpty()) return DraftResult.Problem("Choose a category for part ${i + 1}.")

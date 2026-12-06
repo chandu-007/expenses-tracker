@@ -319,6 +319,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
             val attachmentList by viewModel.attachments.collectAsStateWithLifecycle(context = MAIN)
             val attachmentProblem by viewModel.attachmentProblem.collectAsStateWithLifecycle(context = MAIN)
             val editorProblem by viewModel.editorProblem.collectAsStateWithLifecycle(context = MAIN)
+            val detailUndo by viewModel.detailUndo.collectAsStateWithLifecycle(context = MAIN)
             val stagedList by viewModel.stagedAttachments.collectAsStateWithLifecycle(context = MAIN)
             val foreignRates by viewModel.foreignRates.collectAsStateWithLifecycle(context = MAIN)
             // closing the add form without saving deletes the files chosen for it (a save takes them first)
@@ -441,8 +442,6 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                         val hasDetail = e.draft.id != null && e.draft.refundsEntry == null
                         // kept in the root, not saved with the screen: when the window turns wide or narrow under an open entry, the detail or form that appears in its new place is the one that was showing
                         var viewing by androidx.compose.runtime.remember(identity) { mutableStateOf(viewHold.of(identity) ?: hasDetail) }
-                        // "Split with someone" on the detail opens the form with its Details sheet already up
-                        var splitFirst by androidx.compose.runtime.remember(identity) { mutableStateOf(false) }
                         androidx.compose.runtime.SideEffect { viewHold.keep(identity, viewing) }
                         ScreenBackHandler { if (!viewing && hasDetail) viewing = true else viewModel.closeEditor() }
                         if (viewing) {
@@ -457,7 +456,11 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                                 onRefund = if (e.canRefund) ({ e.draft.id?.let(viewModel::startRefund) ?: Unit }) else null,
                                 onOpenAttachment = { a -> host.openAttachment(viewModel.attachmentUri(a.id), a.mime) },
                                 usualAmount = viewModel::usualAmount,
-                                onSplit = if (e.draft.kind == DraftKind.EXPENSE) ({ splitFirst = true; viewing = false }) else null,
+                                onChange = { d, said -> viewModel.updateOpenEntry(d, said) }, allTags = s.tags,
+                                onAttach = { uri -> e.draft.id?.let { viewModel.addAttachment(it, uri) } }, attachmentProblem = attachmentProblem,
+                                onCreatePerson = { name, done -> viewModel.createPerson(name, done) },
+                                problem = editorProblem, onProblemShown = viewModel::editorProblemShown,
+                                undo = detailUndo, onUndo = viewModel::undoDetailChange, onUndoGone = viewModel::detailUndoGone,
                             )
                         } else {
                         EntryFormScreen(
@@ -475,14 +478,13 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onRemoveAttachment = { a -> e.draft.id?.let { viewModel.removeAttachment(it, a.id) } },
                             people = people, onCreatePerson = { name, done -> viewModel.createPerson(name, done) },
                             onSave = { d, _ -> if (e.canChangeKind && d.kind != e.draft.kind) viewModel.saveChangingKind(d) else viewModel.saveEntry(d, false) },
-                            onBack = { splitFirst = false; if (hasDetail) viewing = true else viewModel.closeEditor() },
+                            onBack = { if (hasDetail) viewing = true else viewModel.closeEditor() },
                             refundOf = e.refundOf,
                             onHistory = e.draft.id?.let { id -> { viewModel.openHistory(id) } },
                             kindChangeProblem = editorProblem,
                             onRefund = if (e.canRefund) ({ e.draft.id?.let(viewModel::startRefund) ?: Unit }) else null,
                             origin = e.origin,
                             suggestedCategory = e.suggestion,
-                            startWithDetails = splitFirst,
                         )
                         }
                         }

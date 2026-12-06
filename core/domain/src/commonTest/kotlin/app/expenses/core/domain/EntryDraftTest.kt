@@ -192,6 +192,27 @@ class EntryDraftTest {
     }
 
     @Test
+    fun aSavedExpenseCanBeSharedWithFriendsEquallyOrByAmountsAndTheSharesAreTheSameAsForANewOne() {
+        val saved = EntryDraft("x", DraftKind.EXPENSE, "900.01", "Food", emptyList(), "bank", splitWith = listOf("asha", "ravi"))
+        val e = (EntryDrafts.build(saved, EntryId("x"), inr) as DraftResult.Ok).entry as Expense
+        val fresh = (EntryDrafts.build(saved.copy(id = null), EntryId("x"), inr) as DraftResult.Ok).entry as Expense
+        assertEquals(fresh.shares, e.shares, "a split made on a saved expense is the split made while adding")
+        assertEquals(listOf(null, PersonId("asha"), PersonId("ravi")), e.shares.map { it.person }); assertEquals(m(900_01), e.amount)
+        val typed = (EntryDrafts.build(saved.copy(splitAmounts = listOf("250", "400")), EntryId("x"), inr) as DraftResult.Ok).entry as Expense
+        assertEquals(listOf(250_01L, 250_00L, 400_00L), typed.shares.map { it.amount.minorUnits })
+        assertTrue(EntryDrafts.build(saved.copy(splitAmounts = listOf("600", "400")), EntryId("x"), inr) is DraftResult.Problem, "friends may not owe the whole bill")
+        val removed = (EntryDrafts.build(saved.copy(splitWith = emptyList()), EntryId("x"), inr) as DraftResult.Ok).entry as Expense
+        assertEquals(emptyList(), removed.shares, "taking the friends off makes it an ordinary expense again")
+    }
+
+    @Test
+    fun aBillSharedWithFriendsCannotAlsoBeSplitAcrossCategories() {
+        val d = EntryDraft("x", DraftKind.EXPENSE, "100", "", listOf(SplitDraft("Food", "60"), SplitDraft("Fun", "40")), "bank", splitWith = listOf("asha"))
+        val r = EntryDrafts.build(d, EntryId("x"), inr)
+        assertTrue(r is DraftResult.Problem && r.message.contains("categories"), r.toString())
+    }
+
+    @Test
     fun aBillAFriendPaidIsYourShareOwedToThemWithNoAccountMovement() {
         val d = EntryDraft(null, DraftKind.EXPENSE, "300", "Food", emptyList(), "bank", paidBy = "asha")
         val e = (EntryDrafts.build(d, EntryId("f"), inr) as DraftResult.Ok).entry as FriendPaid

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.foundation.layout.width
@@ -115,8 +116,19 @@ fun EntryDetailScreen(
     onHistory: (() -> Unit)?,
     onRefund: (() -> Unit)?,
     onOpenAttachment: (AttachmentUi) -> Unit,
-    /** "Split with someone": the form with its Details sheet open (an existing expense can be split into categories there). Null where there is no such row. */
-    onSplit: (() -> Unit)? = null,
+    /** Slice 138: a change made to one field of the entry (the entry as it now is, and what to say about it: "Category changed"). Null where the screen cannot save one (the rows then open the form). */
+    onChange: ((EntryDraft, String) -> Unit)? = null,
+    /** The tags used so far (offered in the Tags row's picker). */
+    allTags: List<String> = emptyList(),
+    /** A receipt picked or photographed from the Receipt row (its copy and attachment are the caller's), and why the last one was refused. */
+    onAttach: (String) -> Unit = {},
+    attachmentProblem: String? = null,
+    /** A person made from the Split row's sheet (name, then the id). */
+    onCreatePerson: (String, (String) -> Unit) -> Unit = { _, _ -> },
+    /** Why the last change was refused, said once on the detail's bar ([onProblemShown] when it has been). */
+    problem: String? = null, onProblemShown: () -> Unit = {},
+    /** "Category changed · Undo" after a change made here. */
+    undo: app.expenses.ScreenUndo? = null, onUndo: () -> Unit = {}, onUndoGone: (String) -> Unit = {},
     /** How the amount compares with what the person usually pays the same payee, asked once the detail is on screen (it never delays the open); null where the screen has no such source. */
     usualAmount: (suspend (entryId: String?, note: String, amountMinor: Long) -> UsualAmountUi?)? = null,
 ) {
@@ -141,7 +153,12 @@ fun EntryDetailScreen(
         when { EntryDrafts.isSplit(d) -> "Split"; d.kind == DraftKind.EXPENSE || d.kind == DraftKind.INCOME -> categoryName ?: "No category"; else -> null },
         account(d.accountId).takeIf { d.kind != DraftKind.TRANSFER },
     ).joinToString(" · ")
+    var dialog by remember { mutableStateOf<String?>(null) }
+    val accountRowLabel = when (d.kind) { DraftKind.TRANSFER -> "From"; DraftKind.INCOME -> "Received in"; DraftKind.REFUND -> "Refunded to"; DraftKind.LOAN -> if (d.gave) "Paid from" else "Received in"; else -> "Paid from" }
     Surface(Modifier.fillMaxSize().sharedContainer("entry:${d.id}"), shape = Sheet.Shape, color = MaterialTheme.colorScheme.background) {
+        val host = rememberUndoSnackbar(undo, { onUndo() }, onUndoGone)
+        LaunchedEffect(problem) { problem?.let { host.showSnackbar(it); onProblemShown() } }
+        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             SheetHandle(Modifier.testTag("sheet_handle"))
             var menuOpen by remember { mutableStateOf(false) }
@@ -169,7 +186,7 @@ fun EntryDetailScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         CappedFontScale(LARGE_TEXT_SCALE) {
-                            SpokenAmount(amountText, flow) { MoneyText(signedAmount(amountText, flow), style = NumberStyle.Hero, color = amountColor(flow), minFontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp), modifier = Modifier.testTag("detail_amount")) }
+                            SpokenAmount(amountText, flow) { MoneyText(signedAmount(amountText, flow), style = NumberStyle.Hero.copy(fontFamily = MaterialTheme.typography.displayLarge.fontFamily), color = amountColor(flow), minFontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp), modifier = Modifier.testTag("detail_amount")) }
                         }
                         Text(d.kind.label + " · " + formatMillis(d.occurredAt, "EEE, d MMM yyyy · HH:mm", zone), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("detail_date"))
                     }
@@ -191,11 +208,15 @@ fun EntryDetailScreen(
                     }
                 }
 
-                // the facts: one white card, every row a tap that opens the form (Slice 138 makes them change in place)
+                // the facts: one white card; a row changes its one field in place (Slice 138) or opens the form
                 val plain = d.kind == DraftKind.EXPENSE || d.kind == DraftKind.INCOME
+                // a row changes its one field in place when the screen can save it (onChange); otherwise, and for what has no picker here, it opens the form as Edit does
+                fun rowAction(key: String, applies: Boolean = true): () -> Unit = if (onChange != null && applies) ({ dialog = key }) else onEdit
+                // sharing with friends: an ordinary saved expense (not split across categories, not expected back, not paid by a friend)
+                val canSplitWith = onChange != null && d.kind == DraftKind.EXPENSE && !EntryDrafts.isSplit(d) && !d.expectBack && d.paidBy.isEmpty() && d.foreignCode.isEmpty()
                 val rows = buildList<@Composable () -> Unit> {
                     if (plain) add {
-                        DetailRow("Category", "detail_category", onEdit) {
+                        DetailRow("Category", "detail_category", rowAction("category", !EntryDrafts.isSplit(d))) {
                             if (EntryDrafts.isSplit(d)) RowValue(d.splits.joinToString(" · ") { p -> (categories.firstOrNull { it.id == p.category }?.let { displayName(categories, it) } ?: "No category") + " " + (parseAmount(p.amountText, currency)?.formatted() ?: p.amountText) }, "detail_category")
                             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val dot = categoryName?.let { categoryDot(it) }
@@ -204,13 +225,13 @@ fun EntryDetailScreen(
                             }
                         }
                     }
-                    add { DetailRow(when (d.kind) { DraftKind.TRANSFER -> "From"; DraftKind.INCOME -> "Received in"; DraftKind.REFUND -> "Refunded to"; DraftKind.LOAN -> if (d.gave) "Paid from" else "Received in"; else -> "Paid from" }, "detail_account", onEdit) { RowValue(account(d.accountId), "detail_account") } }
-                    if (d.kind == DraftKind.TRANSFER) add { DetailRow("To", "detail_to_account", onEdit) { RowValue(account(d.toAccountId), "detail_to_account") } }
+                    add { DetailRow(accountRowLabel, "detail_account", rowAction("account", d.kind != DraftKind.REFUND)) { RowValue(account(d.accountId), "detail_account") } }
+                    if (d.kind == DraftKind.TRANSFER) add { DetailRow("To", "detail_to_account", rowAction("to")) { RowValue(account(d.toAccountId), "detail_to_account") } }
                     if (d.kind == DraftKind.LOAN && personName != null) add { DetailRow(if (d.gave) "Gave to" else "Got from", "detail_person", onEdit) { RowValue(personName, "detail_person") } }
                     // an expense's note is its name (the title above); every other kind has a note of its own
-                    if (d.kind != DraftKind.EXPENSE) add { DetailRow("Note", "detail_note", onEdit) { if (d.note.isNotBlank()) RowValue(d.note.trim(), "detail_note") else RowPrompt("Add a note", "detail_note") } }
+                    if (d.kind != DraftKind.EXPENSE) add { DetailRow("Note", "detail_note", rowAction("note")) { if (d.note.isNotBlank()) RowValue(d.note.trim(), "detail_note") else RowPrompt("Add a note", "detail_note") } }
                     if (plain || d.tags.isNotEmpty()) add {
-                        DetailRow("Tags", "detail_tags", onEdit) {
+                        DetailRow("Tags", "detail_tags", rowAction("tags")) {
                             if (d.tags.isEmpty()) RowPrompt("Add tags", "detail_tags")
                             else Text(d.tags.joinToString(", "), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.clip(Radius.Full).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp, vertical = 4.dp).testTag("detail_tags"))
                         }
@@ -219,7 +240,7 @@ fun EntryDetailScreen(
                     if (d.kind == DraftKind.REFUND && form.refundOf != null) add { DetailRow("Refund of", "detail_refund_of", null) { RowValue(form.refundOf, "detail_refund_of") } }
                     // receipts and files: each opens, then one line to add another (a photo or a file is picked in the form)
                     attachments.forEachIndexed { i, a -> add { DetailRow(if (i == 0) "Receipt" else "", "detail_receipt_${a.id}", { onOpenAttachment(a) }, rowTag = "attachment_open_${a.name}") { Text("${a.name} · ${a.sizeText}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) } } }
-                    add { DetailRow(if (attachments.isEmpty()) "Receipt" else "", "detail_receipt", onEdit) { RowPrompt(if (attachments.isEmpty()) "Take a photo or attach" else "Attach another", "detail_receipt") } }
+                    add { DetailRow(if (attachments.isEmpty()) "Receipt" else "", "detail_receipt", rowAction("receipt")) { RowPrompt(if (attachments.isEmpty()) "Take a photo or attach" else "Attach another", "detail_receipt") } }
                 }
                 Column(Modifier.fillMaxWidth().standardCard()) {
                     rows.forEachIndexed { i, row -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant); row() }
@@ -228,9 +249,9 @@ fun EntryDetailScreen(
                 form.origin?.let { DetailOrigin(it) }
 
                 // the quiet list: what else can be done with this entry
-                if ((d.kind == DraftKind.EXPENSE && onSplit != null) || onRefund != null || onDuplicate != null || onHistory != null) Column(Modifier.fillMaxWidth().standardCard()) {
+                if (canSplitWith || onRefund != null || onDuplicate != null || onHistory != null) Column(Modifier.fillMaxWidth().standardCard()) {
                     val actions = buildList<@Composable () -> Unit> {
-                        if (d.kind == DraftKind.EXPENSE && onSplit != null) add { QuietRow(Icons.Outlined.Groups, "Split with someone", "detail_split", onSplit) }
+                        if (canSplitWith) add { QuietRow(Icons.Outlined.Groups, if (d.splitWith.isEmpty()) "Split with someone" else "Shared with " + d.splitWith.joinToString(", ") { id -> people.firstOrNull { it.id == id }?.name ?: "a friend" }, "detail_split") { dialog = "split" } }
                         if (onRefund != null) add { QuietRow(Icons.Outlined.Replay, "Record a refund", "refund_start", onRefund) }
                         if (onDuplicate != null) add { QuietRow(Icons.Outlined.ContentCopy, "Duplicate", "detail_duplicate", onDuplicate) }
                         if (onHistory != null) add { QuietRow(Icons.Outlined.History, "Edit history", "history_open", onHistory) }
@@ -249,6 +270,23 @@ fun EntryDetailScreen(
                 Spacer(Modifier.navigationBarsPadding())
             }
         }
+            androidx.compose.material3.SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        }
+    }
+
+    // the pickers behind the rows (Slice 138): each asks for one thing and hands the changed entry to onChange
+    val change = onChange
+    if (change != null) when (dialog) {
+        "category" -> CategoryPickerDialog(
+            offeredCategories(categories, d.kind == DraftKind.INCOME, d.category), d.category,
+            onPick = { id -> dialog = null; if (id != d.category) change(d.copy(category = id), "Category changed") }, onClose = { dialog = null },
+        )
+        "account" -> AccountChoiceDialog(accountRowLabel, accounts, d.accountId, onPick = { id -> dialog = null; if (id != d.accountId) change(d.copy(accountId = id), "Account changed") }, onClose = { dialog = null })
+        "to" -> AccountChoiceDialog("To", accounts, d.toAccountId, onPick = { id -> dialog = null; if (id != d.toAccountId) change(d.copy(toAccountId = id), "Account changed") }, onClose = { dialog = null })
+        "tags" -> TagsDialog(d.tags, allTags, onDone = { t -> dialog = null; change(d.copy(tags = t), "Tags changed") }, onClose = { dialog = null })
+        "note" -> NoteDialog(d.note, onSave = { n -> dialog = null; if (n != d.note.trim()) change(d.copy(note = n), "Note changed") }, onClose = { dialog = null })
+        "receipt" -> ReceiptDialog(attachmentProblem, onAttach = onAttach, onClose = { dialog = null })
+        "split" -> SplitWithDialog(d, people, onCreatePerson, onSave = { nd -> dialog = null; change(nd, if (nd.splitWith.isEmpty()) "Stopped sharing" else "Shared with friends") }, onClose = { dialog = null })
     }
 }
 

@@ -73,9 +73,10 @@ class UiS2DetailTest {
     }
 
     @Test
-    fun theCategoryChangeLinkOpensTheForm() {
+    fun theCategoryRowOpensTheCategoryPickerNotTheForm() {
+        // before Slice 138 the Change link opened the form; the row now changes the category in place (the change itself is in UiS138DetailChangeTest)
         spend("e1", 120, "Food", "Cafe")
-        launch(); compose.openEntryDetail("row_Cafe"); tap("detail_category_change"); waitFor("amount")
+        launch(); compose.openEntryDetail("row_Cafe"); tap("detail_category_change"); waitFor("category_list"); assertFalse(has("amount"))
     }
 
     @Test
@@ -157,12 +158,16 @@ class UiS2DetailTest {
     // ---- Slice 137: the board's layout (rows, quiet list, Delete alone, the figure and the ⋯ menu open the form) ----
 
     @Test
-    fun everyRowOfTheFactsCardOpensTheFormAndCancelComesBackToTheDetail() {
+    fun everyRowOfTheFactsCardOpensItsPickerAndTheDetailStaysUntilAChoiceIsMade() {
+        // Slice 137: every row opened the form; Slice 138: each opens the picker of its field, and closing it changes nothing
         spend("e1", 120, "Food", "Cafe")
         launch(); compose.openEntryDetail("row_Cafe")
-        for (row in listOf("detail_category_change", "detail_account_change", "detail_tags_change", "detail_receipt_change")) {
-            tap(row); waitFor("amount"); tap("cancel"); waitFor("detail_edit"); waitGone("amount")
+        tap("detail_category_change"); waitFor("category_list"); compose.onAllNodes(androidx.compose.ui.test.hasText("Close"))[0].performClick(); waitGone("category_list")
+        for ((row, marker) in listOf("detail_account_change" to "detail_account_list", "detail_tags_change" to "tag_input", "detail_receipt_change" to "attachment_add")) {
+            tap(row); waitFor(marker); tap("detail_picker_close"); waitGone(marker); assertFalse(has("amount"), "$row does not open the form")
         }
+        waitFor("detail_edit")
+        assertEquals(12_000L, rows().single().amount_minor)
     }
 
     @Test
@@ -187,10 +192,11 @@ class UiS2DetailTest {
     }
 
     @Test
-    fun splitWithSomeoneOpensTheFormWithItsDetailsSheetUp() {
+    fun splitWithSomeoneOpensItsOwnSmallSheetNotTheFormOrSplitAcrossCategories() {
+        // Slice 137 opened the form's Details sheet (split across categories, a different feature); Slice 138 shares the bill with friends from a sheet of its own
         spend("e1", 120, "Food", "Cafe")
         launch(); compose.openEntryDetail("row_Cafe")
-        tap("detail_split"); waitFor("details_sheet"); waitFor("amount")
+        tap("detail_split"); waitFor("detail_split_save"); assertFalse(has("details_sheet") || has("amount"), "neither the form nor its Details sheet")
     }
 
     @Test

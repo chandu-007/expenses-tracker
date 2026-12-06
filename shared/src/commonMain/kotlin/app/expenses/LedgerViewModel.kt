@@ -1104,6 +1104,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
 
     /** Opens the editor for an entry: the simple form, or a read-only explanation. */
     fun openEditor(entryId: String) = withStore { ok ->
+        detailPending = null; _detailUndo.value = null
         _editor.value = EntryActions(ok).let { it.withSuggestion(it.editable(entryId)) }
         _attachmentProblem.value = null
         _editorProblem.value = null
@@ -1203,11 +1204,59 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     suspend fun usualAmount(entryId: String?, note: String, amountMinor: Long): app.expenses.ui.UsualAmountUi? = container.write { ok -> EntryActions(ok).usualAmount(entryId, note, amountMinor) }
 
     fun closeEditor() {
+        // a change made from the detail that can still be undone: Home offers its Undo once the detail is gone (the detail's own bar goes with the screen)
+        val open = (_editor.value as? Editable.Form)?.draft?.id
+        detailPending?.takeIf { it.first == open }?.let { (id, before) ->
+            val text = _detailUndo.value?.text ?: "Changed"
+            _state.update { (it as? UiState.Ready)?.copy(undo = UndoUi(id, text, bulkDrafts = listOf(before))) ?: it }
+        }
+        detailPending = null; _detailUndo.value = null
         _editor.value = null
         _editorProblem.value = null
         _attachments.value = emptyList()
         _history.value = null
     }
+
+    private val _detailUndo = MutableStateFlow<ScreenUndo?>(null)
+
+    /** "Category changed · Undo" while the entry's detail is open after a change made there; see [updateOpenEntry]. */
+    val detailUndo: StateFlow<ScreenUndo?> get() = _detailUndo
+
+    /** The entry's id and the draft it had before the last change made from its detail (what Undo puts back). */
+    @Volatile private var detailPending: Pair<String, EntryDraft>? = null
+
+    /**
+     * One field of the entry whose detail is open was changed there (Slice 138: the Category, Paid from, Tags and Note rows and the Split row): [draft] is the entry as it now is. It is saved the way the form saves
+     * it ([EntryActions.save]: the same rules, the same history, the same lessons learned from a category change), but the detail stays open and shows the entry as it now is, with "[said] · Undo". A refused change is
+     * left as it was and its reason goes to [editorProblem]; the detail shows it. Home and an open search or list beside the detail are brought up to date.
+     */
+    fun updateOpenEntry(draft: EntryDraft, said: String) = withStore { ok ->
+        val id = draft.id ?: return@withStore
+        val actions = EntryActions(ok)
+        _editorProblem.value = null
+        val before = (actions.editable(id) as? Editable.Form)?.draft
+        try { actions.save(draft) } catch (e: IllegalArgumentException) { _editorProblem.value = plainMessage(e); return@withStore }
+        if ((_editor.value as? Editable.Form)?.draft?.id == id) _editor.value = actions.withSuggestion(actions.editable(id))
+        if (before != null) { detailPending = id to before; _detailUndo.value = ScreenUndo(id + "#" + Uuid.random(), said) }
+        refreshQuickly(ok, undo = null)
+        if (before == null || before.category != draft.category) offerSimilar(draft, id)
+    }
+
+    /** Undo on the detail's bar: the entry goes back to what it was before the change made there. */
+    fun undoDetailChange() = withStore { ok ->
+        val (id, before) = detailPending ?: return@withStore
+        detailPending = null
+        val actions = EntryActions(ok)
+        actions.save(before, teach = false)
+        if ((_editor.value as? Editable.Form)?.draft?.id == id) _editor.value = actions.withSuggestion(actions.editable(id))
+        refreshQuickly(ok, undo = null)
+    }
+
+    /** The detail's Undo bar went away (the time ran out, or Undo was tapped). */
+    /** The detail has said why a change was refused. */
+    fun editorProblemShown() { _editorProblem.value = null }
+
+    fun detailUndoGone(undoId: String) { if (_detailUndo.value?.id == undoId) _detailUndo.value = null }
 
     /** The history of the entry being edited, or null when not shown. */
     val history: StateFlow<HistoryUi?> get() = _history
@@ -1345,6 +1394,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     /** Deletes the entry open in the detail (UI S2) and offers to bring it back, as swiping its row away does. */
     fun deleteOpenEntry(id: String, title: String, amount: String) = withStore { ok ->
         EntryActions(ok).delete(id)
+        detailPending = null; _detailUndo.value = null
         _editor.value = null
         _editorProblem.value = null
         _attachments.value = emptyList()

@@ -193,8 +193,12 @@ class EntryActions(private val ok: AppContainer.Opened.Ok, nowMillis: () -> Long
         return when (row.kind) {
             "EXPENSE" -> {
                 val splits = q.splitsOf(entryId).executeAsList()
+                // shared with friends the way the Details sheet or the detail's Split row does it: your own part, then each friend once, adding up to the amount (the form keeps them as they are)
+                val shares = q.sharesOf(entryId).executeAsList()
+                val friends = shares.mapNotNull { it.person_id }
+                val shared = shares.isNotEmpty() && shares.count { it.person_id == null } == 1 && friends.distinct().size == friends.size && shares.sumOf { it.amount_minor } == row.amount_minor && splits.size <= 1
                 when {
-                    q.sharesOf(entryId).executeAsList().isNotEmpty() -> readOnly("This expense is shared with other people, which can't be edited here yet.")
+                    shares.isNotEmpty() && !shared -> readOnly("This expense is shared with other people, which can't be edited here yet.")
                     row.original_amount_minor != null -> readOnly("This expense was paid in ${row.original_currency} (${Money(row.original_amount_minor!!, app.expenses.core.domain.CurrencyChoices.byCode(row.original_currency)).formatted()}) and entered at the rate you chose. Changing it is not possible yet: delete it and add it again to correct it.")
                     q.hasLiveRefunds(entryId).executeAsOne() -> readOnly("This expense has refunds. Delete the refunds first to edit it.")
                     else -> Editable.Form(
@@ -203,9 +207,11 @@ class EntryActions(private val ok: AppContainer.Opened.Ok, nowMillis: () -> Long
                             category = if (splits.size == 1) splits[0].category_id else "",
                             splits = if (splits.size > 1) splits.map { SplitDraft(it.category_id, Money(it.amount_minor, BaseCurrency.current).toPlainString()) } else emptyList(),
                             expectBack = x != null, expectFrom = x?.from.orEmpty(), expectPersonId = x?.personId.orEmpty(),
+                            splitWith = if (shared) shares.mapNotNull { it.person_id } else emptyList(),
+                            splitAmounts = if (shared) shares.filter { it.person_id != null }.map { Money(it.amount_minor, BaseCurrency.current).toPlainString() } else emptyList(),
                             expectAmount = x?.expectedMinor?.takeIf { it != row.amount_minor }?.let { Money(it, BaseCurrency.current).toPlainString() }.orEmpty(),
                         ) },
-                        title = "Edit expense", canRefund = true, canChangeKind = true,
+                        title = "Edit expense", canRefund = shares.isEmpty(), canChangeKind = shares.isEmpty(),
                     )
                 }
             }
