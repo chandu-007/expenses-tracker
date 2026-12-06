@@ -144,7 +144,7 @@ class EntryDraftTest {
     }
 
     @Test
-    fun aDraftSharedWithFriendsBecomesOneExpenseWithTheirSharesAndAnEditedOneIsNotShared() {
+    fun aDraftSharedWithFriendsBecomesOneExpenseWithTheirSharesAndASavedOneIsSharedTheSameWay() {
         val draft = EntryDraft(null, DraftKind.EXPENSE, "900.01", "Food", emptyList(), "bank", splitWith = listOf("asha", "ravi", "asha"))
         val e = (EntryDrafts.build(draft, EntryId("e"), inr) as DraftResult.Ok).entry as Expense
         assertEquals(m(900_01), e.amount, "the whole bill leaves the account")
@@ -154,8 +154,9 @@ class EntryDraftTest {
         assertEquals(e.amount, e.shares.fold(Money.zero(inr)) { a, s -> a + s.amount }, "the shares add up to the bill")
         val tiny = EntryDrafts.build(draft.copy(amountText = "0.02"), EntryId("e"), inr)
         assertTrue(tiny is DraftResult.Problem && tiny.message.contains("too small"), tiny.toString())
+        // Slice 138: a saved expense is shared the same way (before, an id meant the friends were dropped)
         val edited = (EntryDrafts.build(draft.copy(id = "existing"), EntryId("existing"), inr) as DraftResult.Ok).entry as Expense
-        assertTrue(edited.shares.isEmpty(), "sharing is for a new expense")
+        assertEquals(e.shares, edited.shares, "a saved expense is shared like a new one")
         val plain = (EntryDrafts.build(draft.copy(splitWith = emptyList()), EntryId("p"), inr) as DraftResult.Ok).entry as Expense
         assertTrue(plain.shares.isEmpty() && plain.myShare == m(900_01))
     }
