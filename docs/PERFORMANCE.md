@@ -460,3 +460,28 @@ See Slice 123 in `docs/PHASE2_PROGRESS.md` for the full tables. Setup, said plai
 ## The wide-window slowdown (Slice 124, 2026-11-21): the rail and the Add pane
 
 At 864 dp the S9 rail and the Add pane each doubled to quadrupled the frames over 100 ms of Home to Reports, Reports to Home and Add open against `e40e287`, in a four-round variant matrix (S8 alone, the right-click and focus-ring modifiers, the pane alone and the rail alone were each tried; only the rail and the pane mattered). Both are switched off (`WindowLayout.RAIL_ENABLED`, `ADD_PANE_ENABLED`); after that the 864 dp rows equal base within noise. See Slice 124 in `docs/PHASE2_PROGRESS.md` for the table and for what is not proved (the exact animation that costs).
+
+## "At <merchant> this year" on the entry detail (Slice 139 follow-up, 2026-12-07): the query on 100,000 entries
+
+The line runs the Activity search for the entry's name (expenses, this calendar year, a page of 101: `LedgerViewModel.merchantYear` over `ExpensesDb.searchFiltered`), after the detail's first frame, **inside the one write lock** (`AppContainer.write`: one SQLCipher connection, no WAL, so there is no reader connection to move it to): a save asked meanwhile waits for it. API 26 emulator, debug build, host load 8 to 22 (other jobs), so read the figures as upper bounds; per call = median of 7 to 9 after one warm-up. Files: `redesign_build/139/perf/`.
+
+**Plans** (`EXPLAIN QUERY PLAN`, `YearLinePerfTest`, same SQL with a year's window): the date-walk plan is `SEARCH entry USING INDEX entry_time (occurred_at>? AND occurred_at<?)` with `LIST SUBQUERY` over `SCAN entry_fts VIRTUAL TABLE INDEX 0:M2` (the full-text index; a bloom filter on its rowids); the match-first plan is `SEARCH entry USING INTEGER PRIMARY KEY (rowid=?)` for each match of the same full-text scan, then `USE TEMP B-TREE FOR ORDER BY`. **No plan scans the `entry` table.** The full-text scan reads the whole match list of a word, so the cost grows with how many entries have the word.
+
+**The finding and the fix.** The existing rule read every match first when a word matched up to 2,000 entries and walked the date index above that. In a year's window the first is the slow one (it reads every match from every year, then sorts): measured directly on the benchmark ledger (`PerformanceBudgetTest`, a year in the middle, 101 rows): match-first / date walk / aggregate `COUNT, SUM` over the same predicate: a merchant in 10,985 entries **87 / 2.1 / 81 ms**, one in 1,011 entries **31.8 / 1.1 / 29.4 ms**, a rare or absent one 0.2 / 0.4 / 0.03 ms. So a window of 400 days or less now walks the date index whenever the words match more than 50 entries (`NARROW_WINDOW_*` in `Search.kt`; the answer is the same either way, `FilteredSearchTest.aNarrowDateWindowWalks...` and the 300 random queries). That is also faster for Activity's "This period", "Last 30 days" and chosen days.
+
+**Through the real path** (`LedgerViewModel.merchantYear`, rows, sums, aliases and all):
+
+| Case | Before the fix | After |
+|---|---|---|
+| benchmark ledger, merchant in 11% of entries (`PerformanceBudgetTest`, gate 25 ms = 100 ms phone / 4) | 2.6 ms | 2.5 to 4.4 ms |
+| benchmark ledger, merchant in 1% of entries | **31.7 / 30.5 ms (over the gate)** | 1.3 to 2.0 ms |
+| rare or absent merchant | 0.2 to 0.4 ms | 0.2 to 0.4 ms |
+| debug seed with a merchant "Swiggy Food" in 11% of the 100,000 entries, whole path | not run | 9.8 to 9.9 ms |
+| the same, "Rapido Ride" in 1% / a name nothing has | not run | 3.4 to 4.0 / 1.9 to 2.6 ms |
+| the debug seed as it is (every entry says "Merchant N": its words are in ALL of them; worst case) | 35 to 52 ms quiet, 90 to 170 ms loaded | **4 to 6 ms: the line says nothing** |
+
+The last row is the bound added to the line: it counts each word of the name with a cap of 30,000 matches (a count that stops early, 0.4 to 1 ms for a word in every entry) and says nothing when any word has more than that (a word 30% of the ledger shares is not a merchant). Without it the search for two such words took 47 to 77 ms in the lock.
+
+**Does it hold up a save?** `YearLinePerfTest`: a save (`store.save` through `container.write`) alone: p50 1.4 to 3.7 ms (p95 1.6 to 5.6). A save asked 2 ms after a year line started (alternating the 11% and 1% merchants): p50 9.0 to 19.9 ms, p95 11.8 to 30.2, worst 13.3 to 35.8 ms: it waits for the rest of the line's query, as expected. Before the bound, behind the worst-case line it was p50 51 to 163 ms (p95 54 to 260). The wait is the query's duration, a few ms for a merchant; there is no way to read concurrently on the one connection. If a larger wait ever matters, the next step is a second read-only connection (WAL), not a cheaper query.
+
+Gate: `PerformanceBudgetTest.theMerchantYearLineFor...` (common, middling, rare, absent: 100 ms phone budget) and `theTwoPlansForAMerchantInAYearsWindow` (the measurement above, no limit).
