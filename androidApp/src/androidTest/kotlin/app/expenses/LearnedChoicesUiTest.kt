@@ -54,9 +54,10 @@ class LearnedChoicesUiTest {
     private fun openInbox() { compose.openMore(); tap("open_inbox"); waitFor("inbox_back") }
     private fun openRules() { compose.openMore(); tap("open_capture"); tap("open_rules"); waitFor("rule_pattern") }
     private fun idAt(at: Long) = runBlocking { container.write { ok -> ok.inbox.list().first { it.receivedAt == at }.id } }!!
+    /** The category chip of the card (was the "Goes to <account> · <category>" sentence, `inbox_goes_<id>`, before Slice 141). */
     private fun goes(id: String): androidx.compose.ui.test.SemanticsNodeInteraction {
-        compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_goes_$id"))
-        return compose.onNodeWithTag("inbox_goes_$id", useUnmergedTree = true)
+        compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_category_chip_$id"))
+        return compose.onNodeWithTag("inbox_category_chip_$id", useUnmergedTree = true)
     }
     /** The list is lazy: a card below the screen is not there until it is scrolled to. */
     private fun tapOn(id: String, tag: String) { compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag(tag)); tap(tag) }
@@ -69,11 +70,11 @@ class LearnedChoicesUiTest {
         ingest(upi("zorbo@okaxis", "100000000003"), 3_000)
         launch(); openInbox(); waitFor("inbox_list")
         val first = idAt(1_000); val second = idAt(2_000); val third = idAt(3_000)
-        goes(second).assertTextContains("no category", substring = true)
-        tapOn(first, "inbox_change_$first"); tap("inbox_category_${first}_Groceries"); tap("inbox_add_$first")
+        goes(second).assertTextContains("No category", substring = true)
+        compose.pickInboxCategory(first, "Groceries"); tap("inbox_add_$first")
         compose.waitUntil(10_000) { runBlocking { container.write { it.captureRules.learned() } } == mapOf("freshpik" to "Groceries") }
-        compose.waitUntil(10_000) { runCatching { textOf("inbox_goes_$second") }.getOrDefault("").contains("Groceries (what you chose last time)") }
-        assertTrue(textOf("inbox_goes_$third").contains("no category"), "another payee is not touched")
+        compose.waitUntil(10_000) { runCatching { textOf("inbox_category_chip_$second") == "Groceries" && textOf("inbox_why_$second").contains("what you chose last time") }.getOrDefault(false) } // was "Groceries (what you chose last time)"
+        assertTrue(textOf("inbox_category_chip_$third") == "No category", "another payee is not touched")
     }
 
     @Test
@@ -82,11 +83,11 @@ class LearnedChoicesUiTest {
         ingest(upi("freshpik@ybl", "100000000002"), 2_000)
         launch(); openInbox(); waitFor("inbox_list")
         val first = idAt(1_000); val second = idAt(2_000)
-        tapOn(second, "inbox_change_$second"); tap("inbox_category_${second}_Fun")
-        tapOn(first, "inbox_change_$first"); tap("inbox_category_${first}_Groceries"); tap("inbox_add_$first")
+        compose.pickInboxCategory(second, "Fun")
+        compose.pickInboxCategory(first, "Groceries"); tap("inbox_add_$first")
         compose.waitUntil(10_000) { runBlocking { container.write { it.captureRules.learned() } } == mapOf("freshpik" to "Groceries") }
         compose.waitUntil(10_000) { runBlocking { container.write { it.inbox.list().size } } == 1 }
-        val goes = textOf("inbox_goes_$second")
+        val goes = textOf("inbox_category_chip_$second")
         assertTrue(goes.contains("Fun") && !goes.contains("Groceries"), "what they picked on this card stays: $goes")
     }
 
@@ -96,8 +97,9 @@ class LearnedChoicesUiTest {
         ingest(upi("SAI BABA TEA STALL", "100000000013"), 3_000); ingest(upi("VPA 9704849321@yescred", "100000000014"), 4_000)
         launch(); openInbox(); waitFor("inbox_list")
         val swiggy = idAt(1_000); val shop = idAt(2_000); val tea = idAt(3_000); val person = idAt(4_000)
-        goes(tea).assertTextContains("a guess from the name", substring = true)
-        goes(person).assertTextContains("a payment to a person", substring = true)
+        // the reason is its own line under the chips now (was the end of the "Goes to ..." sentence)
+        compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_why_$tea")); assertTrue(textOf("inbox_why_$tea").contains("a guess from the name"), textOf("inbox_why_$tea"))
+        compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_why_$person")); assertTrue(textOf("inbox_why_$person").contains("a payment to a person"), textOf("inbox_why_$person"))
         compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_check_$tea"))
         assertTrue(has("inbox_check_$tea"), "a guess says so")
         compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_check_$person"))
@@ -116,7 +118,7 @@ class LearnedChoicesUiTest {
         ingest(card("FRESHPIK BANGALORE IN"), 2_000)
         launch(); openInbox(); waitFor("inbox_list")
         val id = idAt(2_000)
-        tap("inbox_change_$id"); tap("inbox_category_${id}_Groceries"); tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
+        compose.pickInboxCategory(id, "Groceries"); tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
         tap("inbox_back"); openRules()
         waitFor("learned_freshpik")
         assertTrue(textOf("learned_what_freshpik").contains("Groceries") && textOf("learned_what_freshpik").contains("chosen once"), textOf("learned_what_freshpik"))

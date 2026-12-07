@@ -68,6 +68,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.ui.semantics.selected
 import app.expenses.core.domain.CategoryChoices
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -498,15 +500,26 @@ fun EntryFormScreen(
             // what is set in the Details sheet, counted: tags, a category split, another currency, friends sharing, expecting it back, a loan, files, a quick entry
             val detailsSet = listOf(draft.tags.isNotEmpty(), split, draft.foreignCode.isNotEmpty(), draft.splitWith.isNotEmpty() || draft.paidBy.isNotEmpty(), draft.expectBack, draft.kind == DraftKind.LOAN, attachments.isNotEmpty(), saveAsTemplate).count { it }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val accountName = activeAccounts.firstOrNull { it.id == draft.accountId }?.name ?: "Account"
+                val chosenAccount = activeAccounts.firstOrNull { it.id == draft.accountId }
+                val accountName = chosenAccount?.name ?: "Account"
                 Box {
                     AssistChip(
                         onClick = { accountMenu = true }, label = { Text(if (draft.kind == DraftKind.TRANSFER) "From $accountName" else accountName, maxLines = 1) },
+                        leadingIcon = { Icon(accountTypeIcon(chosenAccount?.type.orEmpty()), contentDescription = null, modifier = Modifier.size(18.dp)) },
                         trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$fromLabel $accountName. Double tap to choose another account." }.testTag("account_menu"),
                     )
+                    // the menu has a title (what the choice is for) and, on each account, the icon of its kind and its digits where they are known
                     DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
-                        activeAccounts.forEach { a -> DropdownMenuItem(text = { Text(a.name) }, onClick = { draft = draft.copy(accountId = a.id); accountMenu = false }, modifier = Modifier.testTag("account_chip_${a.name}")) }
+                        Text("Choose the account", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() }.testTag("account_menu_title"))
+                        activeAccounts.forEach { a ->
+                            DropdownMenuItem(
+                                text = { Column { Text(a.name); listOf(accountTypeWord(a.type), accountDigitsLabel(a.last4)).filter { it.isNotEmpty() }.joinToString(" · ").let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } } },
+                                leadingIcon = { Icon(accountTypeIcon(a.type), contentDescription = null) },
+                                trailingIcon = if (a.id == draft.accountId) ({ Icon(Icons.Outlined.Check, contentDescription = "chosen") }) else null,
+                                onClick = { draft = draft.copy(accountId = a.id); accountMenu = false }, modifier = Modifier.testTag("account_chip_${a.name}"),
+                            )
+                        }
                     }
                 }
                 AssistChip(
@@ -1067,31 +1080,37 @@ private fun AttachmentsSection(saved: Boolean, items: List<app.expenses.Attachme
  * parent first, its subcategories indented); once something is typed they are one flat list of "Parent › Child" names that match.
  */
 @Composable
-internal fun CategoryPickerDialog(categories: List<CategoryUi>, selected: String, onPick: (String) -> Unit, onClose: () -> Unit, onNew: (() -> Unit)? = null) {
+internal fun CategoryPickerDialog(categories: List<CategoryUi>, selected: String, onPick: (String) -> Unit, onClose: () -> Unit, onNew: (() -> Unit)? = null, itemTag: (String) -> String = { "category_option_$it" }) {
     var typed by rememberSaveable { mutableStateOf("") }
     val named = remember(categories) { categories.map { it.id to displayName(categories, it) } }
     val found = remember(named, typed) { CategoryChoices.search(named, typed) }
     val nameOf = remember(named) { named.toMap() }
-    val byId = remember(categories) { categories.associateBy { it.id } }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("All categories") },
+        title = { Text("Choose a category", modifier = Modifier.semantics { heading() }.testTag("category_picker_title")) },
         text = {
             Column {
                 OutlinedTextField(typed, { typed = it }, label = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("category_search"))
-                LazyColumn(Modifier.heightIn(max = 360.dp).testTag("category_list")) {
-                    items(found, key = { it }) { id ->
-                        val c = byId[id]
-                        val grouped = typed.isBlank() && c != null
-                        val child = grouped && c!!.parentId != null
-                        Text(
-                            (if (grouped) c!!.name else nameOf.getValue(id)) + if (id == selected) "  ✓" else "",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (grouped && !child) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
-                            modifier = Modifier.fillMaxWidth().clickable { onPick(id) }.padding(start = if (child) 24.dp else 0.dp, top = 12.dp, bottom = 12.dp).testTag("category_option_$id"),
-                        )
+                // the tiles of the Add form's grid (the category's icon on its colour, its name under it): a tile is easier to know than a line of words
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    androidx.compose.foundation.lazy.grid.GridCells.Adaptive(88.dp), Modifier.heightIn(max = 360.dp).padding(top = 8.dp).testTag("category_list"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    gridItems(found, key = { it }) { id ->
+                        val label = nameOf.getValue(id)
+                        val chosen = id == selected
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Radius.M).clickable(role = Role.RadioButton) { onPick(id) }
+                                .then(if (chosen) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)) else Modifier)
+                                .padding(vertical = 8.dp, horizontal = 4.dp)
+                                .semantics(mergeDescendants = true) { this.selected = chosen; contentDescription = label + if (chosen) ", chosen" else "" }.testTag(itemTag(id)),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            CategoryAvatar(label, label, size = 44.dp)
+                            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                     }
-                    if (found.isEmpty()) item { Text("No category matches.", modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (found.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text("No category matches.", modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         },

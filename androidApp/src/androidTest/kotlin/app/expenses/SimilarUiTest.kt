@@ -122,8 +122,9 @@ class SimilarUiTest {
         runBlocking { Capture.ingest(container, Capture.SMS, "AX-HDFCBK-S", "Rs.649.00 debited from A/c XX1234 on 05-10-26 to VPA netflix@okaxis (UPI Ref 444444444444). Not you? Call 18002586161", 5_000) }
         launch(); compose.openMore(); tap("open_inbox"); waitFor("inbox_back")
         val id = runBlocking { container.write { it.inbox.list().first().id } }!!
-        waitFor("inbox_goes_$id")
-        assertTrue(textOf("inbox_goes_$id").contains("Bills (2 of your earlier entries)"), textOf("inbox_goes_$id"))
+        waitFor("inbox_category_chip_$id")
+        // was the one sentence "Goes to ... Bills (2 of your earlier entries)": the category chip, and the one reason line from the payee's earlier entries (Slice 141)
+        assertEquals("Bills", textOf("inbox_category_chip_$id")); assertTrue(textOf("inbox_why_$id").startsWith("Matched 2 earlier "), textOf("inbox_why_$id"))
     }
 
     @Test

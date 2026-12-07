@@ -184,7 +184,8 @@ data class RowUi(val seq: Long, val id: String, val title: String, val subtitle:
     /** UI S6: came from a text, notification or imported statement and has no category yet (the expense is not reviewed): a small dot shows on its row. Costs nothing: it reads the entry already loaded. */
     val unreviewed: Boolean = false,
 )
-data class AccountUi(val id: String, val name: String, val type: String = "")
+/** An account the person can pick. [last4] is the digits its texts carry, where they are known (from the account's look, which is already read for the account rows); empty otherwise. */
+data class AccountUi(val id: String, val name: String, val type: String = "", val last4: String = "")
 
 /** One earlier entry offered the category just chosen for a similar one. */
 data class SimilarRowUi(val id: String, val title: String, val dateText: String, val amountText: String, val fromCategory: String)
@@ -198,6 +199,10 @@ data class InboxRowUi(
     val accountId: String, val categoryId: String, val rememberedAccount: Boolean, val confidence: String,
     /** Where the suggested category came from: "your rule", "what you chose last time", or empty. */
     val categoryNote: String = "",
+    /** When the suggested category rests on the payee's earlier entries ([categorySource] HISTORY): how many of them agree ("Matched 14 earlier Zomato entries"); 0 otherwise. Read from the evidence already gathered for the card. */
+    val earlierCount: Int = 0,
+    /** The digits of every live account that has them (account id to last digits), for the account picker; the same map on every row. */
+    val accountDigits: Map<String, String> = emptyMap(),
     /** Whether the suggested category is one to add without a look ("sure") or one the person should check first ("check"; never added by "Add all" or a swipe); empty with no suggestion. */
     val certainty: String = "",
     /** Which kind of source the suggestion came from ([SuggestionSource] name), so an unchanged suggestion is not taken for something the person chose. */
@@ -2667,6 +2672,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         val accounts = ok.db.schemaQueries.allAccounts().executeAsList().filter { it.archived == 0L }
         val resolver = AccountResolver(ok, accounts.mapTo(HashSet()) { it.id })
         val accountNames = accounts.associate { it.id to it.name }
+        val digits = ok.looks.all().mapNotNull { l -> l.last4?.takeIf { it.isNotBlank() && l.accountId in accountNames }?.let { l.accountId to it } }.toMap()
         val allCategories = ok.categories.list().filter { !it.hidden }
         val usable = allCategories.filter { it.kind.forExpense }.map { it.id }.toSet() // suggestions for a debit are expense categories...
         val usableIncome = allCategories.filter { it.kind.forIncome }.map { it.id }.toSet() // ...and for a credit income ones (a category made for both is either)
@@ -2826,7 +2832,9 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
                 nameable = rawPayee != null,
                 payeeKind = when (PayeeKinds.of(rawPayee)) { PayeeKind.PERSON -> "person"; PayeeKind.BUSINESS -> "business"; PayeeKind.UNKNOWN -> "" },
                 treatment = treatment, treatmentLabel = treatmentLabel, fromAccountId = fromAcct, toAccountId = toAcct, refundOfEntry = refundOf,
-                categoryNote = suggestion?.note.orEmpty(), certainty = when (suggestion?.certainty) { Certainty.SURE -> "sure"; Certainty.CHECK -> "check"; null -> "" },
+                categoryNote = suggestion?.note.orEmpty(),
+                earlierCount = if (suggestion?.source == SuggestionSource.HISTORY) ((history ?: incomeHistory)?.agree ?: 0) else 0, accountDigits = digits,
+                certainty = when (suggestion?.certainty) { Certainty.SURE -> "sure"; Certainty.CHECK -> "check"; null -> "" },
                 categorySource = suggestion?.source?.name.orEmpty(), alternatives = suggestion?.alternatives.orEmpty(),
                 accountAsk = ask?.text.orEmpty(), accountChoices = ask?.choices.orEmpty(), newAccountName = AccountAsk.newName(i.issuer, i.accountLast4), newAccountType = AccountAsk.newType(i.body.orEmpty()),
                 kind = if (treatment == "TRANSFER") "TRANSFER" else if (isCreditText) "INCOME" else "EXPENSE",
@@ -5123,6 +5131,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         seenSignature = container.dataSignature(ok) // read inside the write lock, after everything this rebuild wrote: anything that moves it later happened without this screen
         refreshCount++
         val welcome = !ok.db.schemaQueries.entryCountEver().executeAsOne() && ok.templates.setting(SETTING_WELCOME_DISMISSED) != "1"
+        // the digits of each account for the pickers: from the account rows already built (no read of its own on this path)
+        val digitsOf = accountRowsCache.mapNotNull { r -> r.last4?.takeIf { it.isNotBlank() }?.let { r.id to it } }.toMap()
         _state.value = UiState.Ready(
             rows = rowsOf(loaded),
             periodSpend = spent.formatted(),
@@ -5136,8 +5146,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             showBackupNudge = nudgeCache,
             hiddenOlder = ok.recurring.hiddenOlder(today),
             recurring = recurringUi(ok, today),
-            accounts = active.map { AccountUi(it.id, it.name, it.type) },
-            allAccounts = accounts.map { AccountUi(it.id, it.name, it.type) },
+            accounts = active.map { AccountUi(it.id, it.name, it.type, digitsOf[it.id].orEmpty()) },
+            allAccounts = accounts.map { AccountUi(it.id, it.name, it.type, digitsOf[it.id].orEmpty()) },
             accountRows = accountRowsCache,
             recentSearches = ok.templates.setting(SETTING_RECENT_SEARCHES).orEmpty().split('\n').filter { it.isNotBlank() },
             savedSearches = ok.savedSearches.list().let { kept -> val known = ok.db.schemaQueries.selectAccounts().executeAsList().map { x -> x.id }.toSet(); kept.map { SavedSearchUi(it.id, it.name, SearchInput(it.text, it.minRupees, it.maxRupees, it.categoryId?.let { c -> ok.db.resolveCategory(c) }, SearchKind.valueOf(it.kind), SearchRange.valueOf(it.range), it.tag, it.fromDay, it.toDay, it.accountId?.takeIf { a -> a in known })) } },

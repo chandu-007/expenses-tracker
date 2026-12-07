@@ -87,19 +87,20 @@ class UiS6ReviewTest {
     fun theProgressCountsDownAsCardsAreHandledAndTheClosingStateAppearsOnlyAtZero() {
         val (a, b, c) = three(); launch(); openInbox()
         assertTrue(!has("review_all_cleared"), "nothing is cleared while texts wait (or before the list has loaded)")
-        waitFor("inbox_count"); waitFor("review_togo")
-        assertEquals("3 to go", textOf("review_togo")); assertEquals("0 of 3 reviewed, 3 to go", stateOf("review_progress"))
+        // Slice 141: the thin bar and "N to go" under the headline are gone; the headline is the count (it is a polite live region, so the change is announced). Was: review_togo "3 to go", review_progress "0 of 3 reviewed, 3 to go"
+        waitFor("inbox_count")
+        assertEquals("3 entries to check", textOf("inbox_count")); assertTrue(!has("review_togo") && !has("review_progress"), "no bar under the headline")
         assertTrue(!has("review_all_cleared"))
         reveal("inbox_add_$a"); tap("inbox_add_$a")
-        compose.waitUntil(10_000) { has("review_togo") && textOf("review_togo") == "2 to go" }
-        assertEquals("1 of 3 reviewed, 2 to go", stateOf("review_progress")); assertTrue(!has("review_all_cleared"))
+        compose.waitUntil(10_000) { has("inbox_count") && textOf("inbox_count") == "2 entries to check" }
+        assertTrue(!has("review_all_cleared"))
         reveal("inbox_add_$b"); tap("inbox_add_$b")
-        compose.waitUntil(10_000) { has("review_togo") && textOf("review_togo") == "1 to go" }
-        assertEquals("2 of 3 reviewed, 1 to go", stateOf("review_progress")); assertTrue(!has("review_all_cleared"))
+        compose.waitUntil(10_000) { has("inbox_count") && textOf("inbox_count") == "1 entry to check" }
+        assertTrue(!has("review_all_cleared"))
         reveal("inbox_skip_$c"); tap("inbox_skip_$c")
         waitFor("review_all_cleared")
         assertEquals("All caught up", textOf("review_all_cleared")) // was "All cleared. The next text will land here."
-        assertTrue(!has("review_togo") && !has("review_progress") && has("inbox_empty"), "the count and the bar are gone with the last card")
+        assertTrue(!has("inbox_count") && has("inbox_empty"), "the headline is gone with the last card")
     }
 
     @Test
@@ -107,7 +108,7 @@ class UiS6ReviewTest {
         ingest(to("randomshop@okaxis", "100000000001"), 1_000); launch(); openInbox()
         assertTrue(!has("review_all_cleared"), "not before the list has loaded")
         waitFor("inbox_count"); assertTrue(!has("review_all_cleared"), "not once it has: one text waits")
-        assertEquals("1 to go", textOf("review_togo"))
+        assertEquals("1 entry to check", textOf("inbox_count")) // was "1 to go"
         compose.waitForIdle(); assertTrue(!has("review_all_cleared"))
     }
 

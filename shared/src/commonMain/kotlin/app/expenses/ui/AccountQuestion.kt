@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -23,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.expenses.AccountUi
 import app.expenses.InboxRowUi
@@ -55,7 +59,15 @@ internal fun AccountQuestion(
     ) {
         Text("Which account is this?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("inbox_account_title_${r.id}"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            offered.forEach { a -> FilterChip(selected = false, onClick = { onChoose(a.id) }, label = { Text(a.name) }, modifier = Modifier.testTag("inbox_pick_${r.id}_${a.id}")) }
+            // the same account chip as on the card: the icon of its kind, the name, the digits its texts carry where they are known
+            offered.forEach { a ->
+                val digits = accountDigitsLabel(r.accountDigits[a.id].orEmpty())
+                AssistChip(
+                    onClick = { onChoose(a.id) }, label = { Text(a.name + if (digits.isEmpty()) "" else " $digits") },
+                    leadingIcon = { androidx.compose.material3.Icon(accountTypeIcon(a.type), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Put it in ${a.name}${r.accountDigits[a.id]?.let { ", ending $it" }.orEmpty()}" }.testTag("inbox_pick_${r.id}_${a.id}"),
+                )
+            }
             AssistChip(
                 onClick = { creating = !creating },
                 label = { Text(r.last4?.let { "New account ending $it" } ?: "New account") }, modifier = Modifier.testTag("inbox_new_account_${r.id}"),

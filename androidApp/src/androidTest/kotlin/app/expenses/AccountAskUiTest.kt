@@ -81,7 +81,8 @@ class AccountAskUiTest {
     private fun accounts() = runBlocking { container.write { it.db.schemaQueries.selectAccounts().executeAsList() } }!!
     private fun look(id: String) = runBlocking { container.write { it.looks.get(id) } }
     private fun reveal(id: String) { compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_$id")) }
-    private fun goes(id: String): String { reveal(id); return textOf("inbox_goes_$id") }
+    /** The account chip of the card says where it goes (was the "Goes to <account> · <category>" sentence, `inbox_goes_<id>`, before Slice 141). */
+    private fun accountChip(id: String): String { reveal(id); return textOf("inbox_account_chip_$id") }
     private fun tapUndo() { compose.waitUntil(10_000) { compose.onAllNodes(hasText("Undo"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }; compose.onAllNodes(hasText("Undo"), useUnmergedTree = true)[0].performClick() }
 
     // ---- the account is found ----
@@ -91,7 +92,7 @@ class AccountAskUiTest {
         account("icici", "ICICI Savings", "123"); account("hdfc", "HDFC Salary", "4123")
         ingest(icici("500.00", "XQZ KLM", "628374659281"), now)
         launch(); openInbox(); val id = idAt(now)
-        assertTrue(goes(id).startsWith("Goes to ICICI Savings"), goes(id))
+        assertTrue(accountChip(id).startsWith("ICICI Savings"), accountChip(id))
         assertTrue(!has("inbox_account_ask_$id"), "the account is known: no question")
         assertEquals("ICICI Bank", runBlocking { container.write { it.inbox.get(id)!!.issuer } })
         assertEquals("123", runBlocking { container.write { it.inbox.get(id)!!.accountLast4 } }, "the three digits are kept as three")
@@ -104,7 +105,7 @@ class AccountAskUiTest {
         account("icici", "ICICI Savings", "4123")
         ingest(icici("500.00", "XQZ KLM", "628374659282"), now)
         launch(); openInbox(); val id = idAt(now)
-        assertTrue(goes(id).startsWith("Goes to ICICI Savings"), goes(id)); assertTrue(!has("inbox_account_ask_$id"))
+        assertTrue(accountChip(id).startsWith("ICICI Savings"), accountChip(id)); assertTrue(!has("inbox_account_ask_$id"))
     }
 
     @Test
@@ -115,7 +116,7 @@ class AccountAskUiTest {
         waitFor("inbox_account_ask_$id")
         assertTrue(has("inbox_account_title_$id") && has("inbox_progress_$id") && !has("inbox_account_why_$id"), "the question and the progress are shown, the explanation is folded")
         assertEquals("I have not seen ICICI Bank ending 123 before.", whyOf(id))
-        assertTrue(!goes(id).contains("HDFC Salary"), goes(id))
+        assertTrue(!accountChip(id).contains("HDFC Salary"), accountChip(id))
     }
 
     // ---- two accounts fit: nothing is guessed ----
@@ -132,9 +133,9 @@ class AccountAskUiTest {
         node("inbox_add_$a").performScrollTo().assertIsNotEnabled() // no account, no guess: Add waits for the answer
         reveal(a); tap("inbox_pick_${a}_icici2")
         compose.waitUntil(10_000) { !has("inbox_account_ask_$a") }
-        assertTrue(goes(a).startsWith("Goes to ICICI Joint"), goes(a)); node("inbox_add_$a").performScrollTo().assertIsEnabled()
+        assertTrue(accountChip(a).startsWith("ICICI Joint"), accountChip(a)); node("inbox_add_$a").performScrollTo().assertIsEnabled()
         // the other waiting text of the same bank and digits took the answer at once
-        assertTrue(goes(b).startsWith("Goes to ICICI Joint"), goes(b)); assertTrue(!has("inbox_account_ask_$b"))
+        assertTrue(accountChip(b).startsWith("ICICI Joint"), accountChip(b)); assertTrue(!has("inbox_account_ask_$b"))
         assertEquals("icici2", setting("capture_acct:ICICI Bank:123"))
         compose.waitUntil(10_000) { hasWords("Using ICICI Joint for ICICI Bank ending 123 · 1 more waiting text follows") }
         tapUndo()
@@ -146,7 +147,7 @@ class AccountAskUiTest {
         // a text that comes later with the same digits starts with the answer
         ingest(icici("900.00", "XQZ KLM", "628374659286"), now + 120_000)
         tap("inbox_back"); openInbox(); val c = idAt(now + 120_000)
-        assertTrue(goes(c).startsWith("Goes to ICICI Savings"), goes(c)); assertTrue(!has("inbox_account_ask_$c"))
+        assertTrue(accountChip(c).startsWith("ICICI Savings"), accountChip(c)); assertTrue(!has("inbox_account_ask_$c"))
     }
 
     // ---- no account fits: ask once per bank card, Add all waits, and the answer unlocks it ----
@@ -187,7 +188,7 @@ class AccountAskUiTest {
         val made = accounts().single { it.name == "ICICI Bank 999" }
         assertEquals("BANK", made.type); assertEquals("999", look(made.id)?.last4, "it carries the digits the text printed")
         assertEquals(made.id, setting("capture_acct:ICICI Bank:999"))
-        waitGone("inbox_account_ask_$id"); assertTrue(goes(id).startsWith("Goes to ICICI Bank 999"), goes(id))
+        waitGone("inbox_account_ask_$id"); assertTrue(accountChip(id).startsWith("ICICI Bank 999"), accountChip(id))
         compose.waitUntil(10_000) { hasWords("Created ICICI Bank 999 and using it for ICICI Bank ending 999") }
         tapUndo()
         compose.waitUntil(10_000) { accounts().none { it.name == "ICICI Bank 999" } }
@@ -199,7 +200,7 @@ class AccountAskUiTest {
         assertEquals(again.id, entries().single().account_id)
         ingest(icici("800.00", "XQZ KLM", "628374659290", digits = "999"), now + 60_000)
         tap("inbox_back"); openInbox(); val next = idAt(now + 60_000)
-        assertTrue(goes(next).startsWith("Goes to ICICI Bank 999"), goes(next)); assertTrue(!has("inbox_account_ask_$next"))
+        assertTrue(accountChip(next).startsWith("ICICI Bank 999"), accountChip(next)); assertTrue(!has("inbox_account_ask_$next"))
     }
 
     @Test

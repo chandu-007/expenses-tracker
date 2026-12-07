@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.semantics.semantics
@@ -168,19 +169,23 @@ fun InboxScreen(
         dismissButton = { TextButton(onClick = { confirmingAll = false }) { Text("Cancel") } },
     )
     Scaffold(
-        topBar = { ScreenHeader("To review", onBack, "inbox_back") }, snackbarHost = { androidx.compose.material3.SnackbarHost(undoHost) },
-        // the bar stays at the bottom while the cards scroll (the Scaffold keeps the last card clear of it): the swipe hint over "Add all N · ₹X"; the button only when two or more are clear, and it opens the same confirmation
+        topBar = { ScreenHeader("To review", onBack, "inbox_back") },
+        // the bar stays at the bottom while the cards scroll (the Scaffold keeps the last card clear of it): the "Skipped / Undo" message, the swipe hint, "Add all N · ₹X" (only when two or more are clear, and it opens the same
+        // confirmation). The message is IN the bar, not over the list, so it never covers the buttons of the card under it: the list is shorter while it shows.
         bottomBar = {
-            if (rows.isNotEmpty() && easy.isNotEmpty()) Column(
-                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Swipe a card right to add, left to skip", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_swipe_hint"))
-                if (easy.size >= 2) Button(
-                    onClick = { confirmingAll = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { contentDescription = addAllDescription }.testTag("inbox_add_all"),
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface),
-                ) { Text(addAllLabel, style = MaterialTheme.typography.titleMedium) }
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                androidx.compose.material3.SnackbarHost(undoHost)
+                if (rows.isNotEmpty() && easy.isNotEmpty()) Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Swipe a card right to add, left to skip", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_swipe_hint"))
+                    if (easy.size >= 2) Button(
+                        onClick = { confirmingAll = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { contentDescription = addAllDescription }.testTag("inbox_add_all"),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface),
+                    ) { Text(addAllLabel, style = MaterialTheme.typography.titleMedium) }
+                }
             }
         },
     ) { pad ->
@@ -198,9 +203,8 @@ fun InboxScreen(
             item(key = "summary") {
                 Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // the headline and what is waiting (the board): "2 entries to check" / "From bank texts · ₹1,439 out"; "· ₹Y in" only when money came in. Drawn in whole rupees, read exactly.
-                    Text(if (waiting == 1) "1 entry to check" else "$waiting entries to check", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() }.testTag("inbox_count"))
+                    Text(if (waiting == 1) "1 entry to check" else "$waiting entries to check", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading(); liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.testTag("inbox_count"))
                     Text(headlineSub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = headlineDescription }.testTag("inbox_summary_line"))
-                    ReviewProgress(totalWaiting, peak)
                     if (refused.isNotEmpty()) Text("${refused.size} could not be added: ${refused.first()}", color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("inbox_add_all_problem"))
                     if (needAccount > 0) {
                         Text(
@@ -288,6 +292,8 @@ private fun InboxCard(
     val paired = proposed && eff == r.treatment
     // a transfer the person chose on a card that started as something else
     val pickedTransfer = eff == "TRANSFER" && r.treatment != "TRANSFER"
+    // an ordinary expense or income: the compact card with a category chip and an account chip (every other state keeps its own box)
+    val plainCard = !billMode && !legMode && !paired && !pickedTransfer
     // what the person picked on this card; until they do, the card follows the account the app has (so one chosen for this bank on another card shows here at once)
     var pickedAccount by rememberSaveable(r.id) { mutableStateOf<String?>(null) }
     val account by rememberUpdatedState(pickedAccount ?: r.accountId)
@@ -295,6 +301,7 @@ private fun InboxCard(
     var picked by rememberSaveable(r.id) { mutableStateOf<String?>(null) }
     val category by rememberUpdatedState(picked ?: r.categoryId)
     var pickingCategory by rememberSaveable(r.id) { mutableStateOf(false) }
+    var pickingAccount by rememberSaveable(r.id) { mutableStateOf(false) }
     var changing by rememberSaveable(r.id) { mutableStateOf(false) }
     var naming by rememberSaveable(r.id) { mutableStateOf(false) }
     var showText by rememberSaveable(r.id) { mutableStateOf(false) }
@@ -344,18 +351,18 @@ private fun InboxCard(
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // where this card is in the list: "3 of 12"
-            Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_progress_${r.id}"))
+            // where this card is in the list: "3 of 12" (on a plain card it sits at the end of the chips' line; here for every other state)
+            if (!plainCard) Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_progress_${r.id}"))
             // who, how much (from 140% text size the amount goes under the names, so the payee and the line of facts keep the width: beside the amount they broke in the middle of a word)
             val stackAmount = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
-            val amountText: @Composable (Modifier) -> Unit = { m -> SpokenAmount(r.amountText, flow, m) { Text(signedAmount(r.amountText, flow), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = amountColor(flow), modifier = Modifier.testTag("inbox_amount_${r.id}")) } }
+            val amountText: @Composable (Modifier) -> Unit = { m -> SpokenAmount(r.amountText, flow, m) { Text(signedAmount(r.amountText, flow).wholeAmounts(), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = amountColor(flow), modifier = Modifier.testTag("inbox_amount_${r.id}")) } }
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 CategoryAvatar(r.payee ?: r.issuer, r.payee ?: r.issuer, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(r.payee ?: r.issuer, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(
-                        "${if (credit) "Money in" else "Money out"} · ${r.dateText} · ${r.issuer}" + (r.last4?.let { " · ending $it" } ?: "") + when (r.payeeKind) { "person" -> " · ${if (credit) "from" else "to"} a person"; "business" -> " · ${if (credit) "from" else "to"} a business"; else -> "" },
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_meta_${r.id}"),
+                        "${r.issuer}" + (r.last4?.let { " ··$it" } ?: "") + " · ${r.dateText}" + when (r.payeeKind) { "person" -> " · ${if (credit) "from" else "to"} a person"; "business" -> " · ${if (credit) "from" else "to"} a business"; else -> "" },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = "${if (credit) "Money in" else "Money out"}, ${r.issuer}${r.last4?.let { " ending $it" } ?: ""}, ${r.dateText}" }.testTag("inbox_meta_${r.id}"),
                     )
                 }
                 if (!stackAmount) amountText(Modifier.padding(start = 8.dp))
@@ -384,7 +391,6 @@ private fun InboxCard(
                 else Text("Which account is this? Answer on the first ${r.issuer}${r.last4?.let { " ending $it" } ?: ""} card above: this one follows.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.testTag("inbox_account_follow_${r.id}"))
             }
             // the other categories this payee has been in: shown at once only while the category is the open question (a guess to check, no account question first)
-            val plainCard = !billMode && !legMode && !paired && !pickedTransfer
             val alternativesNow = picked == null && r.alternatives.isNotEmpty() && !changing && plainCard
             val alternativesInline = alternativesNow && r.certainty == "check" && !asksAccount
             val accountDetail = asksAccount && askHere
@@ -405,8 +411,60 @@ private fun InboxCard(
                 r, billPay, accounts, billPick ?: billPay.billId, { billPick = it }, fromPick ?: billPay.payFromId, { fromPick = it },
                 cardPick ?: billPay.cardAccountId, { cardPick = it },
             ) else if (!legMode) {
-            // where it will go: the decision, with its own Change next to it
-            Column(Modifier.fillMaxWidth().clip(Radius.S).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (plainCard) {
+                // where it goes, as two controls that cannot be mistaken for each other: the CATEGORY (colour dot) and the ACCOUNT (icon of its kind), each opening its own picker; the card's other options sit behind the small ⋯
+                val accountOf = accounts.firstOrNull { it.id == account }
+                val categoryOf = categories.firstOrNull { it.id == category }
+                val categoryName = categoryOf?.name
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    PickChip(
+                        label = categoryName ?: "No category", spoken = "Category: ${categoryName ?: "none"}", tag = "inbox_category_chip_${r.id}", onClick = { pickingCategory = true }, muted = categoryName == null,
+                        leading = { ColorDot((categoryName?.let { categoryDot(it) }) ?: MaterialTheme.colorScheme.outline) },
+                    )
+                    PickChip(
+                        label = accountOf?.name ?: "Choose account", spoken = if (accountOf == null) "Choose the account" else "${if (credit) "Received in" else "Paid from"}: ${accountOf.name}",
+                        tag = "inbox_account_chip_${r.id}", onClick = { pickingAccount = true }, warn = accountOf == null,
+                        leading = { AccountGlyph(accountOf?.type.orEmpty(), size = 18.dp, tint = if (accountOf == null) Signal.watch else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    )
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).testTag("inbox_progress_${r.id}"))
+                        ChangeToggle(r.id, changing) { changing = !changing }
+                    }
+                }
+                // ONE line of why: what the payee's earlier entries say ("Matched 14 earlier Zomato entries"), else the amount's, else where else the category came from
+                val why = when {
+                    picked != null || category != r.categoryId -> null
+                    r.earlierCount >= 2 -> "Matched ${r.earlierCount} earlier ${r.payee?.takeIf { it.isNotBlank() } ?: r.issuer} entries"
+                    r.categoryReason.isNotEmpty() -> r.categoryReason
+                    r.categoryNote.isNotEmpty() -> "Why: ${r.categoryNote}"
+                    else -> null
+                }
+                if (why != null) Text(why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_why_${r.id}"))
+                if (picked == null && r.certainty == "check" && category.isNotEmpty()) Text("This is a guess: please check it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.testTag("inbox_check_${r.id}"))
+                if (alternativesInline) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    r.alternatives.forEach { id -> categories.firstOrNull { it.id == id }?.let { c -> AssistChip(onClick = { picked = c.id }, label = { Text("Or ${c.name}") }, modifier = Modifier.heightIn(min = 48.dp).testTag("inbox_alt_${r.id}_${c.id}")) } }
+                }
+                // money in with nothing to go on: the first income categories as chips right on the card (a person's category is optional, so this stays one line and Add still works without a choice)
+                if (credit && picked == null && category.isEmpty() && !changing) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    offeredCategories(categories, income = true).take(CREDIT_QUICK_CHIPS).forEach { c -> AssistChip(onClick = { picked = c.id }, label = { Text(c.name) }, modifier = Modifier.heightIn(min = 48.dp).testTag("inbox_income_${r.id}_${c.id}")) }
+                }
+                if (changing && onSameShop != null && r.payeeName.isNotEmpty()) {
+                    var joining by remember(r.id) { mutableStateOf(false) }
+                    TextButton(onClick = { joining = true }, modifier = Modifier.testTag("inbox_same_shop_${r.id}")) { Text("Same shop as…") }
+                    if (joining) SameShopDialog(r.payeeName, sameShopNames.filter { n -> !n.equals(r.payeeName, ignoreCase = true) }.take(SAME_SHOP_CARD_SUGGESTIONS), onSameShop, onClose = { joining = false })
+                }
+                if (pickingCategory) CategoryPickerDialog(
+                    offeredCategories(categories, income = credit, keep = category), category, onPick = { id -> picked = id; pickingCategory = false }, onClose = { pickingCategory = false },
+                    itemTag = { id -> "inbox_category_${r.id}_$id" },
+                )
+                if (pickingAccount) AccountChoiceDialog(
+                    "Choose the account", accounts, account, onPick = { id -> pickedAccount = id; pickingAccount = false }, onClose = { pickingAccount = false },
+                    subtitle = if (credit) "Received in" else "Paid from", listTag = "inbox_account_list_${r.id}", closeTag = "inbox_account_close_${r.id}",
+                    itemTag = { a -> "inbox_account_${r.id}_${a.id}" }, digits = { a -> r.accountDigits[a.id].orEmpty() },
+                )
+            } else {
+            // the other states keep their own box: a transfer or refund the app proposed, a transfer the person chose
+            Column(Modifier.fillMaxWidth().clip(Radius.S).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (paired && r.treatment == "TRANSFER") {
                     Text("Recorded as a ${r.treatmentLabel}: from ${nameOf(fromAcct)} to ${nameOf(toAcct)}. It moves money between your own accounts, so it is not spending.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("inbox_pair_${r.id}"))
                     if (r.transferNote.isNotEmpty()) Text(r.transferNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.testTag("inbox_transfer_learned_${r.id}"))
@@ -433,44 +491,9 @@ private fun InboxCard(
                         if (other.isNotEmpty() && otherPick == null && r.otherWhy.isNotEmpty()) Text("Suggested: ${r.otherWhy}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_other_why_${r.id}"))
                     }
                     Text("It moves money between your own accounts, so it is not spending or income.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_transfer_note_${r.id}"))
-                } else {
-                    val accountName = accounts.firstOrNull { it.id == account }?.name ?: "choose an account"
-                    val categoryName = categories.firstOrNull { it.id == category }?.name
-                    val why = if (picked == null && category == r.categoryId && r.categoryNote.isNotEmpty() && r.categoryReason.isEmpty()) " (${r.categoryNote})" else ""
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("Goes to $accountName · " + (categoryName ?: "no category") + why, style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.weight(1f).testTag("inbox_goes_${r.id}"))
-                        ChangeToggle(r.id, changing) { changing = !changing }
-                    }
-                    if (picked == null && r.certainty == "check" && category.isNotEmpty()) Text("This is a guess: please check it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.testTag("inbox_check_${r.id}"))
-                    // a suggestion that rests on the amount says why, with its counts ("You chose Subscriptions for Amazon amounts like ₹199 (4 times)")
-                    if (picked == null && category == r.categoryId && r.categoryReason.isNotEmpty()) Text(r.categoryReason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_why_${r.id}"))
-                    if (alternativesInline) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        r.alternatives.forEach { id -> categories.firstOrNull { it.id == id }?.let { c -> AssistChip(onClick = { picked = c.id }, label = { Text("Or ${c.name}") }, modifier = Modifier.testTag("inbox_alt_${r.id}_${c.id}")) } }
-                    }
-                    // money in with nothing to go on: the first income categories as chips right on the card (a person's category is optional, so this stays one line and Add still works without a choice)
-                    if (credit && picked == null && category.isEmpty() && !changing && !paired) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        offeredCategories(categories, income = true).take(CREDIT_QUICK_CHIPS).forEach { c -> AssistChip(onClick = { picked = c.id }, label = { Text(c.name) }, modifier = Modifier.testTag("inbox_income_${r.id}_${c.id}")) }
-                    }
-                    if (changing) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { accounts.forEach { a -> FilterChip(selected = a.id == account, onClick = { pickedAccount = a.id }, label = { Text(a.name) }, modifier = Modifier.testTag("inbox_account_${r.id}_${a.id}")) } }
-                        if (onSameShop != null && r.payeeName.isNotEmpty()) {
-                            var joining by remember(r.id) { mutableStateOf(false) }
-                            TextButton(onClick = { joining = true }, modifier = Modifier.testTag("inbox_same_shop_${r.id}")) { Text("Same shop as…") }
-                            if (joining) SameShopDialog(r.payeeName, sameShopNames.filter { n -> !n.equals(r.payeeName, ignoreCase = true) }.take(SAME_SHOP_CARD_SUGGESTIONS), onSameShop, onClose = { joining = false })
-                        }
-                        run {
-                            val offered = offeredCategories(categories, income = credit, keep = category)
-                            // the first few as chips (and the chosen one, wherever it is); every other one is behind "More", in a list with search, as on the Add screen
-                            val chips = (offered.take(CATEGORY_CHIPS) + offered.filter { it.id == category }).distinctBy { it.id }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                chips.forEach { c -> FilterChip(selected = c.id == category, onClick = { picked = c.id }, label = { Text(c.name) }, modifier = Modifier.testTag("inbox_category_${r.id}_${c.id}")) }
-                                if (offered.size > CATEGORY_CHIPS) AssistChip(onClick = { pickingCategory = true }, label = { Text("More (${offered.size - chips.size})") }, modifier = Modifier.testTag("inbox_more_categories_${r.id}"))
-                            }
-                            if (pickingCategory) CategoryPickerDialog(offered, category, onPick = { id -> picked = id; pickingCategory = false }, onClose = { pickingCategory = false })
-                        }
-                    }
                 }
                 if (paired) ChangeToggle(r.id, changing) { changing = !changing }
+            }
             }
             }
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("inbox_problem_${r.id}")) }

@@ -64,9 +64,14 @@ class InboxUiTest {
     private fun to(vpa: String, ref: String) = "Rs.200.00 debited from A/c XX1234 on 05-10-26 to VPA $vpa (UPI Ref $ref). Not you? Call 18002586161"
     private fun idAt(at: Long) = runBlocking { container.write { ok -> ok.inbox.list().first { it.receivedAt == at }.id } }!!
     // the list is lazy: a card below the screen is not there until it is scrolled to
-    private fun goes(id: String): androidx.compose.ui.test.SemanticsNodeInteraction {
-        compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_goes_$id"))
-        return compose.onNodeWithTag("inbox_goes_$id", useUnmergedTree = true)
+    // (the category chip and the reason line were the one "Goes to <account> · <category> (reason)" sentence, `inbox_goes_<id>`, before Slice 141)
+    private fun chip(id: String): androidx.compose.ui.test.SemanticsNodeInteraction {
+        compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_category_chip_$id"))
+        return compose.onNodeWithTag("inbox_category_chip_$id", useUnmergedTree = true)
+    }
+    private fun why(id: String): androidx.compose.ui.test.SemanticsNodeInteraction {
+        compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_why_$id"))
+        return compose.onNodeWithTag("inbox_why_$id", useUnmergedTree = true)
     }
 
     @Test
@@ -75,9 +80,9 @@ class InboxUiTest {
         launch(); openInbox()
         val shop = idAt(1_000); val person = idAt(2_000); val other = idAt(3_000)
         waitFor("inbox_list")
-        goes(shop).assertTextContains("Food", substring = true).assertTextContains("a common merchant", substring = true)
-        goes(person).assertTextContains("Other", substring = true).assertTextContains("a payment to a person", substring = true)
-        goes(other).assertTextContains("no category", substring = true)
+        chip(shop).assertTextContains("Food", substring = true); why(shop).assertTextContains("a common merchant", substring = true)
+        chip(person).assertTextContains("Other", substring = true); why(person).assertTextContains("a payment to a person", substring = true)
+        chip(other).assertTextContains("No category", substring = true)
     }
 
     @Test
@@ -154,7 +159,7 @@ class InboxUiTest {
         ingest(debit, 5_000); launch(); openInbox()
         val id = runBlocking { container.write { it.inbox.list().single().id } }!!
         waitFor("inbox_$id"); assertTrue(!has("inbox_flip_$id"), "the other direction is under Change"); tap("inbox_change_$id"); waitFor("inbox_flip_$id")
-        assertTrue(compose.onAllNodes(hasTestTag("inbox_amount_$id") and androidx.compose.ui.test.hasText("₹1,250.00"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "money out shows without a sign before it is turned")
+        assertTrue(compose.onAllNodes(hasTestTag("inbox_amount_$id") and androidx.compose.ui.test.hasText("₹1,250"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "money out shows without a sign before it is turned")
         tap("inbox_flip_$id")
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("inbox_amount_$id") and androidx.compose.ui.test.hasText("+", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
@@ -170,11 +175,11 @@ class InboxUiTest {
         ingest(debit, 5_000); launch(); openInbox()
         val id = runBlocking { container.write { it.inbox.list().single().id } }!!
         waitFor("inbox_$id")
-        tap("inbox_change_$id"); tap("inbox_more_categories_$id")
+        tap("inbox_category_chip_$id") // was Change, then "More (N)": the chip opens every category at once, with search
         waitFor("category_search")
         compose.onNodeWithTag("category_search", useUnmergedTree = true).performTextInput("Zebra")
         val target = runBlocking { container.write { ok -> ok.categories.list().first { it.name == lastName }.id } }!!
-        tap("category_option_$target")
+        tap("inbox_category_${id}_$target")
         tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
         val e = entries().single()
         val cat = e.category_id ?: runBlocking { container.write { ok -> ok.db.schemaQueries.splitsOf(e.id).executeAsList().first().category_id } }
@@ -191,7 +196,7 @@ class InboxUiTest {
         waitFor("inbox_$id")
         waitFor("inbox_income_${id}_income:salary")
         assertTrue(!has("inbox_check_$id"), "no guess, nothing to check")
-        tap("inbox_change_$id"); tap("inbox_account_${id}_cash")
+        compose.pickInboxAccount(id, "cash")
         tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
         val e = entries().single()
         assertEquals("INCOME", e.kind); assertEquals(500_000, e.amount_minor); assertEquals("cash", e.account_id); assertEquals(null, e.category_id, "no category chosen, none made up")
@@ -235,7 +240,7 @@ class InboxUiTest {
         val byTime = runBlocking { container.write { it.inbox.list().associate { i -> i.receivedAt to i.id } } }!!
         val meta = { t: Long -> compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_meta_" + byTime.getValue(t))); compose.onNodeWithTag("inbox_meta_" + byTime.getValue(t), useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text } }
         waitFor("inbox_list")
-        assertTrue(meta(1_000).endsWith("to a person"), meta(1_000)); assertTrue(meta(2_000_000).endsWith("to a business"), meta(2_000_000)); assertTrue(meta(4_000_000).endsWith("ending 1234"), meta(4_000_000))
+        assertTrue(meta(1_000).endsWith("to a person"), meta(1_000)); assertTrue(meta(2_000_000).endsWith("to a business"), meta(2_000_000)); assertTrue(meta(4_000_000).contains("··1234"), meta(4_000_000)) // was endsWith("ending 1234")
     }
 
     @Test

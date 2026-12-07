@@ -321,8 +321,8 @@ fun EntryDetailScreen(
             offeredCategories(categories, d.kind == DraftKind.INCOME, d.category), d.category,
             onPick = { id -> dialog = null; if (id != d.category) change(d.copy(category = id), "Category changed") }, onClose = { dialog = null },
         )
-        "account" -> AccountChoiceDialog(accountRowLabel, accounts, d.accountId, onPick = { id -> dialog = null; if (id != d.accountId) change(d.copy(accountId = id), "Account changed") }, onClose = { dialog = null })
-        "to" -> AccountChoiceDialog("To", accounts, d.toAccountId, onPick = { id -> dialog = null; if (id != d.toAccountId) change(d.copy(toAccountId = id), "Account changed") }, onClose = { dialog = null })
+        "account" -> AccountChoiceDialog("Choose the account", accounts, d.accountId, subtitle = accountRowLabel, onPick = { id -> dialog = null; if (id != d.accountId) change(d.copy(accountId = id), "Account changed") }, onClose = { dialog = null })
+        "to" -> AccountChoiceDialog("Choose the account", accounts, d.toAccountId, subtitle = "To", onPick = { id -> dialog = null; if (id != d.toAccountId) change(d.copy(toAccountId = id), "Account changed") }, onClose = { dialog = null })
         "tags" -> TagsDialog(d.tags, allTags, onDone = { t -> dialog = null; change(d.copy(tags = t), "Tags changed") }, onClose = { dialog = null })
         "note" -> NoteDialog(d.note, onSave = { n -> dialog = null; if (n != d.note.trim()) change(d.copy(note = n), "Note changed") }, onClose = { dialog = null })
         "receipt" -> ReceiptDialog(attachmentProblem, onAttach = onAttach, onClose = { dialog = null })

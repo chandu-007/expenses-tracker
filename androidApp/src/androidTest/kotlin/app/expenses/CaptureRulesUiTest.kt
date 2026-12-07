@@ -88,8 +88,8 @@ class CaptureRulesUiTest {
             }
         }
         tap("rules_back"); tap("capture_back"); openInbox()
-        val id = pendingId(); waitFor("inbox_goes_$id")
-        assertTrue(textOf("inbox_goes_$id").contains("Food (your rule)"), textOf("inbox_goes_$id"))
+        val id = pendingId(); waitFor("inbox_category_chip_$id")
+        assertEquals("Food", textOf("inbox_category_chip_$id")); assertTrue(textOf("inbox_why_$id").contains("your rule"), textOf("inbox_why_$id")) // was: "Goes to ... Food (your rule)"
     }
 
     @Test
@@ -98,13 +98,13 @@ class CaptureRulesUiTest {
         launch(); openRules()
         addRule("uber", "Transport"); addRule("eats", "Food")
         tap("rules_back"); tap("capture_back"); openInbox()
-        val id = pendingId(); waitFor("inbox_goes_$id")
-        assertTrue(textOf("inbox_goes_$id").contains("Transport (your rule)"), "uber is first")
+        val id = pendingId(); waitFor("inbox_category_chip_$id")
+        assertEquals("Transport", textOf("inbox_category_chip_$id"), "uber is first"); assertTrue(textOf("inbox_why_$id").contains("your rule")) // was "Transport (your rule)"
         tap("inbox_back"); compose.openMore(); tap("open_capture"); tap("open_rules")
         tap("rule_up_eats")
         compose.waitUntil(10_000) { runBlocking { container.write { it.captureRules.rules().first().pattern } } == "eats" }
-        tap("rules_back"); tap("capture_back"); openInbox(); waitFor("inbox_goes_$id")
-        assertTrue(textOf("inbox_goes_$id").contains("Food (your rule)"), textOf("inbox_goes_$id"))
+        tap("rules_back"); tap("capture_back"); openInbox(); waitFor("inbox_category_chip_$id")
+        assertEquals("Food", textOf("inbox_category_chip_$id")); assertTrue(textOf("inbox_why_$id").contains("your rule"), textOf("inbox_why_$id")) // was: "Goes to ... Food (your rule)"
         tap("inbox_back"); compose.openMore(); tap("open_capture"); tap("open_rules"); tap("rule_remove_eats")
         compose.waitUntil(10_000) { !has("rule_eats") }
         assertEquals(listOf("uber"), runBlocking { container.write { it.captureRules.rules().map { r -> r.pattern } } })
@@ -114,24 +114,24 @@ class CaptureRulesUiTest {
     fun whatYouChooseForAPayeeIsSuggestedNextTimeAndACorrectionSticks() {
         ingest(text("zorbo@okaxis", "333333333331"), 5_000)
         launch(); openInbox()
-        var id = pendingId(); waitFor("inbox_goes_$id")
-        assertTrue(textOf("inbox_goes_$id").contains("no category"))
-        tap("inbox_change_$id"); tap("inbox_category_${id}_Food"); tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
+        var id = pendingId(); waitFor("inbox_category_chip_$id")
+        assertEquals("No category", textOf("inbox_category_chip_$id")) // was "... no category"
+        compose.pickInboxCategory(id, "Food"); tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
         ingest(text("zorbo@okaxis", "333333333332"), 6_000); tap("inbox_back"); openInbox()
-        id = pendingId(); waitFor("inbox_goes_$id")
-        assertTrue(textOf("inbox_goes_$id").contains("Food (what you chose last time)"), textOf("inbox_goes_$id"))
-        tap("inbox_change_$id"); tap("inbox_category_${id}_Fun"); tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
+        id = pendingId(); waitFor("inbox_category_chip_$id")
+        assertEquals("Food", textOf("inbox_category_chip_$id")); assertTrue(textOf("inbox_why_$id").contains("what you chose last time"), textOf("inbox_why_$id")) // was "Food (what you chose last time)"
+        compose.pickInboxCategory(id, "Fun"); tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
         ingest(text("zorbo@okaxis", "333333333333"), 7_000); tap("inbox_back"); openInbox()
-        id = pendingId(); waitFor("inbox_goes_$id")
-        assertTrue(textOf("inbox_goes_$id").contains("Fun (what you chose last time)"), "the correction replaced the earlier choice: " + textOf("inbox_goes_$id"))
+        id = pendingId(); waitFor("inbox_category_chip_$id")
+        assertEquals("Fun", textOf("inbox_category_chip_$id"), "the correction replaced the earlier choice"); assertTrue(textOf("inbox_why_$id").contains("what you chose last time")) // was "Fun (what you chose last time)"
     }
 
     @Test
     fun correctingACapturedEntryLaterInTheEditorIsLearnedToo() {
         ingest(text("zorbo@okaxis", "444444444441"), 5_000)
         launch(); openInbox()
-        var id = pendingId(); waitFor("inbox_goes_$id")
-        tap("inbox_change_$id"); tap("inbox_category_${id}_Food"); tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
+        var id = pendingId(); waitFor("inbox_category_chip_$id")
+        compose.pickInboxCategory(id, "Food"); tap("inbox_add_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
         runBlocking {
             container.write { ok ->
                 val e = ok.db.schemaQueries.recentEntries(1).executeAsList().single()
@@ -139,7 +139,7 @@ class CaptureRulesUiTest {
             }
         }
         ingest(text("zorbo@okaxis", "444444444442"), 6_000); tap("inbox_back"); openInbox()
-        id = pendingId(); waitFor("inbox_goes_$id")
-        assertTrue(textOf("inbox_goes_$id").contains("Fun (what you chose last time)"), textOf("inbox_goes_$id"))
+        id = pendingId(); waitFor("inbox_category_chip_$id")
+        assertEquals("Fun", textOf("inbox_category_chip_$id")); assertTrue(textOf("inbox_why_$id").contains("what you chose last time"), textOf("inbox_why_$id")) // was "Fun (what you chose last time)"
     }
 }

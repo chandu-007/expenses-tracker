@@ -62,7 +62,12 @@ class IncomeCaptureUiTest {
     private fun idAt(at: Long) = runBlocking { container.write { ok -> ok.inbox.list().first { it.receivedAt == at }.id } }!!
     private fun textOf(tag: String): String { waitFor(tag); return compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.let { c -> if (c.contains(androidx.compose.ui.semantics.SemanticsProperties.Text)) c[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text } else "" } }
     // the card may not be composed yet right after the screen opens (a slow emulator): scroll to it again until it is there
-    private fun goes(id: String): String { compose.waitUntil(10_000) { has("inbox_goes_$id") || run { runCatching { compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_goes_$id")) }; has("inbox_goes_$id") } }; return textOf("inbox_goes_$id") }
+    // Slice 141: the "Goes to <account> · <category> (reason)" sentence (`inbox_goes_<id>`) is the category chip and, under the chips, the reason line; this puts them back together as "Category (reason)"
+    private fun goes(id: String): String {
+        compose.waitUntil(10_000) { has("inbox_category_chip_$id") || run { runCatching { compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_category_chip_$id")) }; has("inbox_category_chip_$id") } }
+        runCatching { compose.onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag("inbox_why_$id")) }
+        return textOf("inbox_category_chip_$id") + (if (has("inbox_why_$id")) " (" + textOf("inbox_why_$id").removePrefix("Why: ") + ")" else "")
+    }
     private fun learned() = runBlocking { container.write { it.captureRules.learned() } }!!
     private fun entries() = runBlocking { container.write { ok -> ok.db.schemaQueries.recentEntries(50).executeAsList() } }!!
 
@@ -94,7 +99,7 @@ class IncomeCaptureUiTest {
         ingest(fromTenant("628374659001"), 1_000)
         launch(); openInbox()
         val first = idAt(1_000)
-        assertTrue(goes(first).contains("no category"), goes(first))
+        assertTrue(goes(first).contains("No category"), goes(first))
         tapOn("inbox_income_${first}_income:giftsreceived")
         compose.waitUntil(10_000) { goes(first).contains("Gifts received") }
         tap("inbox_add_$first"); compose.waitUntil(10_000) { entries().size == 1 }
@@ -114,7 +119,7 @@ class IncomeCaptureUiTest {
         // the same name as a PAYEE of money out has nothing of this
         ingest(toTenant("100000000099"), 4_000)
         val out = idAt(4_000)
-        assertTrue(goes(out).contains("no category"), "what was learned for a payer is not a payee's category: " + goes(out))
+        assertTrue(goes(out).contains("No category"), "what was learned for a payer is not a payee's category: " + goes(out))
     }
 
     @Test
@@ -177,6 +182,6 @@ class IncomeCaptureUiTest {
         val credit = idAt(1_000); val debit = idAt(2_000)
         assertTrue(goes(credit).contains("Salary (your rule)"), goes(credit))
         assertFalse(has("inbox_check_$credit"), "the person's own rule is sure")
-        assertTrue(goes(debit).contains("no category"), "an income rule never fires on money out: " + goes(debit))
+        assertTrue(goes(debit).contains("No category"), "an income rule never fires on money out: " + goes(debit))
     }
 }

@@ -180,7 +180,12 @@ class IncomeCategoriesUiTest {
         assertOffers("rule_category_", expenseIds.take(10), incomeIds)
         tap("rules_back"); tap("capture_back"); openFromMenu("open_inbox"); waitFor("inbox_back")
         val id = db { ok -> ok.inbox.list().first().id }
-        tap("inbox_change_$id"); waitFor("inbox_category_${id}_Food")
-        assertOffers("inbox_category_${id}_", expenseIds.take(10), incomeIds)
+        // the category chip opens "Choose a category" with every expense category (it was ten chips and "More"); the tiles are a lazy grid, so it is scrolled through
+        tap("inbox_category_chip_$id"); waitFor("category_list")
+        val picker = node("category_list")
+        fun inPicker(c: String) = runCatching { picker.performScrollToNode(hasTestTag("inbox_category_${id}_$c")) }.isSuccess
+        expenseIds.forEach { assertTrue(has("inbox_category_${id}_$it") || inPicker(it), "inbox_category_${id}_$it should be offered") }
+        incomeIds.forEach { assertTrue(!has("inbox_category_${id}_$it") && !inPicker(it), "inbox_category_${id}_$it must not be offered") }
+        compose.onNodeWithText("Close").performClick(); compose.waitUntil(10_000) { !has("category_list") }
     }
 }

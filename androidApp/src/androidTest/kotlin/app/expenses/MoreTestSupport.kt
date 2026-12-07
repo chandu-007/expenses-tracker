@@ -108,3 +108,25 @@ fun androidx.compose.ui.test.SemanticsNodeInteraction.assertAmountIs(value: Stri
     if (typed != value) throw AssertionError("expected the amount '$value' but it is '$typed'")
     if (!said.startsWith("Amount")) throw AssertionError("expected the amount field to be called Amount for a screen reader, it says '$said'")
 }
+
+/** In To review: scrolls to the card [id], opens its category chip ("Choose a category") and picks [categoryId]; the tiles are a lazy grid, so the tile is scrolled to first. (Before Slice 141 this was Change, then the category chip.) */
+fun ComposeTestRule.pickInboxCategory(id: String, categoryId: String) = pickInbox(id, "inbox_category_chip_$id", "category_list", "inbox_category_${id}_$categoryId")
+
+/** In To review: scrolls to the card [id], opens its account chip ("Choose the account") and picks [accountId]. (Before Slice 141 this was Change, then the account chip.) */
+fun ComposeTestRule.pickInboxAccount(id: String, accountId: String) = pickInbox(id, "inbox_account_chip_$id", "inbox_account_list_$id", "inbox_account_${id}_$accountId")
+
+private fun ComposeTestRule.pickInbox(cardId: String, chip: String, list: String, item: String) {
+    waitUntil(10_000) { hasTag(chip) || run { runCatching { onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag(chip)) }; hasTag(chip) } }
+    // a tap can be lost while the list is still moving after the scroll: tap again every two seconds until the picker is up
+    var last = 0L
+    waitUntil(20_000) {
+        if (hasTag(list)) true else {
+            val t = System.nanoTime()
+            if (t - last > 2_000_000_000L) { last = t; runCatching { onNodeWithTag("inbox_list", useUnmergedTree = true).performScrollToNode(hasTestTag(chip)) }; runCatching { onNodeWithTag(chip, useUnmergedTree = true).performScrollTo() }; runCatching { onNodeWithTag(chip, useUnmergedTree = true).performClick() } }
+            false
+        }
+    }
+    waitUntil(10_000) { hasTag(item) || run { runCatching { onNodeWithTag(list, useUnmergedTree = true).performScrollToNode(hasTestTag(item)) }; hasTag(item) } }
+    onNodeWithTag(item, useUnmergedTree = true).performClick()
+    waitUntil(10_000) { !hasTag(list) }
+}

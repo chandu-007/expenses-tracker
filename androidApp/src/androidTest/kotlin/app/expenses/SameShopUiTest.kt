@@ -151,7 +151,7 @@ class SameShopUiTest {
         scrollInbox("inbox_why_$sub")
         assertEquals("You chose Subscriptions for Amazon amounts like ₹199 (3 times; once something else)", textOf("inbox_why_$sub"))
         assertTrue(has("inbox_check_$sub"), "one nearby entry is a purchase: a check")
-        assertTrue(textOf("inbox_goes_$sub").contains("Subscriptions") && !textOf("inbox_goes_$sub").contains("("), "the line says the category; the reason is below it")
+        assertEquals("Subscriptions", textOf("inbox_category_chip_$sub"), "the chip says the category; the reason is below it") // was the "Goes to ..." sentence
         scrollInbox("inbox_why_$shop")
         assertEquals("You chose Shopping for Amazon amounts like ₹2,499 (3 times)", textOf("inbox_why_$shop"))
         assertTrue(!has("inbox_check_$shop"), "three of three agree: no 'guess' line")

@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,10 +46,16 @@ import app.expenses.core.domain.CaptureHeartbeat
  * the calm closing picture, the small "not reviewed" dot on a row and the capture heartbeat chip on Home.
  */
 
-/** The one "Change" control of a To review card: it opens what is not the usual answer (type, account, category, name, the message). It says "Done" while open. */
+/**
+ * The one "more" control of a To review card: it opens what is not the usual answer (type, the other direction, the name, the message, "Same shop as..."). It is a small overflow button, not the word
+ * "Change", because the category and the account each have their own chip that says what it changes. It says "Hide options" while open.
+ */
 @Composable
 fun ChangeToggle(id: String, changing: Boolean, onToggle: () -> Unit) {
-    TextButton(onClick = onToggle, modifier = Modifier.testTag("inbox_change_$id").semantics { stateDescription = if (changing) "Options shown" else "Options hidden" }) { Text(if (changing) "Done" else "Change") }
+    IconButton(
+        onClick = onToggle,
+        modifier = Modifier.size(48.dp).semantics { stateDescription = if (changing) "Options shown" else "Options hidden"; contentDescription = if (changing) "Hide options" else "More options" }.testTag("inbox_change_$id"),
+    ) { Icon(if (changing) Icons.Outlined.Close else Icons.Outlined.MoreHoriz, contentDescription = null) }
 }
 
 /**

@@ -44,25 +44,6 @@ import app.expenses.core.domain.parseAmount
  * changed entry back; the detail saves it as one field and stays open. They carry the same tags as the form's own controls where they are the same control (`category_option_<id>`, `account_chip_<name>`, `tag_input`).
  */
 
-/** Which account: one row each, the chosen one ticked. */
-@Composable
-internal fun AccountChoiceDialog(title: String, accounts: List<AccountUi>, selectedId: String, onPick: (String) -> Unit, onClose: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onClose, title = { Text(title) },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 360.dp).testTag("detail_account_list")) {
-                items(accounts, key = { it.id }) { a ->
-                    Text(
-                        a.name + if (a.id == selectedId) "  ✓" else "", style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onPick(a.id) }.padding(vertical = 12.dp).testTag("account_chip_${a.name}"),
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("detail_picker_close")) { Text("Close") } },
-    )
-}
-
 /** The tags of the entry: take one off, add a used one with a tap or type a new one; Done saves what is there now (nothing is saved when it is as it was). */
 @Composable
 internal fun TagsDialog(tags: List<String>, allTags: List<String>, onDone: (List<String>) -> Unit, onClose: () -> Unit) {
