@@ -98,7 +98,7 @@ class UiS6ReviewTest {
         assertEquals("2 of 3 reviewed, 1 to go", stateOf("review_progress")); assertTrue(!has("review_all_cleared"))
         reveal("inbox_skip_$c"); tap("inbox_skip_$c")
         waitFor("review_all_cleared")
-        assertEquals("All cleared. The next text will land here.", textOf("review_all_cleared"))
+        assertEquals("All caught up", textOf("review_all_cleared")) // was "All cleared. The next text will land here."
         assertTrue(!has("review_togo") && !has("review_progress") && has("inbox_empty"), "the count and the bar are gone with the last card")
     }
 
@@ -114,7 +114,7 @@ class UiS6ReviewTest {
     @Test
     fun anEmptyListThatHasLoadedIsTheClosingState() {
         launch(); openInbox()
-        waitFor("review_all_cleared"); assertEquals("All cleared. The next text will land here.", textOf("review_all_cleared")); assertTrue(has("inbox_empty") && has("inbox_empty_checkup"))
+        waitFor("review_all_cleared"); assertEquals("All caught up", textOf("review_all_cleared")); assertTrue(has("inbox_empty") && has("inbox_empty_checkup") && has("inbox_empty_home")) // was "All cleared. The next text will land here."
     }
 
     // ---- the dot ----

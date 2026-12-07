@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -75,6 +76,7 @@ class FrameLogDriveTest {
         compose.waitForIdle(); Thread.sleep(1_500)
         measure("warm-up Home fling") { flingHome(3) }; results.clear()
 
+        var reviewSeeded = false
         repeat(REPS) {
             measure("Home fling") { flingHome(5) }
             // Home to entry: a tap on the first row opens the entry (from UI S2 its read-only detail; before it, the form: the base builds wait for "save"); the close is not part of the measurement
@@ -111,6 +113,17 @@ class FrameLogDriveTest {
                 repeat(4) { node("search_results").performTouchInput { swipeDown(startY = top + 50f, endY = bottom - 50f, durationMillis = 120) } }
             }
             node("search_back").performClick(); waitFor("add"); compose.waitForIdle()
+            // To review open (Slice 140): thirty bank texts are waiting (put there once, after everything above was measured in its first round); opening the page from More is measured to its list
+            if (!reviewSeeded) {
+                runBlocking { repeat(30) { i -> Capture.ingest(container, Capture.SMS, "AX-HDFCBK-S", "Rs.${100 + i * 7}.00 debited from A/c XX4821 on 05-10-26 to VPA shop$i@okhdfc (UPI Ref ${628374659283L + i}). Not you? Call 18002586161", 5_000L + i) } }
+                reviewSeeded = true
+            }
+            node("more_menu").performClick(); waitFor("more_page")
+            runCatching { node("open_inbox").performScrollTo() }
+            measure("To review open") { node("open_inbox").performClick(); waitFor("inbox_list") }
+            compose.waitForIdle(); Thread.sleep(500)
+            node("inbox_back").performClick(); compose.waitUntil(10_000) { !has("inbox_list") }
+            node("more_menu").performClick(); compose.waitUntil(10_000) { !has("more_page") }; waitFor("add"); compose.waitForIdle()
         }
         var any = false
         results["tab switch (the four: Home, Reports, Home, More, Home)"] = results.filterKeys { it.startsWith("tab switch: ") }.values.fold(FrameStats()) { a, b -> a.plus(b) }

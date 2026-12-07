@@ -106,7 +106,7 @@ class InboxUiTest {
         ingest("Rs.300.00 debited from A/c XX9999 on 05-10-26 to VPA other@okhdfc (UPI Ref 628374650000).", 5_000)
         launch(); openInbox()
         waitFor("inbox_count")
-        compose.onNodeWithTag("inbox_count", useUnmergedTree = true).assertTextContains("5 to review")
+        compose.onNodeWithTag("inbox_count", useUnmergedTree = true).assertTextContains("5 entries to check") // was "5 to review" (Slice 140: the board's headline)
         tap("inbox_add_all"); waitFor("inbox_add_all_ok"); tap("inbox_add_all_ok")
         compose.waitUntil(10_000) { entries().size == 4 }  // three new entries and the old one
         // 3 added (two payments and the credit) plus the old one: the repeat and the text for the unknown card are still waiting

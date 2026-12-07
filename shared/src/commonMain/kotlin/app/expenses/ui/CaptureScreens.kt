@@ -7,6 +7,8 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import app.expenses.core.domain.formatted
+import app.expenses.core.domain.wholeAmounts
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +99,8 @@ fun InboxScreen(
     onOpenCheckup: (() -> Unit)? = null,
     /** "Same shop as..." on a card (under Change): makes the payee's name count as another shop's (from, to; answer: null or why not). Null where there is none. */
     onSameShop: ((from: String, to: String, done: (String?) -> Unit) -> Unit)? = null,
+    /** "Back to Home" on the "All caught up" page: all the way to Home (the page may have been opened from More); [onBack] when null. */
+    onHome: (() -> Unit)? = null,
 ) {
     var confirmingAll by rememberSaveable { mutableStateOf(false) }
     // how many were waiting when this visit began (or at most, if more came): the bar and "N to go" count down from it
@@ -108,7 +113,7 @@ fun InboxScreen(
     // and an ordinary payment (a transfer or refund asks to be looked at)
     // (and not one that might be half of a transfer: that is looked at, not added in bulk)
     // (and a category that is only a guess from a name, a payment to a person, or a marketplace is looked at: it is never added in bulk or by a swipe; no category at all is fine, it stays Uncategorised)
-    val easy = rows.filter { it.duplicateNote == null && it.relatedNote == null && it.otherLegEntryId.isEmpty() && (it.rememberedAccount || accounts.size == 1) && it.accountId.isNotEmpty() && it.convertEntryId.isEmpty() && it.transferHint.isEmpty() && (it.treatment == "PAYMENT" && it.certainty != "check" || it.treatment == "TRANSFER" && it.transferSure && it.fromAccountId.isNotEmpty() && it.toAccountId.isNotEmpty()) }
+    val easy = remember(rows, accounts) { rows.filter { it.duplicateNote == null && it.relatedNote == null && it.otherLegEntryId.isEmpty() && (it.rememberedAccount || accounts.size == 1) && it.accountId.isNotEmpty() && it.convertEntryId.isEmpty() && it.transferHint.isEmpty() && (it.treatment == "PAYMENT" && it.certainty != "check" || it.treatment == "TRANSFER" && it.transferSure && it.fromAccountId.isNotEmpty() && it.toAccountId.isNotEmpty()) } }
     val refused = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     // the other waiting payees, offered by "Same shop as..." on a card
     val waitingNames = remember(rows) { rows.mapNotNull { it.payeeName.takeIf { n -> n.isNotEmpty() } }.distinct() }
@@ -130,6 +135,22 @@ fun InboxScreen(
     val plain = easy.filter { it.treatment != "TRANSFER" }
     // a combined transfer card is money out of one account and money in to another: it counts on both sides
     fun total(list: List<InboxRowUi>, credit: Boolean) = app.expenses.core.domain.Money(list.filter { (it.direction == "CREDIT") == credit || (credit && it.pairedItemId.isNotEmpty()) }.sumOf { it.amountMinor }, cur).formatted()
+    // what the headline and the bottom bar say, worked out once for a list (not on each frame of a swipe)
+    val waiting = remember(rows) { rows.sumOf { if (it.pairedItemId.isNotEmpty()) 2 else 1 } }
+    val moneyIn = remember(rows) { rows.any { it.direction == "CREDIT" || it.pairedItemId.isNotEmpty() } }
+    val waitingOut = remember(rows) { total(rows, false) }
+    val waitingIn = remember(rows) { total(rows, true) }
+    val headlineSub = "From bank texts · ${waitingOut.wholeAmounts()} out" + if (moneyIn) " · ${waitingIn.wholeAmounts()} in" else ""
+    val headlineSubExact = "From bank texts · $waitingOut out" + if (moneyIn) " · $waitingIn in" else ""
+    // exactly what Add all adds: the clear ones
+    val easyOut = remember(easy) { total(easy, false) }
+    val easyIn = remember(easy) { total(easy, true) }
+    val easyMoneyIn = remember(easy) { easy.any { it.direction == "CREDIT" || it.pairedItemId.isNotEmpty() } }
+    val addAllLabel = "Add all ${easy.size} · ${easyOut.wholeAmounts()}" + if (easyMoneyIn) " out · ${easyIn.wholeAmounts()} in" else ""
+    val addAllExact = "Add all ${easy.size} · $easyOut" + if (easyMoneyIn) " out · $easyIn in" else ""
+    // what a screen reader says: the exact amounts (masked under Hide amounts)
+    val addAllDescription = privately(addAllExact)
+    val headlineDescription = privately(headlineSubExact)
     if (confirmingAll) AlertDialog(
         onDismissRequest = { confirmingAll = false }, title = { Text("Add ${easy.size} items?") },
         text = {
@@ -146,26 +167,41 @@ fun InboxScreen(
         confirmButton = { TextButton(onClick = { confirmingAll = false; refused.clear(); easy.forEach { r -> onConfirm(r.id, r.accountId, r.categoryId, r.treatment, r.fromAccountId, r.toAccountId, "") { p -> if (p != null) refused += p } } }, modifier = Modifier.testTag("inbox_add_all_ok")) { Text("Add ${easy.size}") } },
         dismissButton = { TextButton(onClick = { confirmingAll = false }) { Text("Cancel") } },
     )
-    Scaffold(topBar = { ScreenHeader("To review", onBack, "inbox_back") }, snackbarHost = { androidx.compose.material3.SnackbarHost(undoHost) }) { pad ->
+    Scaffold(
+        topBar = { ScreenHeader("To review", onBack, "inbox_back") }, snackbarHost = { androidx.compose.material3.SnackbarHost(undoHost) },
+        // the bar stays at the bottom while the cards scroll (the Scaffold keeps the last card clear of it): the swipe hint over "Add all N · ₹X"; the button only when two or more are clear, and it opens the same confirmation
+        bottomBar = {
+            if (rows.isNotEmpty() && easy.isNotEmpty()) Column(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Swipe a card right to add, left to skip", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_swipe_hint"))
+                if (easy.size >= 2) Button(
+                    onClick = { confirmingAll = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { contentDescription = addAllDescription }.testTag("inbox_add_all"),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface),
+                ) { Text(addAllLabel, style = MaterialTheme.typography.titleMedium) }
+            }
+        },
+    ) { pad ->
         if (rows.isEmpty() && onPaste != null) {
             LazyColumn(Modifier.padding(pad).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(24.dp)) {
-                item(key = "empty") { InboxEmptyState(loaded, true, peak > 0, onSetUpCapture, onOpenCheckup) }
+                item(key = "empty") { InboxEmptyState(loaded, true, peak > 0, onSetUpCapture, onOpenCheckup, onHome = onHome ?: onBack) }
                 item(key = "paste") { PasteBox(onPaste, paste!!) }
             }
         } else if (rows.isEmpty()) {
             Column(Modifier.padding(pad).padding(24.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
-                InboxEmptyState(loaded, false, peak > 0, onSetUpCapture, onOpenCheckup)
+                InboxEmptyState(loaded, false, peak > 0, onSetUpCapture, onOpenCheckup, onHome = onHome ?: onBack)
             }
-        } else LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("inbox_list"), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+        } else LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("inbox_list"), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) {
             if (onPaste != null) item(key = "paste") { PasteBox(onPaste, paste!!, Modifier.animateItem()) }
             item(key = "summary") {
                 Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${rows.sumOf { if (it.pairedItemId.isNotEmpty()) 2 else 1 }} to review", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.testTag("inbox_count"))
+                    // the headline and what is waiting (the board): "2 entries to check" / "From bank texts · ₹1,439 out"; "· ₹Y in" only when money came in. Drawn in whole rupees, read exactly.
+                    Text(if (waiting == 1) "1 entry to check" else "$waiting entries to check", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() }.testTag("inbox_count"))
+                    Text(headlineSub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = headlineDescription }.testTag("inbox_summary_line"))
                     ReviewProgress(totalWaiting, peak)
-                    Text("${total(rows, false)} out · ${total(rows, true)} in. Check each one, or add the clear ones together.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (refused.isNotEmpty()) Text("${refused.size} could not be added: ${refused.first()}", color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("inbox_add_all_problem"))
-                    if (easy.size >= 2) Button(onClick = { confirmingAll = true }, modifier = Modifier.testTag("inbox_add_all")) { Text("Add all ${easy.size} clear ones") }
-                    if (easy.isNotEmpty()) Text("Clear ones can also be swiped: right to add, left to skip.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_swipe_hint"))
                     if (needAccount > 0) {
                         Text(
                             "$needAccount waiting ${if (needAccount == 1) "text needs" else "texts need"} an account first, so ${if (needAccount == 1) "it is" else "they are"} left out of Add all and swipe. Answer \"Which account is this?\" once for each bank card; the others of the same card follow.",
@@ -309,7 +345,7 @@ private fun InboxCard(
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // where this card is in the list: "3 of 12"
-            Text(progress, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_progress_${r.id}"))
+            Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_progress_${r.id}"))
             // who, how much (from 140% text size the amount goes under the names, so the payee and the line of facts keep the width: beside the amount they broke in the middle of a word)
             val stackAmount = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
             val amountText: @Composable (Modifier) -> Unit = { m -> SpokenAmount(r.amountText, flow, m) { Text(signedAmount(r.amountText, flow), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = amountColor(flow), modifier = Modifier.testTag("inbox_amount_${r.id}")) } }
@@ -606,7 +642,7 @@ private fun TransferPairCard(r: InboxRowUi, accounts: List<AccountUi>, onConfirm
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(progress, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_progress_${r.id}"))
+            Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_progress_${r.id}"))
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 CategoryAvatar(r.payee ?: "Transfer", r.payee ?: "Transfer", Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {

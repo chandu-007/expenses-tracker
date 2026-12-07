@@ -78,7 +78,7 @@ fun ReviewAllCleared(iPhone: Boolean, hadWork: Boolean, modifier: Modifier = Mod
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SuccessCheck(size = 48.dp)
         Text(
-            if (iPhone) "All cleared. The next bank text will land here." else "All cleared. The next text will land here.",
+            "All caught up",
             style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("review_all_cleared"),
         )
@@ -125,12 +125,12 @@ fun CaptureHeartbeatChip(chip: CaptureHeartbeat.Chip, onOpen: () -> Unit) {
 }
 
 /**
- * The To review screen with nothing in it. Once the list has been read ([loaded]) that is the closing state: the drawn tick and "All cleared. The next text will land here." (the tag `inbox_empty` is on
+ * The To review screen with nothing in it. Once the list has been read ([loaded]) that is the closing state: the drawn tick, "All caught up", "New bank texts land here for a quick check." and Back to Home (the tag `inbox_empty` is on
  * it, as it was on the old "Nothing to review."). Before the list has been read, an empty list says nothing about what is waiting, so the old plain wording stands and the tick is never drawn.
  * Under it, the way to set capture up and the way to find out why it is quiet.
  */
 @Composable
-fun InboxEmptyState(loaded: Boolean, iPhone: Boolean, hadWork: Boolean, onSetUpCapture: (() -> Unit)?, onOpenCheckup: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun InboxEmptyState(loaded: Boolean, iPhone: Boolean, hadWork: Boolean, onSetUpCapture: (() -> Unit)?, onOpenCheckup: (() -> Unit)?, modifier: Modifier = Modifier, onHome: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (loaded) ReviewAllCleared(iPhone, hadWork, Modifier.testTag("inbox_empty"))
         else {
@@ -138,9 +138,10 @@ fun InboxEmptyState(loaded: Boolean, iPhone: Boolean, hadWork: Boolean, onSetUpC
             Text("Nothing to review.", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("inbox_empty"))
         }
         Text(
-            "Payments found in your bank texts wait here for you to add or skip. Nothing is added until you say so." + if (iPhone) " You can also paste a message below." else "",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            (if (loaded) "New bank texts land here for a quick check." else "Payments found in your bank texts wait here for you to add or skip.") + if (iPhone) " You can also paste a message below." else "",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_empty_hint"),
         )
+        if (loaded && onHome != null) OutlinedButton(onClick = onHome, modifier = Modifier.heightIn(min = 48.dp).testTag("inbox_empty_home")) { Text("Back to Home") }
         if (onSetUpCapture != null) OutlinedButton(onClick = onSetUpCapture, modifier = Modifier.testTag("inbox_empty_setup")) { Text("Set up reading texts") }
         if (onOpenCheckup != null) OutlinedButton(onClick = onOpenCheckup, modifier = Modifier.heightIn(min = 48.dp).testTag("inbox_empty_checkup")) { Text("Why isn't capture working?") }
     }

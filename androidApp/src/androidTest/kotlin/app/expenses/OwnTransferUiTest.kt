@@ -78,7 +78,7 @@ class OwnTransferUiTest {
         assertTrue(textOf("inbox_transfer_$o").startsWith("Transfer from Bank to Savings"), textOf("inbox_transfer_$o"))
         assertTrue(textOf("inbox_transfer_$o").contains("45,250.75"), textOf("inbox_transfer_$o"))
         assertTrue(!has("inbox_$i"), "the second text has no card of its own")
-        assertEquals("2 to review", textOf("inbox_count"))
+        assertEquals("2 entries to check", textOf("inbox_count")) // was "2 to review"
         tap("inbox_transfer_show_$o")
         assertTrue(textOf("inbox_transfer_text_out_$o").contains("Money Transfer via HDFC Bank Online Banking"))
         assertTrue(textOf("inbox_transfer_text_in_$o").contains("TPT-Holiday Fund Remembe"))
@@ -99,7 +99,7 @@ class OwnTransferUiTest {
         tap("inbox_transfer_apart_$o")
         waitFor("inbox_$i"); waitFor("inbox_add_$o")
         assertTrue(!has("inbox_transfer_$o"))
-        assertEquals("2 to review", textOf("inbox_count"))
+        assertEquals("2 entries to check", textOf("inbox_count")) // was "2 to review"
         launch(); openInbox(); waitFor("inbox_$i"); waitFor("inbox_$o")
         assertTrue(!has("inbox_transfer_$o"), "still two items after the app was opened again")
         // each is still an ordinary item that can be added on its own
@@ -171,7 +171,7 @@ class OwnTransferUiTest {
         launch(); openInbox()
         val ids = runBlocking { container.write { it.inbox.list().map { i -> i.id } } }!!
         assertEquals(4, ids.size)
-        waitFor("inbox_count"); assertEquals("4 to review", textOf("inbox_count"))
+        waitFor("inbox_count"); assertEquals("4 entries to check", textOf("inbox_count")) // was "4 to review"
         // asked of the logic itself (a long list shows only the cards on screen): nothing is paired, and nothing was offered as a conversion either
         val scan = runBlocking { container.write { ok ->
             val accounts = ok.db.schemaQueries.allAccounts().executeAsList().filter { it.archived == 0L }
