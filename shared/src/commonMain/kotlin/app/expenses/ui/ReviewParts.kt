@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -55,7 +56,22 @@ fun ChangeToggle(id: String, changing: Boolean, onToggle: () -> Unit) {
     IconButton(
         onClick = onToggle,
         modifier = Modifier.size(48.dp).semantics { stateDescription = if (changing) "Options shown" else "Options hidden"; contentDescription = if (changing) "Hide options" else "More options" }.testTag("inbox_change_$id"),
-    ) { Icon(if (changing) Icons.Outlined.Close else Icons.Outlined.MoreHoriz, contentDescription = null) }
+    ) {
+        // three dots, or a cross while the options are shown, drawn straight onto the canvas (no vector icon: a painter of its own on every card)
+        val ink = MaterialTheme.colorScheme.onSurfaceVariant
+        Box(Modifier.size(24.dp).drawWithCache {
+            val w = size.width; val h = size.height; val stroke = w * 0.09f
+            onDrawBehind {
+                if (changing) {
+                    drawLine(ink, androidx.compose.ui.geometry.Offset(w * 0.25f, h * 0.25f), androidx.compose.ui.geometry.Offset(w * 0.75f, h * 0.75f), stroke * 1.3f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(ink, androidx.compose.ui.geometry.Offset(w * 0.75f, h * 0.25f), androidx.compose.ui.geometry.Offset(w * 0.25f, h * 0.75f), stroke * 1.3f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                } else {
+                    val r = w * 0.075f
+                    drawCircle(ink, r, androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.5f)); drawCircle(ink, r, androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.5f)); drawCircle(ink, r, androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.5f))
+                }
+            }
+        })
+    }
 }
 
 /**

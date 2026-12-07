@@ -16,9 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Check
@@ -101,7 +106,7 @@ internal fun PickChip(
         ) {
             if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
             Text(label, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+            DropArrow(ink, Modifier.size(20.dp))
         }
     }
 }
@@ -110,10 +115,36 @@ internal fun PickChip(
 @Composable
 internal fun ColorDot(color: Color, modifier: Modifier = Modifier) { Box(modifier.size(12.dp).background(color, CircleShape)) }
 
-/** The icon of an account's kind in a muted circle (the account chip and the rows of the account picker). */
+/**
+ * The painters of the account kinds' icons, made once for a list of cards: a vector icon costs a vector painter (a small composition of its own) on each use, and a card of To review used four. The
+ * list gives every card the same few painters through [LocalAccountPainters]; anywhere else the icon is drawn the ordinary way.
+ */
+internal val LocalAccountPainters = compositionLocalOf<Map<String, Painter>?> { null }
+
+/** One painter per kind of account (bank, card, cash, wallet, loan); a painter that is never drawn costs nothing. */
+@Composable
+internal fun rememberAccountPainters(): Map<String, Painter> {
+    val bank = rememberVectorPainter(accountTypeIcon("BANK")); val card = rememberVectorPainter(accountTypeIcon("CREDIT_CARD")); val cash = rememberVectorPainter(accountTypeIcon("CASH"))
+    val wallet = rememberVectorPainter(accountTypeIcon("WALLET")); val loan = rememberVectorPainter(accountTypeIcon("LOAN"))
+    return androidx.compose.runtime.remember(bank, card, cash, wallet, loan) { mapOf("BANK" to bank, "CREDIT_CARD" to card, "CASH" to cash, "WALLET" to wallet, "LOAN" to loan) }
+}
+
+/** The icon of an account's kind (the account chip and the rows of the account picker). */
 @Composable
 internal fun AccountGlyph(type: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 20.dp, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Icon(accountTypeIcon(type), contentDescription = null, tint = tint, modifier = modifier.size(size))
+    val shared = LocalAccountPainters.current?.get(type) ?: LocalAccountPainters.current?.get("BANK")
+    if (shared != null) Icon(shared, contentDescription = null, tint = tint, modifier = modifier.size(size))
+    else Icon(accountTypeIcon(type), contentDescription = null, tint = tint, modifier = modifier.size(size))
+}
+
+/** A small drop-down triangle, drawn straight onto the canvas: no vector icon (each would be a painter of its own on every chip of every card). */
+@Composable
+internal fun DropArrow(tint: Color, modifier: Modifier = Modifier) {
+    Box(modifier.drawWithCache {
+        val w = size.width; val h = size.height
+        val path = Path().apply { moveTo(w * 0.30f, h * 0.42f); lineTo(w * 0.70f, h * 0.42f); lineTo(w * 0.50f, h * 0.62f); close() }
+        onDrawBehind { drawPath(path, tint) }
+    })
 }
 
 /**

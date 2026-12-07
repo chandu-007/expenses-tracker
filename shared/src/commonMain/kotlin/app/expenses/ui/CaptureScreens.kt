@@ -168,6 +168,7 @@ fun InboxScreen(
         confirmButton = { TextButton(onClick = { confirmingAll = false; refused.clear(); easy.forEach { r -> onConfirm(r.id, r.accountId, r.categoryId, r.treatment, r.fromAccountId, r.toAccountId, "") { p -> if (p != null) refused += p } } }, modifier = Modifier.testTag("inbox_add_all_ok")) { Text("Add ${easy.size}") } },
         dismissButton = { TextButton(onClick = { confirmingAll = false }) { Text("Cancel") } },
     )
+    androidx.compose.runtime.CompositionLocalProvider(LocalAccountPainters provides rememberAccountPainters()) {
     Scaffold(
         topBar = { ScreenHeader("To review", onBack, "inbox_back") },
         // the bar stays at the bottom while the cards scroll (the Scaffold keeps the last card clear of it): the "Skipped / Undo" message, the swipe hint, "Add all N · ₹X" (only when two or more are clear, and it opens the same
@@ -229,6 +230,7 @@ fun InboxScreen(
             }
         }
     }
+    } // CompositionLocalProvider
 }
 
 /** What items are grouped by for "Add all from <payee>": the payee, or the bank when the text named none. */
@@ -355,7 +357,9 @@ private fun InboxCard(
             if (!plainCard) Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_progress_${r.id}"))
             // who, how much (from 140% text size the amount goes under the names, so the payee and the line of facts keep the width: beside the amount they broke in the middle of a word)
             val stackAmount = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
-            val amountText: @Composable (Modifier) -> Unit = { m -> SpokenAmount(r.amountText, flow, m) { Text(signedAmount(r.amountText, flow).wholeAmounts(), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = amountColor(flow), modifier = Modifier.testTag("inbox_amount_${r.id}")) } }
+            val spendingRed = LocalSpendingRed.current
+            val shownAmount = remember(r.amountText, flow, spendingRed) { signedAmount(r.amountText, flow, spendingRed).wholeAmounts() }
+            val amountText: @Composable (Modifier) -> Unit = { m -> SpokenAmount(r.amountText, flow, m) { Text(shownAmount, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = amountColor(flow), modifier = Modifier.testTag("inbox_amount_${r.id}")) } }
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 CategoryAvatar(r.payee ?: r.issuer, r.payee ?: r.issuer, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
