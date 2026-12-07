@@ -268,19 +268,21 @@ fun EntryDetailScreen(
                         visibleState = remember { MutableTransitionState(false).apply { targetState = true } },
                         enter = if (reduce) EnterTransition.None else expandVertically(tween(Motion.CHIP)) + fadeIn(tween(Motion.CHIP)),
                     ) {
-                        Row(
-                            Modifier.fillMaxWidth().clip(Radius.M).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "See all", role = Role.Button) { onSeeAll!!(yearLabel) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp).testTag("detail_year"),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("At $yearLabel this year", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("detail_year_title"))
+                        // from 140% text "See all" goes under the words (beside them the name was left a few letters wide); the name is never cut: it wraps
+                        val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+                        val frame = Modifier.fillMaxWidth().clip(Radius.M).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "See all", role = Role.Button) { onSeeAll!!(yearLabel) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp).testTag("detail_year")
+                        val words: @Composable (Modifier) -> Unit = { m ->
+                            Column(m) {
+                                Text("At $yearLabel this year", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("detail_year_title"))
                                 Text(
                                     if (y.truncated) "${y.visits}+ visits" else "${y.visits} visits · ${Money(y.totalMinor, currency).formatted()}",
                                     style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.testTag("detail_year_text"),
                                 )
                             }
-                            Text("See all", style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("detail_year_all"))
                         }
+                        val seeAll: @Composable (Modifier) -> Unit = { m -> Text("See all", style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = m.testTag("detail_year_all")) }
+                        if (stacked) Column(frame, verticalArrangement = Arrangement.spacedBy(4.dp)) { words(Modifier.fillMaxWidth()); seeAll(Modifier.align(Alignment.End)) }
+                        else Row(frame, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { words(Modifier.weight(1f)); seeAll(Modifier) }
                     }
                 }
 

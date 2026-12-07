@@ -4,6 +4,9 @@ import app.expenses.core.storage.db.Entry
 import app.expenses.core.storage.db.ExpensesDb
 
 private const val SORT_FIRST_MAX_MATCHES = 2000L
+/** A date window this long or shorter (a year and a month) is walked through the date index when the words match more than [NARROW_WINDOW_MIN_MATCHES] entries. */
+private const val NARROW_WINDOW_MS = 400L * 86_400_000L
+private const val NARROW_WINDOW_MIN_MATCHES = 50L
 private const val MIN_INDEXED_LENGTH = 3
 private const val TAGGED_SCAN_LIMIT = 20_000L
 
@@ -95,7 +98,10 @@ fun ExpensesDb.searchFiltered(query: SearchQuery, limit: Long = 50): List<Entry>
     val short1 = shorts.getOrNull(0)
     val short2 = shorts.getOrNull(1)
     val matches = q.countMatches(fts, SORT_FIRST_MAX_MATCHES + 1).executeAsOne()
-    return if (matches <= SORT_FIRST_MAX_MATCHES) {
+    // Within a window of about a year or less the date index is walked (the rows of the window are all that is read, and it stops at the limit) unless the words match hardly anything: match-first reads and sorts
+    // every match, however many fall outside the window (measured on 100,000 entries, a year's window, 101 rows: a merchant in 11,000 entries 87 ms against 2 ms, one in 1,000 entries 32 ms against 1 ms).
+    val narrow = query.fromMillis != Long.MIN_VALUE && query.untilMillis != Long.MAX_VALUE && query.untilMillis - query.fromMillis <= NARROW_WINDOW_MS
+    return if (matches <= SORT_FIRST_MAX_MATCHES && !(narrow && matches > NARROW_WINDOW_MIN_MATCHES)) {
         q.searchFilteredText(fts, short1, short2, query.currency, query.minMinor, query.maxMinor, query.kind, query.accountId, query.fromMillis, query.untilMillis, filterCats, ids, limit).executeAsList()
     } else {
         q.searchFilteredTextWalk(fts, short1, short2, query.currency, query.minMinor, query.maxMinor, query.kind, query.accountId, query.fromMillis, query.untilMillis, filterCats, ids, limit).executeAsList()

@@ -113,6 +113,27 @@ class FilteredSearchTest {
     }
 
     @Test
+    fun aNarrowDateWindowWalksTheDateIndexAndTheAnswerIsTheSameAsMatchFirst() {
+        val rnd = Random(21)
+        // 1,500 rows say "everyday": past 50 (where a window up to 400 days walks the date index) and under 2,000 (where the engine otherwise reads every match first)
+        val rows = populate(1_500, rnd, common = "everyday spending")
+        val day = 86_400_000L
+        repeat(30) {
+            val from = 1_700_000_000_000L + rnd.nextLong(0, 150) * day
+            val q = SearchQuery(text = "everyday", kind = listOf(null, "EXPENSE")[rnd.nextInt(2)], fromMillis = from, untilMillis = from + rnd.nextLong(1, 400) * day)
+            assertEquals(expected(rows, q).take(101), db.searchFiltered(q, 101).map { it.id }, "window $q")
+        }
+        // a window longer than 400 days, and one with an open end, keep reading the matches first; the answer does not change either way
+        val wide = SearchQuery(text = "everyday", fromMillis = 1_700_000_000_000L, untilMillis = 1_700_000_000_000L + 500 * day)
+        assertEquals(expected(rows, wide).take(101), db.searchFiltered(wide, 101).map { it.id })
+        val open = SearchQuery(text = "everyday", fromMillis = 1_700_000_000_000L + 60 * day)
+        assertEquals(expected(rows, open).take(101), db.searchFiltered(open, 101).map { it.id })
+        // few matches (a merchant in under 50 rows) in a year's window: the same again
+        val few = SearchQuery(text = "swiggyinstamart", fromMillis = 1_700_000_000_000L, untilMillis = 1_700_000_000_000L + 365 * day)
+        assertEquals(expected(rows, few).take(101), db.searchFiltered(few, 101).map { it.id })
+    }
+
+    @Test
     fun theAnswerIsTheSameWhicheverPlanTheEngineChooses() {
         val rnd = Random(11)
         val rows = populate(2_600, rnd, common = "everyday spending")

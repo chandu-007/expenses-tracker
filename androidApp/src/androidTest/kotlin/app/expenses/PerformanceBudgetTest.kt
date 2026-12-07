@@ -116,6 +116,35 @@ class PerformanceBudgetTest {
         assertTrue(share in 0.09..0.13, "most common merchant share was $share")
     }
 
+    /**
+     * Slice 139: "At <merchant> this year" runs the Activity search for the merchant's name, expenses, one calendar year, a page of 101 (`LedgerViewModel.merchantYear`), inside the one write lock: a save asked
+     * while it runs waits for it, so it has to be short. A common merchant (~11% of rows), a middling one (~1%), a rare one and a name that matches nothing, in a year in the middle of the ledger.
+     */
+    @Test fun theMerchantYearLineForACommonAMiddlingARareAndAnAbsentMerchantStaysUnder100msPhoneBudget() {
+        val year0 = java.time.LocalDate.of(2024, 1, 1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val year1 = java.time.LocalDate.of(2025, 1, 1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val middling = (0 until MERCHANTS).minByOrNull { kotlin.math.abs(matchCount[it] - 1_000) }!!
+        for ((what, name) in listOf("common" to merchantName(0), "middling" to merchantName(middling), "rare" to merchantName(MERCHANTS - 1), "absent" to "zzzzzz")) {
+            val q = SearchQuery(text = name, kind = "EXPENSE", fromMillis = year0, untilMillis = year1)
+            val found = db.searchFiltered(q, 101).size
+            val rows = when (what) { "common" -> matchCount[0]; "middling" -> matchCount[middling]; "rare" -> matchCount[MERCHANTS - 1]; else -> 0 }
+            check("merchant year line, $what merchant ($rows rows, $found this year)", 100.0, median { db.searchFiltered(q, 101) })
+        }
+    }
+    /** Which plan is the right one for a year's window (a measurement, no limit): match-first (rows read = the matches) against walking the date index (rows read = the rows of the window, stopping at the limit). */
+    @Test fun theTwoPlansForAMerchantInAYearsWindow() {
+        val year0 = java.time.LocalDate.of(2024, 1, 1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val year1 = java.time.LocalDate.of(2025, 1, 1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val q = db.schemaQueries
+        for ((what, m) in listOf("common" to 0, "middling" to (0 until MERCHANTS).minByOrNull { kotlin.math.abs(matchCount[it] - 1_000) }!!, "rare" to MERCHANTS - 1)) {
+            val fts = app.expenses.core.storage.ftsQuery(merchantName(m))!!
+            val first = median { q.searchFilteredText(fts, null, null, null, null, null, "EXPENSE", null, year0, year1, 0L, listOf(""), 101L).executeAsList() }
+            val walk = median { q.searchFilteredTextWalk(fts, null, null, null, null, null, "EXPENSE", null, year0, year1, 0L, listOf(""), 101L).executeAsList() }
+            val agg = median { driver.executeQuery(null, "SELECT COUNT(*), COALESCE(SUM(amount_minor),0) FROM entry WHERE deleted = 0 AND kind = 'EXPENSE' AND occurred_at >= $year0 AND occurred_at < $year1 AND seq IN (SELECT rowid FROM entry_fts WHERE entry_fts MATCH '${fts.replace("'", "''")}')", { c -> c.next(); app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)) }, 0).value }
+            Log.w("PERF", "year window plans, $what merchant (${matchCount[m]} rows): match-first $first ms, walk ${walk} ms, aggregate $agg ms")
+        }
+    }
+
     @Test fun searchForTheMostCommonMerchantStaysUnder100msPhoneBudget() {
         assertEquals(50, db.search(merchantName(0)).size)
         check("search, most common merchant (~11% of rows)", 100.0, median { db.search(merchantName(0)) })

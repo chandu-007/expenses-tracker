@@ -105,9 +105,15 @@ class HomeOptionBUiTest {
             ok.templates.putSetting("safe_to_spend_on_home", "1")
             ok.templates.save(app.expenses.core.domain.Template("t1", "Chai", Money(2_000, inr), CategoryId("Food"), AccountId("cash"), null))
         }
-        entry("a", 0, "BookMyShow", 41_110, "Fun", "bank"); entry("b", 0, "Netflix", 70_150, "Bills", "bank"); entry("c", -1, "Starbucks", 43_650, "Food", "hdfc")
-        entry("old", -40, "Last month shop", 100_000, "Food", "bank")
-        db { ok -> ok.store.save(Income(EntryId("sal"), at(-2), AccountId("bank"), Money(18_500_000, inr), CategoryId("Other")), EntryDetails(merchant = "Employer")) }
+        // The days are kept inside the months they are meant for whatever today is (the test once failed on the 7th: "40 days ago" was then two months back, so there was no last month to compare with, and
+        // "yesterday" and "two days ago" fell into last month on the 1st and the 2nd): this month's entries are no earlier than the 1st, the one of "last month" is on the 1st of last month, which is always
+        // before today's day of the month, so "by today" has it.
+        val dayOfMonth = LocalDate.now().dayOfMonth
+        fun thisMonth(offset: Long) = maxOf(offset, -(dayOfMonth - 1L))
+        val lastMonthFirst = -java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now().withDayOfMonth(1).minusMonths(1), LocalDate.now())
+        entry("a", 0, "BookMyShow", 41_110, "Fun", "bank"); entry("b", 0, "Netflix", 70_150, "Bills", "bank"); entry("c", thisMonth(-1), "Starbucks", 43_650, "Food", "hdfc")
+        entry("old", lastMonthFirst, "Last month shop", 100_000, "Food", "bank")
+        db { ok -> ok.store.save(Income(EntryId("sal"), at(thisMonth(-2)), AccountId("bank"), Money(18_500_000, inr), CategoryId("Other")), EntryDetails(merchant = "Employer")) }
     }
 
     /** A statement of the card that closed 9 days ago with a purchase in it, due in 6 days: the small tile then says "owed · due in 6 d" (day numbers are kept to 28, as the card form keeps them). */

@@ -856,6 +856,8 @@ private val BACKGROUND = ioDispatcher + CoroutineExceptionHandler { _, e ->
     if (!isDatabaseClosed(e)) rethrowUncaught(e)
 }
 private const val SEARCH_LIMIT = 100L
+/** The year line says nothing for a name whose words are in more than this many entries (see [LedgerViewModel.merchantYear]). */
+private const val YEAR_LINE_MAX_MATCHES = 30_000L
 private const val TAG_SUGGESTIONS = 40L
 private const val PROFILE_SEARCH_ROWS = 15
 private const val BALANCES_DEBOUNCE_MS = 1_500L
@@ -1207,8 +1209,14 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
      * "At Barbeque Nation this year · 4 visits · ₹4,860" on an expense's detail: how many expenses of this calendar year read like [label] and what they came to. It is the very search Activity runs for "See all"
      * (the words [label], expenses, this year: the same full-text lookup and the same rows), so the visits counted here are the results listed there, and the sum is the one its summary line shows. Read only; asked
      * once the detail is on screen. More than a page of results (100) is [app.expenses.ui.MerchantYearUi.truncated]: the count is then "100 or more" and no sum is made.
+     * It runs inside the one write lock, so a save asked meanwhile waits for it: it is bounded. A name with a word that is in more than [YEAR_LINE_MAX_MATCHES] entries (30% of a 100,000-entry ledger: not a
+     * merchant but a word every entry has) and a text with no word of 3 letters (a scan of everything) say nothing, found out by a count per word that stops early (about 0.5 ms for such a word); the rest is the
+     * full-text lookup: on the benchmark ledger (100,000 entries, a year's window) about 2.5 ms for a merchant in 11% of the entries, 1 ms in 1%, 0.2 ms for a rare or absent one (`PerformanceBudgetTest`; see
+     * docs/PERFORMANCE.md). The debug seed, where every entry says "Merchant", is the worst case and is measured by `YearLinePerfTest`.
      */
     suspend fun merchantYear(label: String): app.expenses.ui.MerchantYearUi? = container.write { ok ->
+        val words = label.trim().split(Regex("\\s+")).filter { it.length >= 3 }
+        if (words.isEmpty() || words.any { ok.db.schemaQueries.countMatches(app.expenses.core.storage.ftsPhrase(it), YEAR_LINE_MAX_MATCHES + 1).executeAsOne() > YEAR_LINE_MAX_MATCHES }) return@write null
         val r = runSearch(ok, SearchInput(text = label, kind = SearchKind.EXPENSE, range = SearchRange.THIS_YEAR), null, null)
         app.expenses.ui.MerchantYearUi(r.results.size, if (r.truncated) 0L else r.results.sumOf { it.minor }, r.truncated)
     }
