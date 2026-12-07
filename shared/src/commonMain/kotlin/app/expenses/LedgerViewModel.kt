@@ -1203,6 +1203,16 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     /** "₹120 above your usual at Starbucks" on an entry's detail, or null. Read only. */
     suspend fun usualAmount(entryId: String?, note: String, amountMinor: Long): app.expenses.ui.UsualAmountUi? = container.write { ok -> EntryActions(ok).usualAmount(entryId, note, amountMinor) }
 
+    /**
+     * "At Barbeque Nation this year · 4 visits · ₹4,860" on an expense's detail: how many expenses of this calendar year read like [label] and what they came to. It is the very search Activity runs for "See all"
+     * (the words [label], expenses, this year: the same full-text lookup and the same rows), so the visits counted here are the results listed there, and the sum is the one its summary line shows. Read only; asked
+     * once the detail is on screen. More than a page of results (100) is [app.expenses.ui.MerchantYearUi.truncated]: the count is then "100 or more" and no sum is made.
+     */
+    suspend fun merchantYear(label: String): app.expenses.ui.MerchantYearUi? = container.write { ok ->
+        val r = runSearch(ok, SearchInput(text = label, kind = SearchKind.EXPENSE, range = SearchRange.THIS_YEAR), null, null)
+        app.expenses.ui.MerchantYearUi(r.results.size, if (r.truncated) 0L else r.results.sumOf { it.minor }, r.truncated)
+    }
+
     fun closeEditor() {
         // a change made from the detail that can still be undone: Home offers its Undo once the detail is gone (the detail's own bar goes with the screen)
         val open = (_editor.value as? Editable.Form)?.draft?.id

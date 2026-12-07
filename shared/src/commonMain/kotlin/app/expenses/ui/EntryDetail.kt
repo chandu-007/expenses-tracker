@@ -85,6 +85,9 @@ import app.expenses.systemZone
 /** How an expense compares with what the person usually pays the same payee: the difference in minor units (above is positive) and the payee as the person wrote it. */
 data class UsualAmountUi(val diffMinor: Long, val payee: String)
 
+/** How often the person went to a merchant this calendar year and what it came to (minor units): [truncated] when there were more than a page of results (then [totalMinor] is 0 and [visits] is "or more"). */
+data class MerchantYearUi(val visits: Int, val totalMinor: Long, val truncated: Boolean)
+
 /** What the detail needs to put an entry back as a new one ("Duplicate"): the amount, category, account and note of an expense or income. Null for the kinds that have no sensible copy. */
 fun EntryDraft.duplicable(): Boolean = id != null && (kind == DraftKind.EXPENSE || kind == DraftKind.INCOME) && !EntryDrafts.isSplit(this) && foreignCode.isEmpty()
 
@@ -131,6 +134,10 @@ fun EntryDetailScreen(
     undo: app.expenses.ScreenUndo? = null, onUndo: () -> Unit = {}, onUndoGone: (String) -> Unit = {},
     /** How the amount compares with what the person usually pays the same payee, asked once the detail is on screen (it never delays the open); null where the screen has no such source. */
     usualAmount: (suspend (entryId: String?, note: String, amountMinor: Long) -> UsualAmountUi?)? = null,
+    /** "At Barbeque Nation this year": the visits of this calendar year to the merchant of this expense and what they came to, asked once the detail is on screen; null where the screen has no such source. */
+    merchantYear: (suspend (String) -> MerchantYearUi?)? = null,
+    /** "See all" on that line: Activity with the same search (expenses, this year, these words). */
+    onSeeAll: ((String) -> Unit)? = null,
 ) {
     val d = form.draft
     val currency = BaseCurrency.current
@@ -186,7 +193,7 @@ fun EntryDetailScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         CappedFontScale(LARGE_TEXT_SCALE) {
-                            SpokenAmount(amountText, flow) { MoneyText(signedAmount(amountText, flow), style = NumberStyle.Hero.copy(fontFamily = MaterialTheme.typography.displayLarge.fontFamily), color = amountColor(flow), minFontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp), modifier = Modifier.testTag("detail_amount")) }
+                            SpokenAmount(amountText, flow) { MoneyText(signedAmount(amountText, flow), style = NumberStyle.Hero, color = amountColor(flow), minFontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp), modifier = Modifier.testTag("detail_amount")) }
                         }
                         Text(d.kind.label + " · " + formatMillis(d.occurredAt, "EEE, d MMM yyyy · HH:mm", zone), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("detail_date"))
                     }
@@ -244,6 +251,37 @@ fun EntryDetailScreen(
                 }
                 Column(Modifier.fillMaxWidth().standardCard()) {
                     rows.forEachIndexed { i, row -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant); row() }
+                }
+
+                // "At Barbeque Nation this year · 4 visits · ₹4,860 · See all": asked once the detail is up (never in the first frame) and shown by expanding in, so nothing waits for it. An expense of this
+                // calendar year with a name (not split across categories); fewer than two visits says nothing.
+                val yearLabel = d.note.trim()
+                val sameYear = formatMillis(d.occurredAt, "yyyy", zone).toIntOrNull() == app.expenses.todayLocal().year
+                val yearAsked = merchantYear != null && onSeeAll != null && d.kind == DraftKind.EXPENSE && !EntryDrafts.isSplit(d) && yearLabel.length >= 3 && sameYear
+                val year by produceState<MerchantYearUi?>(null, d.id, yearLabel, yearAsked) {
+                    value = null
+                    if (yearAsked) { androidx.compose.runtime.withFrameNanos { }; value = merchantYear!!(yearLabel) }
+                }
+                year?.takeIf { it.visits >= 2 }?.let { y ->
+                    val reduce = LocalReduceMotion.current
+                    AnimatedVisibility(
+                        visibleState = remember { MutableTransitionState(false).apply { targetState = true } },
+                        enter = if (reduce) EnterTransition.None else expandVertically(tween(Motion.CHIP)) + fadeIn(tween(Motion.CHIP)),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(Radius.M).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "See all", role = Role.Button) { onSeeAll!!(yearLabel) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp).testTag("detail_year"),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("At $yearLabel this year", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("detail_year_title"))
+                                Text(
+                                    if (y.truncated) "${y.visits}+ visits" else "${y.visits} visits · ${Money(y.totalMinor, currency).formatted()}",
+                                    style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.testTag("detail_year_text"),
+                                )
+                            }
+                            Text("See all", style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("detail_year_all"))
+                        }
+                    }
                 }
 
                 form.origin?.let { DetailOrigin(it) }

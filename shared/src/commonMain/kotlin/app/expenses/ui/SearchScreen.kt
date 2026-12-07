@@ -120,6 +120,8 @@ fun SearchScreen(
     initialTag: String? = null,
     initialFromDay: Long? = null,
     initialToDay: Long? = null,
+    /** Words Activity starts with (an entry's "See all"; the box then shows them and the results are already of this year's expenses): the cursor is not put in the box. */
+    initialText: String? = null,
     /**
      * What the person has typed and chosen here (the words, the filters, the entries ticked, whether the Filters panel is open, the scroll position). Kept by the caller, outside the screen, so that
      * a window that changes size (a foldable folded or unfolded: the open entry then goes beside the results or over them) takes the screen down and brings it back as it was. By default
@@ -176,7 +178,7 @@ fun SearchScreen(
     val focus = remember { FocusRequester() }
     // Search from the tab starts with the cursor in the box. Opened from an account the list of that account is already there to read, and a keyboard over it hid more than half of it: the box is one tap away.
     // Coming back from an entry opened out of the results (the search is still running) is the same: the results are what is wanted, not the keyboard.
-    LaunchedEffect(Unit) { if (initialAccountId == null && initialTag == null && !state.hasConditions) focus.requestFocus() }
+    LaunchedEffect(Unit) { if (initialAccountId == null && initialTag == null && initialText == null && !state.hasConditions) focus.requestFocus() }
     val firstTick = remember { focusTick }
     LaunchedEffect(focusTick) { if (focusTick != firstTick) focus.requestFocus() }
     /** [typing]: the change is the text or an amount being typed, so the keyboard stays; any other change (a chip, a day, a saved search) is the person looking at results, so the keyboard goes. */

@@ -201,7 +201,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
     val wallpaper = if (look.accent.key == Appearances.WALLPAPER.key) app.expenses.ui.systemAccentRgb() else null
     val scheme = androidx.compose.runtime.remember(look, dark, highContrast, wallpaper) { colorSchemeFor(look, dark, highContrast, wallpaper) }
     MaterialTheme(colorScheme = scheme, typography = androidx.compose.runtime.remember(platform) { app.expenses.ui.appTypography(platform.proportionalDigits, platform.fonts) }, shapes = androidx.compose.runtime.remember { app.expenses.ui.appShapes() }) {
-        androidx.compose.runtime.CompositionLocalProvider(app.expenses.ui.LocalSignals provides androidx.compose.runtime.remember(dark) { app.expenses.ui.SignalColors.of(dark) }, app.expenses.ui.LocalCompact provides (look.density == Density.COMPACT), app.expenses.ui.LocalPlatform provides platform, app.expenses.ui.LocalHighContrast provides highContrast) {
+        androidx.compose.runtime.CompositionLocalProvider(app.expenses.ui.LocalSignals provides androidx.compose.runtime.remember(dark) { app.expenses.ui.SignalColors.of(dark) }, app.expenses.ui.LocalCompact provides (look.density == Density.COMPACT), app.expenses.ui.LocalPlatform provides platform, app.expenses.ui.LocalHighContrast provides highContrast, app.expenses.ui.LocalDisplayFamily provides platform.fonts?.display) {
             // the keyboard takes room from the screen instead of covering it (from Android 15 the window is no longer resized for it)
             // on a wide window (a tablet, an unfolded foldable) the app keeps a comfortable width in the middle instead of stretching every line across it
             // from WindowLayout.TWO_PANE (window at least 600 dp wide and 480 dp high): Home and the open entry side by side (see WidePane.kt); below it nothing differs from a phone
@@ -278,6 +278,9 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
             var searchAccount by rememberSaveable { mutableStateOf<String?>(null) }
             // a tag and days Search opens with (a trip's "See all entries"); null for every other way in
             var searchTag by rememberSaveable { mutableStateOf<String?>(null) }
+            // the words Activity starts with when it is opened from an entry's "See all" (expenses of this year that read like it); cleared when Activity is left
+            var searchSeed by rememberSaveable { mutableStateOf<String?>(null) }
+            LaunchedEffect(searching) { if (!searching) searchSeed = null }
             var searchFrom by rememberSaveable { mutableStateOf<Long?>(null) }
             var searchTo by rememberSaveable { mutableStateOf<Long?>(null) }
             // Travel mode: the trips page (from More) and the summary of one trip (from the page, or from Home's card)
@@ -457,6 +460,9 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                                 onOpenAttachment = { a -> host.openAttachment(viewModel.attachmentUri(a.id), a.mime) },
                                 usualAmount = viewModel::usualAmount,
                                 onChange = { d, said -> viewModel.updateOpenEntry(d, said) }, allTags = s.tags,
+                                // "At <merchant> this year": the visits and what they came to, asked once the detail is up; See all is the same search on Activity (expenses, this year)
+                                merchantYear = viewModel::merchantYear,
+                                onSeeAll = { label -> viewModel.closeEditor(); searchAccount = null; searchTag = null; searchFrom = null; searchTo = null; searchSeed = label; searching = true },
                                 onAttach = { uri -> e.draft.id?.let { viewModel.addAttachment(it, uri) } }, attachmentProblem = attachmentProblem,
                                 onCreatePerson = { name, done -> viewModel.createPerson(name, done) },
                                 problem = editorProblem, onProblemShown = viewModel::editorProblemShown,
@@ -524,7 +530,9 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                 }
                 // a screen that is leaving is still drawn for a moment, after the state it was showing is gone: it keeps its last value
                 // what is typed and chosen on Search, kept here (a new, clean one for each visit): the page goes away and comes back when the window changes size under an open entry
-                val searchFields = rememberSaveable(searching, searchAccount, searchTag, searchFrom, searchTo, saver = app.expenses.ui.SearchFields.Saver) { app.expenses.ui.SearchFields(searchAccount, searchTag, searchFrom, searchTo) }
+                val searchFields = rememberSaveable(searching, searchAccount, searchTag, searchFrom, searchTo, searchSeed, saver = app.expenses.ui.SearchFields.Saver) {
+                    app.expenses.ui.SearchFields(searchAccount, searchTag, searchFrom, searchTo, initialText = searchSeed, initialKind = if (searchSeed != null) SearchKind.EXPENSE else SearchKind.ANY, initialRange = if (searchSeed != null) SearchRange.THIS_YEAR else SearchRange.ANY)
+                }
                 var searchFocus by rememberSaveable { mutableIntStateOf(0) }
                 val heldHistory = androidx.compose.runtime.remember { Held(history) }; if (history != null) heldHistory.value = history
                 val heldEditing = androidx.compose.runtime.remember { Held(editing) }; if (editing != null) heldEditing.value = editing
@@ -853,6 +861,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onChange = viewModel::search,
                             onBack = { searching = false; searchAccount = null; searchTag = null; searchFrom = null; searchTo = null; viewModel.closeSearch() },
                             initialAccountId = searchAccount, initialTag = searchTag, initialFromDay = searchFrom, initialToDay = searchTo, fields = searchFields, focusTick = searchFocus,
+                            initialText = searchSeed,
                             onOpen = { viewModel.openEditor(it.id) },
                             accounts = s.accounts,
                             onBulkCategory = { ids, c -> settle(ids); viewModel.bulkSetCategory(ids, c) }, onBulkAccount = { ids, a -> settle(ids); viewModel.bulkSetAccount(ids, a) },

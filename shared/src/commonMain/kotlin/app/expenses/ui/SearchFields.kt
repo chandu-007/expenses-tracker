@@ -11,13 +11,17 @@ import app.expenses.SearchRange
  * where the list is scrolled to. It lives outside [SearchScreen] (in the app root) so that it outlasts the screen: when the window changes size under an open entry, the page is taken down and
  * built again (the entry goes beside the results, or over them), and comes back as it was.
  */
-class SearchFields(initialAccountId: String? = null, initialTag: String? = null, initialFromDay: Long? = null, initialToDay: Long? = null) {
-    val text = mutableStateOf("")
+class SearchFields(
+    initialAccountId: String? = null, initialTag: String? = null, initialFromDay: Long? = null, initialToDay: Long? = null,
+    /** The words, the kind and the dates it starts with (an entry's "See all": the expenses of this year that read like it); the other fields start empty. */
+    initialText: String? = null, initialKind: SearchKind = SearchKind.ANY, initialRange: SearchRange = SearchRange.ANY,
+) {
+    val text = mutableStateOf(initialText.orEmpty())
     val min = mutableStateOf("")
     val max = mutableStateOf("")
     val categoryId = mutableStateOf<String?>(null)
-    val kind = mutableStateOf(SearchKind.ANY)
-    val range = mutableStateOf(SearchRange.ANY)
+    val kind = mutableStateOf(initialKind)
+    val range = mutableStateOf(initialRange)
     val tag = mutableStateOf(initialTag)
     val fromDay = mutableStateOf(initialFromDay)
     val toDay = mutableStateOf(initialToDay)
