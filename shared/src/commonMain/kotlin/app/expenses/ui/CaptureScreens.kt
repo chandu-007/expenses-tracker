@@ -353,13 +353,21 @@ private fun InboxCard(
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // where this card is in the list: "3 of 12" (on a plain card it sits at the end of the chips' line; here for every other state)
+            // where this card is in the list: "3 of 12" (on a plain card it sits beside the name; here for every other state)
             if (!plainCard) Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_progress_${r.id}"))
             // who, how much (from 140% text size the amount goes under the names, so the payee and the line of facts keep the width: beside the amount they broke in the middle of a word)
             val stackAmount = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
             val spendingRed = LocalSpendingRed.current
             val shownAmount = remember(r.amountText, flow, spendingRed) { signedAmount(r.amountText, flow, spendingRed).wholeAmounts() }
             val amountText: @Composable (Modifier) -> Unit = { m -> SpokenAmount(r.amountText, flow, m) { Text(shownAmount, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = amountColor(flow), modifier = Modifier.testTag("inbox_amount_${r.id}")) } }
+            // on a plain card "3 of 12" and the ⋯ options (they were a line of their own under the chips): at the end of the name's row, over the amount, so the name keeps its width
+            // (beside the name they broke "BigBasket" in the middle at 360 dp); from 140% text, with the amount under the names, they sit under the name's column
+            val countAndOptions: @Composable () -> Unit = {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_progress_${r.id}"))
+                    ChangeToggle(r.id, changing) { changing = !changing }
+                }
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 CategoryAvatar(r.payee ?: r.issuer, r.payee ?: r.issuer, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
@@ -368,8 +376,12 @@ private fun InboxCard(
                         "${r.issuer}" + (r.last4?.let { " ··$it" } ?: "") + " · ${r.dateText}" + when (r.payeeKind) { "person" -> " · ${if (credit) "from" else "to"} a person"; "business" -> " · ${if (credit) "from" else "to"} a business"; else -> "" },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = "${if (credit) "Money in" else "Money out"}, ${r.issuer}${r.last4?.let { " ending $it" } ?: ""}, ${r.dateText}" }.testTag("inbox_meta_${r.id}"),
                     )
+                    if (plainCard && stackAmount) countAndOptions()
                 }
-                if (!stackAmount) amountText(Modifier.padding(start = 8.dp))
+                if (!stackAmount) {
+                    if (plainCard) Column(Modifier.padding(start = 8.dp), horizontalAlignment = androidx.compose.ui.Alignment.End) { countAndOptions(); amountText(Modifier) }
+                    else amountText(Modifier.padding(start = 8.dp))
+                }
             }
             if (stackAmount) amountText(Modifier.align(androidx.compose.ui.Alignment.End))
             // warnings first: a repeat or a related entry changes what the right action is
@@ -430,10 +442,6 @@ private fun InboxCard(
                         tag = "inbox_account_chip_${r.id}", onClick = { pickingAccount = true }, warn = accountOf == null,
                         leading = { AccountGlyph(accountOf?.type.orEmpty(), size = 18.dp, tint = if (accountOf == null) Signal.watch else MaterialTheme.colorScheme.onSurfaceVariant) },
                     )
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).testTag("inbox_progress_${r.id}"))
-                        ChangeToggle(r.id, changing) { changing = !changing }
-                    }
                 }
                 // ONE line of why: what the payee's earlier entries say ("Matched 14 earlier Zomato entries"), else the amount's, else where else the category came from
                 val why = when {

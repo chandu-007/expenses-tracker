@@ -72,7 +72,11 @@ class UiS141ReviewCardTest {
         assertTrue(category.left < account.left || category.top < account.top, "the category comes first: $category $account")
         assertTrue(category.height >= 40f && account.height >= 40f, "both are a touch target")
         assertFalse(has("inbox_goes_$id"), "the one unlabelled sentence is gone from a plain card")
-        assertTrue(has("inbox_progress_$id") && has("inbox_change_$id"), "the count and the options sit with the chips")
+        assertTrue(has("inbox_progress_$id") && has("inbox_change_$id"), "the count and the options are on the card")
+        val progress = node("inbox_progress_$id").fetchSemanticsNode().boundsInRoot; val options = node("inbox_change_$id").fetchSemanticsNode().boundsInRoot; val amount = node("inbox_amount_$id").fetchSemanticsNode().boundsInRoot
+        assertTrue(progress.bottom <= amount.top + 1f && options.bottom <= amount.top + 1f && options.bottom <= category.top, "the count and the options sit in the name's row over the amount, above the chips: $progress $options $amount $category")
+        val target = 48 * context.resources.displayMetrics.density - 1f
+        assertTrue(options.width >= target && options.height >= target, "the options button is 48 dp: $options")
     }
 
     @Test
