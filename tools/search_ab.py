@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """Search A/B on the 100,000-entry dataset: cold-started app, tap the Search tab, type a query, read the Startup marks of that process.
-usage: search_ab.py BASE_APK FINAL_APK [rounds=3] [per_round=8]"""
-import os, re, statistics, subprocess, sys, time
+usage: search_ab.py BASE_APK FINAL_APK [rounds=3] [per_round=8] [--tab X,Y] [--final-taps X,Y;X,Y...] [--query TEXT]
+  --tab         where the Activity tab is on this device (default 407,2175: read it from a screenshot when the screen differs)
+  --via         a tab tapped first (Reports, e.g. 751,2160): Home's own bar opens Activity without the "search: tapped" mark (only the bar of the other tabs marks it),
+                so with no --via every run lacks it and is dropped
+  --final-taps  taps made in the FINAL build only, after the tab opens and before typing: e.g. the dates chip and "All time" (Slice 142: Activity opens on this
+                month, the base build on everything), so that both builds run the same query
+Reports, per build: tab-to-composed (the page's first frame), tab-to-results (a list the page opens on, before anything is typed; none when it opens on the
+start page) and typed-to-results (the last character typed to the first results after it)."""
+import argparse, os, re, statistics, subprocess, sys, time
 
 ADB = os.path.expanduser("~/Library/Android/sdk/platform-tools/adb")
 PKG = "app.expenses"; ACT = PKG + "/.MainActivity"
@@ -24,46 +31,60 @@ def marks(p):
             if m: out.append((m.group(1), int(m.group(2))))
     return out
 
-def one(query):
+def one(query, tab, taps, via=None):
     adb("shell", "am", "force-stop", PKG); time.sleep(1.2)
     adb("shell", "am", "start", "-n", ACT); time.sleep(3.5)
     p = pid()
-    adb("shell", "input", "tap", "407", "2175"); time.sleep(2.0)   # the Search tab
-    adb("shell", "input", "text", query); time.sleep(2.5)
+    if via: adb("shell", "input", "tap", *via); time.sleep(3.0)   # another tab first, so that the tap on Activity is marked
+    adb("shell", "input", "tap", *tab); time.sleep(2.0)   # the Search tab
+    for x, y in taps: adb("shell", "input", "tap", x, y); time.sleep(1.5)
+    # a space must be sent as %s: "input text Merchant 17" through the device's shell types "Merchant" alone (every earlier A/B timed the search for "Merchant")
+    adb("shell", "input", "text", query.replace(" ", "%s")); time.sleep(2.5)
     m = marks(p)
     tapped = next((t for n, t in m if n == "search: tapped"), None)
     composed = next((t for n, t in m if n == "search: composed"), None)
     inputs = [t for n, t in m if n == "search: input"]
     results = [t for n, t in m if n == "search: results"]
     if tapped is None or composed is None or not inputs or not results: return None
+    first_in = inputs[0]
     last_in = inputs[-1]
+    opened = [t for t in results if t < first_in]
     after = [t for t in results if t >= last_in]
-    first_after = after[0] if after else None
-    return composed - tapped, (first_after - last_in) if first_after is not None else None
+    return composed - tapped, (opened[0] - tapped) if opened else None, (after[0] - last_in) if after else None
+
+def med(xs): return f"{statistics.median(xs):.0f} ms (range {min(xs)}-{max(xs)}, n={len(xs)})" if xs else "none"
 
 def main():
-    base, final = sys.argv[1], sys.argv[2]
-    rounds = int(sys.argv[3]) if len(sys.argv) > 3 else 3
-    per = int(sys.argv[4]) if len(sys.argv) > 4 else 8
-    res = {"base": ([], []), "final": ([], [])}
+    ap = argparse.ArgumentParser()
+    ap.add_argument("base"); ap.add_argument("final")
+    ap.add_argument("rounds", nargs="?", type=int, default=3); ap.add_argument("per", nargs="?", type=int, default=8)
+    ap.add_argument("--tab", default="407,2175"); ap.add_argument("--via", default=""); ap.add_argument("--final-taps", default=""); ap.add_argument("--query", default="Merchant 17")
+    a = ap.parse_args()
+    tab = a.tab.split(",")
+    via = a.via.split(",") if a.via else None
+    final_taps = [t.split(",") for t in a.final_taps.split(";") if t]
+    res = {"base": ([], [], []), "final": ([], [], [])}
     loads = []
-    print("device:", adb("shell", "getprop", "ro.product.model").strip(), "| Android", adb("shell", "getprop", "ro.build.version.release").strip())
-    for r in range(rounds):
-        for name, apk in (("base", base), ("final", final)) if r % 2 == 0 else (("final", final), ("base", base)):
-            adb("install", "-r", apk); time.sleep(2)
-            for _ in range(2): one("Merchant 17")   # dropped: first runs after an install are cold in other ways
+    print("device:", adb("shell", "getprop", "ro.product.model").strip(), "| Android", adb("shell", "getprop", "ro.build.version.release").strip(), "| query", repr(a.query), "| final taps", final_taps)
+    for r in range(a.rounds):
+        for name, apk in (("base", a.base), ("final", a.final)) if r % 2 == 0 else (("final", a.final), ("base", a.base)):
+            adb("install", "-r", "-d", apk); time.sleep(2)
+            taps = final_taps if name == "final" else []
+            for _ in range(2): one(a.query, tab, taps, via)   # dropped: first runs after an install are cold in other ways
             l0 = os.getloadavg()[0]
             got = 0
-            for _ in range(per * 2):
-                if got >= per: break
-                v = one("Merchant 17")
-                if v and v[1] is not None:
-                    res[name][0].append(v[0]); res[name][1].append(v[1]); got += 1
+            for _ in range(a.per * 2):
+                if got >= a.per: break
+                v = one(a.query, tab, taps, via)
+                if v and v[2] is not None:
+                    res[name][0].append(v[0]); res[name][2].append(v[2])
+                    if v[1] is not None: res[name][1].append(v[1])
+                    got += 1
             loads.append((r, name, l0, os.getloadavg()[0]))
-            print(f"round {r+1} {name}: open {res[name][0][-per:]}  search {res[name][1][-per:]}  load {l0:.1f}->{os.getloadavg()[0]:.1f}", flush=True)
+            print(f"round {r+1} {name}: open {res[name][0][-got:]}  opened-on-results {res[name][1][-got:]}  search {res[name][2][-got:]}  load {l0:.1f}->{os.getloadavg()[0]:.1f}", flush=True)
     for name in ("base", "final"):
-        o, s = res[name]
-        print(f"{name}: tab-to-composed median {statistics.median(o):.0f} ms (range {min(o)}-{max(o)}, n={len(o)}); typed-to-results median {statistics.median(s):.0f} ms (range {min(s)}-{max(s)}, n={len(s)})")
+        o, opened, s = res[name]
+        print(f"{name}: tab-to-composed median {med(o)}; tab-to-results {med(opened)}; typed-to-results median {med(s)}")
     print("host load (1-min) per phase:", [(r + 1, n, round(a, 1), round(b, 1)) for r, n, a, b in loads])
 
 main()
