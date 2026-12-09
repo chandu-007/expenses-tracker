@@ -107,13 +107,39 @@ class UiS142ActivityTest {
     }
 
     @Test
-    fun hideAmountsMasksTheLineAndTheDayTotals() {
+    fun hideAmountsMasksTheLineAndTheDayTotalsButNotTheDates() {
         spend("now", at(today), 120, "Chai")
         runBlocking { container.write { it.templates.putSetting("hide_amounts", "1") } }
-        openActivity(); waitFor("result_now"); waitText("search_count", "1 entry")
+        // the day heading is a date, not an amount: "TODAY · WED 9" stays readable on Home and on Activity, only its total is masked (Slice 142 follow-up)
+        val dayText = today.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase() + " " + today.dayOfMonth
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java)); waitFor("add")
+        waitFor("day_label_${today.toEpochDay()}"); assertTrue(textOf("day_label_${today.toEpochDay()}").contains(dayText), "Home: " + textOf("day_label_${today.toEpochDay()}"))
+        compose.onNodeWithTag("open_search").performClick(); waitFor("search_text")
+        waitFor("result_now"); waitText("search_count", "1 entry")
         assertTrue(!textOf("search_count").contains("120"), textOf("search_count"))
         val total = textOf("day_total_${today.toEpochDay()}")
         assertTrue(!total.contains("120") && total.contains("•"), total)
+        assertTrue(textOf("day_label_${today.toEpochDay()}").contains(dayText), "Activity: " + textOf("day_label_${today.toEpochDay()}"))
+    }
+
+    @Test
+    fun wordsTypedOnTheMonthTheTabOpenedOnSearchEveryDateAndClearingThemBringsTheMonthBack() {
+        spend("now", at(today), 50, "Chai"); spend("old", at(today.withDayOfMonth(1).minusMonths(1)), 70, "Swiggy")
+        openActivity(); waitFor("result_now"); assertTrue(!has("result_old"))
+        compose.onNodeWithTag("search_text").performTextInput("Swiggy")
+        waitFor("result_old"); waitText("search_chip_month", "All time")
+        compose.onNodeWithTag("search_clear", useUnmergedTree = true).performClick()
+        waitFor("result_now"); compose.waitUntil(10_000) { !has("result_old") }
+        assertEquals(today.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH), textOf("search_chip_month"))
+    }
+
+    @Test
+    fun aMonthThePersonChoseStaysWhenWordsAreTyped() {
+        spend("now", at(today), 50, "Chai"); spend("old", at(today.withDayOfMonth(1).minusMonths(1)), 70, "Swiggy")
+        openActivity(); compose.chooseDates("search_month_0")
+        compose.onNodeWithTag("search_text").performTextInput("Swiggy")
+        waitFor("search_none"); assertTrue(!has("result_old"), "the chosen month keeps the search to this month")
+        assertEquals(today.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH), textOf("search_chip_month"))
     }
 
     @Test

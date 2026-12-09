@@ -169,7 +169,9 @@ class SearchFiltersUiTest {
     @Test
     fun atTwoHundredPercentTextEverythingIsStillReachableAndNothingIsCutOff() {
         seed(); shell("settings put system font_scale 2.0")
-        openSearch(); tap("search_kind_expense"); waitFor("result_a")
+        // from 150% the amount sits under the name (Slice 142 follow-up), so the rows are taller and the oldest of the three ("a") may be below the fold: reachable by scrolling
+        openSearch(); tap("search_kind_expense"); waitFor("result_d")
+        compose.onNodeWithTag("search_results").performScrollToNode(androidx.compose.ui.test.hasTestTag("result_a")); waitFor("result_a")
         listOf("search_text", "search_filters_button", "search_active_chips", "search_summary", "result_a").forEach { node(it).assertIsDisplayed() }
         val dm = context.resources.displayMetrics
         assertTrue(bounds("search_filters_button").height >= 48f * dm.density - 1f && bounds("search_filters_button").width >= 48f * dm.density - 1f, "the button is at least 48 dp")

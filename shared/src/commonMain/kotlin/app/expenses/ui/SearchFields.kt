@@ -15,6 +15,8 @@ class SearchFields(
     initialAccountId: String? = null, initialTag: String? = null, initialFromDay: Long? = null, initialToDay: Long? = null,
     /** The words, the kind and the dates it starts with (an entry's "See all": the expenses of this year that read like it); the other fields start empty. */
     initialText: String? = null, initialKind: SearchKind = SearchKind.ANY, initialRange: SearchRange = SearchRange.ANY,
+    /** The dates are this month only because the tab opens there (Slice 142), not because the person chose them: words typed then search every date (see [autoMonth]). */
+    initialAutoMonth: Boolean = false,
 ) {
     val text = mutableStateOf(initialText.orEmpty())
     val min = mutableStateOf("")
@@ -28,6 +30,8 @@ class SearchFields(
     val accountId = mutableStateOf(initialAccountId)
     val selected = mutableStateOf(listOf<String>())
     val filtersOpen = mutableStateOf(false)
+    /** True while the dates are the month the tab opened on and the person has not chosen dates: typing words searches all dates, clearing them brings the month back. */
+    val autoMonth = mutableStateOf(initialAutoMonth)
     var listState = LazyListState()
         private set
 
@@ -37,6 +41,8 @@ class SearchFields(
                 listOf(
                     f.text.value, f.min.value, f.max.value, f.categoryId.value, f.kind.value.name, f.range.value.name, f.tag.value, f.fromDay.value, f.toDay.value, f.accountId.value,
                     ArrayList(f.selected.value), f.filtersOpen.value, f.listState.firstVisibleItemIndex, f.listState.firstVisibleItemScrollOffset,
+                    // appended (the list is positional): Slice 142 follow-up
+                    f.autoMonth.value,
                 )
             },
             restore = { l ->
@@ -47,6 +53,7 @@ class SearchFields(
                     @Suppress("UNCHECKED_CAST") run { f.selected.value = (l[10] as List<String>).toList() }
                     f.filtersOpen.value = l[11] as Boolean
                     f.listState = LazyListState(l[12] as Int, l[13] as Int)
+                    f.autoMonth.value = l.getOrNull(14) as Boolean? ?: false
                 }
             },
         )

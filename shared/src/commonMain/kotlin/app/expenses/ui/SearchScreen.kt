@@ -198,10 +198,21 @@ fun SearchScreen(
     /** [typing]: the change is the text or an amount being typed, so the keyboard stays; any other change (a chip, a day, a saved search) is the person looking at results, so the keyboard goes. */
     fun changed(t: String = text, lo: String = min, hi: String = max, c: String? = categoryId, k: SearchKind = kind, r: SearchRange = range, g: String? = tag, fd: Long? = fromDay, td: Long? = toDay, ac: String? = accountId, typing: Boolean = false) {
         if (!typing) dismissKeyboard()
-        if (t != text || lo != min || hi != max || c != categoryId || k != kind || r != range || g != tag || fd != fromDay || td != toDay || ac != accountId) platform.trace("search: input")
+        // The month the tab opened on was not the person's choice (Slice 142 follow-up): words typed search every date (the chip says "All time") and clearing them brings the month back. Dates the person
+        // changes themselves (a chip, Filters, a saved search, clearing everything) are theirs from then on.
+        var from = fd; var to = td
+        if (fields.autoMonth.value) {
+            val month = monthDays(app.expenses.todayLocal())
+            when {
+                fd != fromDay || td != toDay || r != range -> fields.autoMonth.value = false
+                t.isNotBlank() && fromDay == month.first && toDay == month.second -> { from = null; to = null }
+                t.isBlank() && fromDay == null && toDay == null -> { from = month.first; to = month.second }
+            }
+        }
+        if (t != text || lo != min || hi != max || c != categoryId || k != kind || r != range || g != tag || from != fromDay || to != toDay || ac != accountId) platform.trace("search: input")
         selected = emptyList() // the results are about to be different: a selection made on the old ones would be of entries no longer listed
-        text = t; min = lo; max = hi; categoryId = c; kind = k; range = r; tag = g; fromDay = fd; toDay = td; accountId = ac
-        onChange(SearchInput(t, lo, hi, c, k, r, g, fd, td, ac))
+        text = t; min = lo; max = hi; categoryId = c; kind = k; range = r; tag = g; fromDay = from; toDay = to; accountId = ac
+        onChange(SearchInput(t, lo, hi, c, k, r, g, from, to, ac))
     }
     fun changedAll(i: SearchInput) = changed(t = i.text, lo = i.minRupees, hi = i.maxRupees, c = i.categoryId, k = i.kind, r = i.range, g = i.tag, fd = i.fromDay, td = i.toDay, ac = i.accountId)
     // The screen may be re-created (rotation, back from an entry, a fold) with its inputs restored: search again only when the view model has lost the results (the process was recreated), so a result list that is
@@ -298,7 +309,7 @@ fun SearchScreen(
                 )
                 FiltersButton(input.filterCount(), onClick = { dismissKeyboard(); filtersOpen = true })
             }
-            FilterStrip(input, categories, accounts, onEdit = { changedAll(it) }, modifier = Modifier.padding(top = 4.dp), trip = trip, onMoreDates = { dismissKeyboard(); filtersOpen = true })
+            FilterStrip(input, categories, accounts, onEdit = { changedAll(it) }, modifier = Modifier.padding(top = 4.dp), trip = trip, onMoreDates = { dismissKeyboard(); filtersOpen = true }, onDates = { fields.autoMonth.value = false; changedAll(it) })
             // a line of text, nothing to touch (Select all moved to the bar of a selection): a little space above it and the day heading's own space under it
             if (dateProblem != null || state.problem != null || state.searching || (state.hasConditions && rows.isNotEmpty())) Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 20.dp).padding(top = 4.dp).testTag("search_summary"), verticalAlignment = Alignment.CenterVertically) {
                 when {
@@ -349,12 +360,15 @@ fun SearchScreen(
                                 EntryTile(row.title, row.category, row.kind)
                                 UnreviewedDot(row.id, Modifier.align(Alignment.TopEnd))
                             } else EntryTile(row.title, row.category, row.kind, Modifier.padding(end = 14.dp))
-                            Column(Modifier.weight(1f)) {
-                                MatchText(row.title, text, style = MaterialTheme.typography.bodyLarge, maxLines = resultLines)
-                                MatchText(row.subtitle, text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = resultLines)
-                            }
+                            // from 150% text the amount goes under the name (redesign rule 4, as on Home), so a long name wraps instead of being cut beside it
                             val flow = flowOf(row.kind, row.inflow)
-                            SpokenAmount(row.amount, flow) { MoneyText(signedAmount(row.amount, flow), style = NumberStyle.Row, color = amountColor(flow)) }
+                            val stacked = isLargeText()
+                            Column(Modifier.weight(1f)) {
+                                MatchText(row.title, text, style = MaterialTheme.typography.bodyLarge, maxLines = if (stacked) 3 else resultLines)
+                                MatchText(row.subtitle, text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (stacked) 3 else resultLines)
+                                if (stacked) SpokenAmount(row.amount, flow, Modifier.padding(top = 2.dp)) { MoneyText(signedAmount(row.amount, flow), style = NumberStyle.Row, color = amountColor(flow)) }
+                            }
+                            if (!stacked) SpokenAmount(row.amount, flow) { MoneyText(signedAmount(row.amount, flow), style = NumberStyle.Row, color = amountColor(flow)) }
                         }
                     }
                         // the list stops at the newest 100; the summary line counts everything

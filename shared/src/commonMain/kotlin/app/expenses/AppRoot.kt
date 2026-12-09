@@ -533,7 +533,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                 // From the tab (nothing to start from) Activity opens on this calendar month's entries (owner decision 4, Slice 142); the month is its first and last day, as if chosen.
                 val searchFields = rememberSaveable(searching, searchAccount, searchTag, searchFrom, searchTo, searchSeed, saver = app.expenses.ui.SearchFields.Saver) {
                     val month = if (searchAccount == null && searchTag == null && searchFrom == null && searchTo == null && searchSeed == null) app.expenses.ui.monthDays(todayLocal()) else null
-                    app.expenses.ui.SearchFields(searchAccount, searchTag, searchFrom ?: month?.first, searchTo ?: month?.second, initialText = searchSeed, initialKind = if (searchSeed != null) SearchKind.EXPENSE else SearchKind.ANY, initialRange = if (searchSeed != null) SearchRange.THIS_YEAR else SearchRange.ANY)
+                    app.expenses.ui.SearchFields(searchAccount, searchTag, searchFrom ?: month?.first, searchTo ?: month?.second, initialText = searchSeed, initialKind = if (searchSeed != null) SearchKind.EXPENSE else SearchKind.ANY, initialRange = if (searchSeed != null) SearchRange.THIS_YEAR else SearchRange.ANY, initialAutoMonth = month != null)
                 }
                 var searchFocus by rememberSaveable { mutableIntStateOf(0) }
                 val heldHistory = androidx.compose.runtime.remember { Held(history) }; if (history != null) heldHistory.value = history

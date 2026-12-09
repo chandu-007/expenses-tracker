@@ -106,7 +106,8 @@ fun DayHeader(epochDay: Long, total: String? = null) {
     ) {
         // the board's small capitals: "TODAY · MON 23", "YESTERDAY · SUN 22", "MON, 5 OCT"; what is read is the plain day ("Today")
         val shown = remember(epochDay) { val t = app.expenses.todayLocal(); val d = LocalDate.fromEpochDays(epochDay); (if (epochDay == t.toEpochDays() || epochDay == t.toEpochDays() - 1) dayLabel(epochDay) + " · " + formatDate(d, "EEE d") else dayLabel(epochDay)).uppercase() }
-        Text(shown, style = Heading.Day, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).semantics { contentDescription = dayLabel(epochDay) })
+        // a date, not an amount: drawn with Material's Text, so Hide amounts (which masks figures in this package's Text) leaves it alone; only the day's total is masked
+        androidx.compose.material3.Text(shown, style = Heading.Day, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).semantics { contentDescription = dayLabel(epochDay) }.testTag("day_label_$epochDay"))
         if (total != null) Text(total, style = Heading.Day, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 12.dp).testTag("day_total_$epochDay"))
     }
 }

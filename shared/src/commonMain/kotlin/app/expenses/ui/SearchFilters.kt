@@ -224,6 +224,8 @@ internal fun datesLabel(input: SearchInput, today: LocalDate): String {
 internal fun FilterStrip(
     input: SearchInput, categories: List<CategoryUi>, accounts: List<AccountUi>, onEdit: (SearchInput) -> Unit, modifier: Modifier = Modifier,
     trip: Pair<String, String>? = null, onMoreDates: () -> Unit = {},
+    /** Dates chosen from the dates chip's list: the person's own choice (even the month already shown), so they stay when words are typed. */
+    onDates: (SearchInput) -> Unit = onEdit,
 ) {
     val today = remember { app.expenses.todayLocal() }
     val onExpense = input.kind == SearchKind.EXPENSE
@@ -231,7 +233,7 @@ internal fun FilterStrip(
     val amount = if (input.minRupees.isNotBlank() || input.maxRupees.isNotBlank()) amountFilterLabel(input.minRupees, input.maxRupees) else null
     val onTrip = trip != null && input.tag != null && input.tag.equals(trip.second, ignoreCase = true)
     val chips: @Composable () -> Unit = {
-        DatesChip(input, today, onEdit, onMoreDates)
+        DatesChip(input, today, onDates, onMoreDates)
         if (accounts.size > 1 || input.accountId != null) AccountChip(input, accounts, onEdit)
         input.categoryId?.let { id ->
             val name = categories.firstOrNull { it.id == id }?.let { displayName(categories, it) } ?: "Category"
