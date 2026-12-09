@@ -100,7 +100,7 @@ class SearchStartUiTest {
 
     @Test
     fun theRecentListKeepsTheNewestFirstNoRepeatsAndOnlyTheLastSix() {
-        openSearch()
+        openSearch(); node("search_text").performClick() // the recent searches are under the box while it has the cursor (Slice 144)
         var vm: LedgerViewModel? = null
         scenario!!.onActivity { vm = androidx.lifecycle.ViewModelProvider(it)[LedgerViewModel::class.java] }
         // one at a time: each is written in the background, and the order they arrive in is the order they were typed

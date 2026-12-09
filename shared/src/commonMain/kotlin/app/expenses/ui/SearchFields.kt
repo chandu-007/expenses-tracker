@@ -32,6 +32,8 @@ class SearchFields(
     val filtersOpen = mutableStateOf(false)
     /** True while the dates are the month the tab opened on and the person has not chosen dates: typing words searches all dates, clearing them brings the month back. */
     val autoMonth = mutableStateOf(initialAutoMonth)
+    /** True while the search box has the cursor (its saved and recent searches are shown under it): kept through a fold, a rotation or a font-size change, which put the cursor back (Slice 144). */
+    val boxFocused = mutableStateOf(false)
     var listState = LazyListState()
         private set
 
@@ -43,6 +45,8 @@ class SearchFields(
                     ArrayList(f.selected.value), f.filtersOpen.value, f.listState.firstVisibleItemIndex, f.listState.firstVisibleItemScrollOffset,
                     // appended (the list is positional): Slice 142 follow-up
                     f.autoMonth.value,
+                    // Slice 144
+                    f.boxFocused.value,
                 )
             },
             restore = { l ->
@@ -54,6 +58,7 @@ class SearchFields(
                     f.filtersOpen.value = l[11] as Boolean
                     f.listState = LazyListState(l[12] as Int, l[13] as Int)
                     f.autoMonth.value = l.getOrNull(14) as Boolean? ?: false
+                    f.boxFocused.value = l.getOrNull(15) as Boolean? ?: false
                 }
             },
         )

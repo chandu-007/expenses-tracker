@@ -1,5 +1,8 @@
 package app.expenses.ui
 
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -71,6 +74,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -189,10 +193,16 @@ fun SearchScreen(
     var pickingDay by rememberSaveable { mutableStateOf<String?>(null) }
     val dateProblem = SearchDates.problem(fromDay, toDay)
     val focus = remember { FocusRequester() }
+    // the box has the cursor: its saved and recent searches show under it (Slice 144); kept in [fields], so a fold or a rotation puts the cursor back where it was
+    var boxFocused by fields.boxFocused
+    val refocus = remember { boxFocused }
     val fieldsEmpty = text.isEmpty() && min.isEmpty() && max.isEmpty() && categoryId == null && kind == SearchKind.ANY && range == SearchRange.ANY && tag == null && fromDay == null && toDay == null && accountId == null
     // Activity from the tab opens on this month's list, which is what is wanted, not the keyboard over it; with nothing chosen at all (the start page) the cursor is put in the box. Opened from an account
     // the list of that account is already there to read, and a keyboard over it hid more than half of it: the box is one tap away. Coming back from an entry opened out of the results is the same.
-    LaunchedEffect(Unit) { if (initialAccountId == null && initialTag == null && initialText == null && !state.hasConditions && fieldsEmpty) focus.requestFocus() }
+    val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
+    // Back put the card away (see the box below)
+    var cardAway by remember { mutableStateOf(false) }
+    val wantsCursor = refocus || (initialAccountId == null && initialTag == null && initialText == null && !state.hasConditions && fieldsEmpty)
     val firstTick = remember { focusTick }
     LaunchedEffect(focusTick) { if (focusTick != firstTick) focus.requestFocus() }
     /** [typing]: the change is the text or an amount being typed, so the keyboard stays; any other change (a chip, a day, a saved search) is the person looking at results, so the keyboard goes. */
@@ -304,11 +314,25 @@ fun SearchScreen(
             // What stays in place (it does not scroll away): the box and the Filters button, the one row of chips, and the summary line. Under them only the results move.
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SearchBox(
-                    text, onText = { changed(t = it, typing = true) }, onClear = { changed(t = "", typing = true) }, onDone = { onRemember(text); dismissKeyboard() },
-                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    // clearing the words is to type others: the cursor goes (back) in the box, where the saved and recent searches are
+                    text, onText = { cardAway = false; changed(t = it, typing = true) }, onClear = { cardAway = false; changed(t = "", typing = true); focus.requestFocus() }, onDone = { onRemember(text); dismissKeyboard() },
+                    // a focus lost because the window went (a rotation, a fold, another app) is not the person leaving the box: the cursor comes back with the page
+                    modifier = Modifier.weight(1f).focusRequester(focus)
+                        // a touch on the box asks for the card again after Back put it away (it watches the touch, it does not take it)
+                        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); cardAway = false } }
+                        .onFocusChanged { if (it.isFocused) boxFocused = true else if (windowInfo.isWindowFocused) boxFocused = false },
                 )
                 FiltersButton(input.filterCount(), onClick = { dismissKeyboard(); filtersOpen = true })
             }
+            // asked here, where the box is composed (the page's content is composed after the page itself, so a request made above it went to a box not yet there), and once the window has the focus
+            var cursorAsked by remember { mutableStateOf(false) }
+            LaunchedEffect(windowInfo.isWindowFocused) { if (windowInfo.isWindowFocused && wantsCursor && !cursorAsked) { cursorAsked = true; focus.requestFocus() } }
+            // Saved and recent searches (Slice 144) are a card over what is under the box while it has the cursor and nothing is typed yet; typing (or choosing anything) shows the results again
+            val suggesting = boxFocused && !cardAway && text.isEmpty() && selected.isEmpty() && !filtersOpen && (saved.isNotEmpty() || recent.isNotEmpty())
+            // Back puts the card away and stays on the page; before Android 11 the box takes the focus straight back once it is cleared, so the card is put away by its own flag, not by the focus alone
+            if (suggesting) PlatformBackHandler(enabled = true) { cardAway = true; keyboard?.hide(); focusManager.clearFocus(force = true) }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+            Column(Modifier.fillMaxSize()) {
             FilterStrip(input, categories, accounts, onEdit = { changedAll(it) }, modifier = Modifier.padding(top = 4.dp), trip = trip, onMoreDates = { dismissKeyboard(); filtersOpen = true }, onDates = { fields.autoMonth.value = false; changedAll(it) })
             // a line of text, nothing to touch (Select all moved to the bar of a selection): a little space above it and the day heading's own space under it
             if (dateProblem != null || state.problem != null || state.searching || (state.hasConditions && rows.isNotEmpty())) Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 20.dp).padding(top = 4.dp).testTag("search_summary"), verticalAlignment = Alignment.CenterVertically) {
@@ -333,12 +357,7 @@ fun SearchScreen(
                 when {
                     dateProblem != null || state.problem != null -> {} // the summary line says it
                     !state.hasConditions -> item(key = "search_start", contentType = "start") {
-                        SearchStart(
-                            recent = recent, categories = categories, saved = saved,
-                            onPick = { t -> changed(t = t) }, onForget = onForgetRecent, onClearRecent = onClearRecent,
-                            onTry = { i -> changedAll(i.copy(accountId = accountId)) },
-                            onUseSaved = { i -> changedAll(i) }, onRemoveSaved = { deletingSaved = it },
-                        )
+                        SearchStart(categories = categories, onTry = { i -> changedAll(i.copy(accountId = accountId)) })
                     }
                     showResults -> {
                         itemsIndexed(listItems, key = { i, it -> if (it is RowUi) it.seq else "day$i" }, contentType = { _, it -> if (it is RowUi) "row" else "day" }) { index, item ->
@@ -351,7 +370,7 @@ fun SearchScreen(
                             Modifier.animateItem().entryCardClip(pos).fillMaxWidth().entryCardFill(pos, isSelected)
                                 // UI S9 (U-24): right-click selects, as a long press does (no haptic for a mouse); the keyboard's focus shows as a ring
                                 .then(if (LocalLargeWindow.current) Modifier.focusRing(Radius.S).secondaryClick { selected = selected.toggled(row.id) } else Modifier)
-                                .combinedClickable(onClick = { if (selected.isNotEmpty()) selected = selected.toggled(row.id) else { onRemember(text); onOpen(row) } }, onLongClick = { if (selected.isEmpty()) feel(Feel.LONG_PRESS); selected = selected.toggled(row.id) })
+                                .combinedClickable(onClick = { if (selected.isNotEmpty()) selected = selected.toggled(row.id) else { onRemember(text); dismissKeyboard(); onOpen(row) } }, onLongClick = { if (selected.isEmpty()) feel(Feel.LONG_PRESS); selected = selected.toggled(row.id) })
                                 .padding(horizontal = 16.dp, vertical = rowPadding(12.dp)).testTag("result_${row.id}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -389,6 +408,13 @@ fun SearchScreen(
                     }
                 }
             }
+            }
+            if (suggesting) SearchSuggestions(
+                saved = saved, recent = recent, onUseSaved = { i -> changedAll(i) }, onRemoveSaved = { deletingSaved = it },
+                onPick = { t -> changed(t = t) }, onForget = onForgetRecent, onClearRecent = onClearRecent,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            }
         }
     }
     // the panel and the dimming animate themselves (SearchFilters.kt); this only keeps them composed until the exit is over
@@ -397,7 +423,7 @@ fun SearchScreen(
             input = input, state = state, dateProblem = dateProblem, canSave = state.hasConditions && state.problem == null,
             categories = categories, tags = tags, accounts = accounts, saved = saved,
             onEdit = { i, typing -> changed(t = i.text, lo = i.minRupees, hi = i.maxRupees, c = i.categoryId, k = i.kind, r = i.range, g = i.tag, fd = i.fromDay, td = i.toDay, ac = i.accountId, typing = typing) },
-            onUseSaved = { i -> filtersOpen = false; changedAll(i) }, onRemoveSaved = { deletingSaved = it }, onSave = { savingName = "" },
+            onSave = { savingName = "" },
             onPickDay = { which -> dismissKeyboard(); pickingDay = which }, onDone = { dismissKeyboard() }, onClose = { filtersOpen = false },
         )
     }
@@ -428,41 +454,56 @@ internal fun ChipRow(modifier: Modifier = Modifier, resetKey: Any? = null, conte
     )
 }
 
-/** What shows before anything is typed: the hint, the words searched for lately, and a few searches to start from. */
+/** What shows before anything is asked: the hint and a few searches to start from (the saved and recent searches are under the box while it has the cursor: [SearchSuggestions]). */
 @Composable
-private fun SearchStart(
-    recent: List<String>, categories: List<CategoryUi>, saved: List<app.expenses.SavedSearchUi>, onPick: (String) -> Unit, onForget: (String) -> Unit, onClearRecent: () -> Unit, onTry: (SearchInput) -> Unit,
-    onUseSaved: (SearchInput) -> Unit, onRemoveSaved: (app.expenses.SavedSearchUi) -> Unit,
-) {
+private fun SearchStart(categories: List<CategoryUi>, onTry: (SearchInput) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Type a merchant or note, or open Filters to choose dates, an account, a category or an amount.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("search_hint"))
-        // the searches kept by name: one tap runs one (the same ones are under Filters, where they are made and removed; their tags there begin with filters_)
-        if (saved.isNotEmpty()) {
-            Text("SAVED SEARCHES", style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                saved.forEach { s -> LongPressChip(label = s.name, onClick = { onUseSaved(s.input) }, onLongClick = { onRemoveSaved(s) }, leading = Icons.Outlined.Star, modifier = Modifier.heightIn(min = 48.dp).testTag("saved_${s.name}")) }
-            }
-        }
-        if (recent.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("RECENT SEARCHES", style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                TextButton(onClick = onClearRecent, modifier = Modifier.heightIn(min = 48.dp).testTag("recent_clear")) { Text("Clear") }
-            }
-            Column(Modifier.fillMaxWidth().standardCard()) {
-                recent.forEach { r ->
-                    Row(Modifier.fillMaxWidth().clickable { onPick(r) }.padding(start = 14.dp).testTag("recent_$r"), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                        Text(r, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp))
-                        IconButton(onClick = { onForget(r) }, modifier = Modifier.testTag("recent_forget_$r")) { Icon(Icons.Outlined.Close, contentDescription = "Forget \"$r\"", modifier = Modifier.size(18.dp)) }
-                    }
-                }
-            }
-        }
         Text("TRY", style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
         TryCard("Expenses this period", "Everything you spent, this period", Icons.Outlined.TrendingDown, "try_expenses") { onTry(SearchInput(kind = SearchKind.EXPENSE, range = SearchRange.THIS_PERIOD)) }
         TryCard("Income this year", "Money that came in", Icons.Outlined.TrendingUp, "try_income") { onTry(SearchInput(kind = SearchKind.INCOME, range = SearchRange.THIS_YEAR)) }
         categories.firstOrNull { it.name == "Other" }?.let { c ->
             TryCard("Entries in \"Other\"", "A good place to tidy up", Icons.Outlined.Label, "try_other") { onTry(SearchInput(categoryId = c.id)) }
+        }
+    }
+}
+
+/**
+ * Saved and recent searches (Slice 144; board Activity: "Saved and recent searches when the field is focused"): a card under the box, over the chips and the list, while the box has the cursor and nothing
+ * is typed. One tap runs a saved search (press and hold removes it, with its question) or searches a recent word again; either puts the keyboard away and the card with it. Both lists are what the page
+ * already holds (no query of their own). Scrolls inside itself when long (large text).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchSuggestions(
+    saved: List<app.expenses.SavedSearchUi>, recent: List<String>, onUseSaved: (SearchInput) -> Unit, onRemoveSaved: (app.expenses.SavedSearchUi) -> Unit,
+    onPick: (String) -> Unit, onForget: (String) -> Unit, onClearRecent: () -> Unit, modifier: Modifier = Modifier,
+) {
+    androidx.compose.material3.Surface(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp).testTag("search_suggestions"),
+        shape = Radius.M, color = MaterialTheme.colorScheme.surface, tonalElevation = Elevation.Chrome, shadowElevation = Elevation.Held,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+            if (saved.isNotEmpty()) {
+                Text("SAVED SEARCHES", style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() })
+                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    saved.forEach { s -> LongPressChip(label = s.name, onClick = { onUseSaved(s.input) }, onLongClick = { onRemoveSaved(s) }, leading = Icons.Outlined.Star, modifier = Modifier.heightIn(min = 48.dp).testTag("saved_${s.name}")) }
+                }
+                Text("Press and hold one to remove it.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            }
+            if (recent.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("RECENT SEARCHES", style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).semantics { heading() })
+                    TextButton(onClick = onClearRecent, modifier = Modifier.heightIn(min = 48.dp).testTag("recent_clear")) { Text("Clear") }
+                }
+                recent.forEach { r ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onPick(r) }.padding(start = 16.dp).testTag("recent_$r"), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Text(r, maxLines = 2, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp))
+                        IconButton(onClick = { onForget(r) }, modifier = Modifier.testTag("recent_forget_$r")) { Icon(Icons.Outlined.Close, contentDescription = "Forget \"$r\"", modifier = Modifier.size(18.dp)) }
+                    }
+                }
+            }
         }
     }
 }

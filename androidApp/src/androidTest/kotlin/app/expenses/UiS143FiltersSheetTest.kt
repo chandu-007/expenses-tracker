@@ -118,7 +118,7 @@ class UiS143FiltersSheetTest {
         tap("filters_kind_transfer"); waitText("filters_count", "Show 1 entry")
         tap("save_search"); waitFor("saved_name"); node("saved_name").performTextInput("Moves"); tap("saved_ok"); waitFor("filters_saved_Moves")
         tap("filters_kind_any"); tap("filters_apply"); waitGone("filters_apply")
-        tap("search_filters_button"); tap("filters_saved_Moves"); waitGone("filters_apply")
+        tap("search_text"); tap("saved_Moves") // the saved searches are under the box while it has the cursor (Slice 144; they were in the sheet)
         waitFor("result_m1"); assertTrue(!has("result_e"))
         tap("search_filters_button"); waitFor("filters_apply"); assertTrue(selected("filters_kind_transfer"), "the saved kind came back")
         assertEquals("TRANSFER", runBlocking { container.write { it.savedSearches.list().single().kind } })

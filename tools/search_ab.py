@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Search A/B on the 100,000-entry dataset: cold-started app, tap the Search tab, type a query, read the Startup marks of that process.
-usage: search_ab.py BASE_APK FINAL_APK [rounds=3] [per_round=8] [--tab X,Y] [--final-taps X,Y;X,Y...] [--query TEXT]
+usage: search_ab.py BASE_APK FINAL_APK [rounds=3] [per_round=8] [--tab X,Y] [--taps X,Y;X,Y...] [--final-taps X,Y;X,Y...] [--query TEXT]
   --tab         where the Activity tab is on this device (default 407,2175: read it from a screenshot when the screen differs)
   --via         a tab tapped first (Reports, e.g. 751,2160): Home's own bar opens Activity without the "search: tapped" mark (only the bar of the other tabs marks it),
                 so with no --via every run lacks it and is dropped
+  --taps        taps made in BOTH builds after the tab opens and before typing (Slice 144: both open on this month's list without the cursor, so the box is tapped first)
   --final-taps  taps made in the FINAL build only, after the tab opens and before typing: e.g. the dates chip and "All time" (Slice 142: Activity opens on this
                 month, the base build on everything), so that both builds run the same query
 Reports, per build: tab-to-composed (the page's first frame), tab-to-results (a list the page opens on, before anything is typed; none when it opens on the
@@ -58,18 +59,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("base"); ap.add_argument("final")
     ap.add_argument("rounds", nargs="?", type=int, default=3); ap.add_argument("per", nargs="?", type=int, default=8)
-    ap.add_argument("--tab", default="407,2175"); ap.add_argument("--via", default=""); ap.add_argument("--final-taps", default=""); ap.add_argument("--query", default="Merchant 17")
+    ap.add_argument("--tab", default="407,2175"); ap.add_argument("--via", default=""); ap.add_argument("--taps", default=""); ap.add_argument("--final-taps", default=""); ap.add_argument("--query", default="Merchant 17")
     a = ap.parse_args()
     tab = a.tab.split(",")
     via = a.via.split(",") if a.via else None
     final_taps = [t.split(",") for t in a.final_taps.split(";") if t]
+    both_taps = [t.split(",") for t in a.taps.split(";") if t]
     res = {"base": ([], [], []), "final": ([], [], [])}
     loads = []
-    print("device:", adb("shell", "getprop", "ro.product.model").strip(), "| Android", adb("shell", "getprop", "ro.build.version.release").strip(), "| query", repr(a.query), "| final taps", final_taps)
+    print("device:", adb("shell", "getprop", "ro.product.model").strip(), "| Android", adb("shell", "getprop", "ro.build.version.release").strip(), "| query", repr(a.query), "| final taps", final_taps, "| taps", both_taps)
     for r in range(a.rounds):
         for name, apk in (("base", a.base), ("final", a.final)) if r % 2 == 0 else (("final", a.final), ("base", a.base)):
             adb("install", "-r", "-d", apk); time.sleep(2)
-            taps = final_taps if name == "final" else []
+            taps = (final_taps if name == "final" else []) + both_taps
             for _ in range(2): one(a.query, tab, taps, via)   # dropped: first runs after an install are cold in other ways
             l0 = os.getloadavg()[0]
             got = 0

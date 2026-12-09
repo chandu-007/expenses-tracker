@@ -2729,3 +2729,50 @@ From the review of the 142 pictures (owner: go with the recommendations).
 
 **NOT verified.** A real phone (Android or iPhone); TalkBack (the chips' selected state and the button's text are read back by tests only); the iPhone view of the sheet (iOS unit tests only); a frame A/B of the sheet (not run).
 **Owner decisions.** 6: the Save button and its dialog are kept. 7: Reset is dropped and its test moved to Clear all.
+
+## Slice 144: redesign 0.18, P7 saved and recent searches under the box, fold state (branch `redesign-0.18`)
+
+**Built.** `docs/REDESIGN.md` §2 row 5 ("Saved and recent searches when the field is focused"), boards `Activity.dc.html` and `Filters.dc.html` (neither draws the list itself; the look follows the page's cards).
+- **A card under the box** (`search_suggestions`): while the search box has the cursor and nothing is typed, the saved searches (star chips, `saved_<name>`, press and hold for the "Remove …?" question, `saved_delete_ok`) and the recent words (`recent_<word>`, a cross `recent_forget_<word>`, Clear `recent_clear`) are shown over the chips and the list.
+  - One tap runs a saved search or searches a recent word again, and puts the keyboard and the card away.
+  - Typing shows the results again. Clearing the words with the box's cross puts the cursor back, with the card.
+  - Back puts the card away and stays on the page. Before Android 11 the box takes the focus straight back once it is cleared, so the card has its own "put away" flag; a touch on the box brings it back.
+  - The card shows only when there is something saved or recent.
+  - The two lists come from what the page already holds (`savedSearches`, `recentSearches`, read with the rest of the state). No query was added, and nothing on Home open or the list (rule 5).
+- **Out of the Filters sheet and the start page.** The sheet keeps "Save this search" and its name dialog (decision 6). Under the button it now says `Saved as "Cabs". Saved searches are under the search box.` when the search shown is a saved one (tag `filters_saved_<name>`, so a save is seen to work). The start page keeps its hint and the Try cards; its saved and recent lists moved to the card.
+- **Fold state.** `SearchFields.boxFocused` is appended at the end of the positional Saver (index 15; a state saved by 143 reads as false). A rotation, a fold or a font-size change puts the cursor and the card back. Two details came from the tests:
+  - The cursor is asked for inside the page's content, where the box is, and once the window has the focus. The earlier request ran before the box existed after a re-creation.
+  - A focus lost because the window went is not counted as the person leaving the box.
+- Opening an entry from the results puts the keyboard away first, so coming back does not raise it.
+- `tools/search_ab.py`: new `--taps` (taps made in both builds; since Slice 142 both open on this month's list without the cursor, so the box is tapped before typing).
+
+**Tests (moved, not deleted).** Old → new:
+- `filters_saved_<name>` used to apply a saved search inside the sheet; now `search_text` is tapped and then `saved_<name>` under the box: SearchFiltersUiTest (`aSearchIsSavedFromThePanelAndUsedFromThePanelToo` → `…AndUsedFromUnderTheBox`), SearchDatesUiTest, SavedSearchUiTest ×2, UiS143FiltersSheetTest.
+- The long press that removes one moved from `filters_saved_*` in the sheet to `saved_*` under the box (SavedSearchUiTest).
+- `filters_saved_<name>` is now the "Saved as" line, asserted right after saving (same tests).
+- The recent list is shown with the cursor in the box (SearchStartUiTest: the box is tapped first; the Done/clear/forget/clear-all flow unchanged).
+- New `UiS144SearchSuggestionsTest` (4): the card with the cursor, typing shows the results, clearing brings the card back, a saved search runs; Back puts it away and stays; a re-created activity keeps the cursor and the card; nothing saved or recent means no card.
+
+**Ran.**
+- `./gradlew check`: BUILD SUCCESSFUL.
+- iOS unit (`tools/ios_build.sh unit`): 43 of 43, TEST SUCCEEDED (rerun on the final tree).
+- UI, first pass of 19 classes (UiS144SearchSuggestions, SavedSearch, SearchStart, SearchFilters, SearchDates, UiS143FiltersSheet, SearchUi, UiS142Activity, WidePane, UiS7Back, KeyboardShortcuts, UxPolish, Accessibility, RecreateStress, AccountPeriod, TripMode, Motion, Guide, SearchBulkCategory):
+  - API 34: 167 of 168. API 26: 162 of 168.
+  - Failures: `aRecreatedPageKeepsTheCursorAndTheCard` on both (fixed: the cursor request, above) and `backPutsTheCardAwayAndStaysOnThePage` on API 26 (fixed: the card's own flag). SearchBulkCategoryUiTest ×4 on API 26, last class of its batch, is classified below.
+- Final build, 14 classes (the 10 of the first batch, KeyboardShortcuts, UxPolish, RecreateStress, SearchBulkCategory):
+  - **API 34: 100 of 100** (load 13 to 18).
+  - **API 26: 95 of 100** (load 5 to 8). The 5 are `SearchBulkCategoryUiTest`, last in a batch after RecreateStressTest: the keyboard never came up on that emulator, so the typed search was never shown.
+  - Classification: the same batch on the base `8101a07` fails the same way (59 of 62, three of the same tests); the class alone on the new build passes 6 of 6 (twice). Not a regression: the emulator's keyboard after that batch.
+- Search A/B (`tools/search_ab.py --taps 447,384`: both builds tap the box, then type "Merchant 17"; benchmark builds, 100,000 entries, API 34, 3 alternating rounds × 6, load 4 to 6), base `8101a07`, medians and ranges in ms:
+  - With one recent search, so the new build shows the card when the box is tapped: tab to first frame 128 (81–244) against 118 (66–195); typed to results 427 (332–528) against 469 (313–559). Round by round the new build was quicker in the first round (median 431 against 446) and slower in the other two (≈+50).
+  - Nothing recent, so no card (a fresh seed): 134 (63–201) against 122 (64–229); typed to results 422 (338–602) against 435 (335–595). Equal.
+  - [INFERENCE] The +42 ms median with the card is within the run-to-run spread of this host, but it showed in two of three rounds; the card leaves on the first letter, not the last, so it is not on the measured path. Not investigated further; a phone A/B would settle it.
+- Pictures, in `expenses_builds/redesign_build/144/`:
+  - `after/`: 16 configs, with Hide amounts. Shots: the card with the keyboard; without the keyboard; the sheet after using a saved search; two panes (light 393 only).
+  - `before/`: `8101a07`, Activity from the tab, 3 configs.
+  - `montage/`.
+  - I read light 393 at 100%, light 360 at 200% and dark 393 at 100% with Hide. The card covers the chips and the summary line while it is up (by design: it is a card over them). At 200% it scrolls inside itself.
+  - Seen in the pictures: the shot of the sheet scrolls only to the Save button, so the "Saved as" line under it is out of the frame (it is there: the tests wait for it).
+
+**Decided in the owner's absence (owner: take the recommended option).** The card shows only while nothing is typed (typing shows the results, so they are never under the card); the start page lost its saved and recent lists (one place for them); the sheet's "Saved as" line.
+**NOT verified.** A real phone; TalkBack (the card's headings and the chips' actions are asserted, not listened to); the iPhone view of the card (iOS unit tests only); a hardware keyboard's Tab order into the card.

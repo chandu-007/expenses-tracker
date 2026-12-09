@@ -110,7 +110,7 @@ class SearchDatesUiTest {
         pick("search_date_from", 10); pick("search_date_to", 10); waitFor("result_b")
         tap("save_search"); type("saved_name", "Tenth"); tap("saved_ok"); waitFor("filters_saved_Tenth")
         tap("search_date_from_clear"); tap("search_date_to_clear"); waitGone("search_date_summary")
-        tap("filters_saved_Tenth") // applying it closes the panel; the days are then what the dates chip under the box says (Slice 142; it was a chip of its own, search_active_chip_dates)
+        tap("filters_apply"); tap("search_text"); tap("saved_Tenth") // under the box while it has the cursor (Slice 144; it was in the panel); the days are then what the dates chip says (Slice 142)
         val tenth = app.expenses.core.domain.SearchDates.summary(LocalDate.now().withDayOfMonth(10).toEpochDay(), LocalDate.now().withDayOfMonth(10).toEpochDay())!!
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("search_chip_month") and androidx.compose.ui.test.hasText(tenth), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         waitFor("result_b"); assertTrue(!has("result_a") && !has("result_c"))

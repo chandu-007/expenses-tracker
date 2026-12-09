@@ -132,13 +132,14 @@ class SearchFiltersUiTest {
     }
 
     @Test
-    fun aSearchIsSavedFromThePanelAndUsedFromThePanelToo() {
+    fun aSearchIsSavedFromThePanelAndUsedFromUnderTheBox() {
         seed(); openSearch()
         type("search_text", "uber"); waitFor("result_c")
-        openPanel(); tap("save_search"); type("saved_name", "Rides"); tap("saved_ok"); waitFor("filters_saved_Rides")
-        type("search_text", "") // the page behind it goes back to its start
-        waitFor("search_hint")
-        tap("filters_saved_Rides"); waitGone("filters_apply") // using one closes the panel
+        openPanel(); tap("save_search"); type("saved_name", "Rides"); tap("saved_ok"); waitFor("filters_saved_Rides") // the sheet says the search shown is saved
+        closePanel()
+        type("search_text", "") // the box keeps the cursor with nothing typed: the saved searches are under it (Slice 144; they were in the panel)
+        waitFor("search_suggestions")
+        tap("saved_Rides"); waitGone("search_suggestions") // using one puts the keyboard and the card away
         waitFor("result_c"); assertTrue(!has("result_a"))
         node("search_text").assertTextContains("uber")
     }

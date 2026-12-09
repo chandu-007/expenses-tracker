@@ -356,7 +356,7 @@ private fun PanelSection(title: String, content: @Composable () -> Unit) {
 internal fun AnimatedVisibilityScope.FiltersPanel(
     input: SearchInput, state: SearchUi, dateProblem: String?, canSave: Boolean,
     categories: List<CategoryUi>, tags: List<String>, accounts: List<AccountUi>, saved: List<SavedSearchUi>,
-    onEdit: (SearchInput, Boolean) -> Unit, onUseSaved: (SearchInput) -> Unit, onRemoveSaved: (SavedSearchUi) -> Unit, onSave: () -> Unit,
+    onEdit: (SearchInput, Boolean) -> Unit, onSave: () -> Unit,
     onPickDay: (String) -> Unit, onDone: () -> Unit, onClose: () -> Unit,
 ) {
     val count = input.filterCount()
@@ -461,17 +461,19 @@ internal fun AnimatedVisibilityScope.FiltersPanel(
                         }
                         state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("filters_problem")) }
                     }
-                    // owner decision 6: "Save this search" stays a button with its name dialog; the searches already saved are here too, until Slice 144 puts them under the box
-                    if (saved.isNotEmpty() || canSave) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // owner decision 6: "Save this search" stays a button with its name dialog. The saved searches themselves are under the search box while it has the cursor (Slice 144); here a
+                    // line says when the search shown is one of them, so a save is seen to have worked
+                    val keptAs = saved.filter { it.input == input.copy(text = input.text.trim()) }
+                    if (keptAs.isNotEmpty() || canSave) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (canSave) OutlinedButton(onClick = onSave, modifier = Modifier.heightIn(min = 48.dp).testTag("save_search")) {
                             Icon(Icons.Outlined.StarBorder, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text("Save this search", modifier = Modifier.padding(start = 8.dp))
                         }
-                        if (saved.isNotEmpty()) PanelSection("Saved searches") {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                saved.forEach { s -> LongPressChip(label = s.name, onClick = { onUseSaved(s.input) }, onLongClick = { onRemoveSaved(s) }, leading = Icons.Outlined.Star, modifier = Modifier.heightIn(min = 48.dp).testTag("filters_saved_${s.name}")) }
+                        keptAs.forEach { s ->
+                            Row(Modifier.testTag("filters_saved_${s.name}"), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Text("Saved as \u201C${s.name}\u201D. Saved searches are under the search box.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
                             }
-                            Text("Press and hold one to remove it.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
