@@ -105,14 +105,16 @@ class FrameLogDriveTest {
             measure("tab switch: Reports to Home") { node("nav_home").performClick(); waitFor("add"); waitFor("list") }
             measure("tab switch: Home to More") { node("more_menu").performClick(); waitFor("more_page") }
             measure("tab switch: More to Home") { node("more_menu").performClick(); compose.waitUntil(10_000) { !has("more_page") } }
-            // Search: type a word many of the seeded merchants contain, then scroll the results
-            node("open_search").performClick(); waitFor("search_text")
+            // Activity open (Slice 142): from the tab to its first page and the frames after it (this month's list since Slice 142, its summary counted a moment later; the start page and its keyboard before)
+            measure("Activity open") { node("open_search").performClick(); waitFor("search_text") }
+            // Search: on every date (Activity opens on this month since Slice 142: the same search as before), type a word many of the seeded merchants contain, then scroll the results
+            compose.activityAllTime()
             node("search_text").performTextInput("Merchant 1"); compose.waitUntil(30_000) { has("search_count") }; compose.waitForIdle(); Thread.sleep(500)
             measure("Search results scroll") {
                 repeat(4) { node("search_results").performTouchInput { swipeUp(startY = bottom - 50f, endY = top + 50f, durationMillis = 120) } }
                 repeat(4) { node("search_results").performTouchInput { swipeDown(startY = top + 50f, endY = bottom - 50f, durationMillis = 120) } }
             }
-            node("search_back").performClick(); waitFor("add"); compose.waitForIdle()
+            compose.backUntilGone("search_text"); waitFor("add"); compose.waitForIdle() // a tab: no back arrow (Slice 142)
             // To review open (Slice 140): thirty bank texts are waiting (put there once, after everything above was measured in its first round); opening the page from More is measured to its list
             if (!reviewSeeded) {
                 runBlocking { repeat(30) { i -> Capture.ingest(container, Capture.SMS, "AX-HDFCBK-S", "Rs.${100 + i * 7}.00 debited from A/c XX4821 on 05-10-26 to VPA shop$i@okhdfc (UPI Ref ${628374659283L + i}). Not you? Call 18002586161", 5_000L + i) } }

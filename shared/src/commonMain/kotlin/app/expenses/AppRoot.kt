@@ -529,9 +529,11 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                     else -> screens.indexOf(true)
                 }
                 // a screen that is leaving is still drawn for a moment, after the state it was showing is gone: it keeps its last value
-                // what is typed and chosen on Search, kept here (a new, clean one for each visit): the page goes away and comes back when the window changes size under an open entry
+                // what is typed and chosen on Search, kept here (a new, clean one for each visit): the page goes away and comes back when the window changes size under an open entry.
+                // From the tab (nothing to start from) Activity opens on this calendar month's entries (owner decision 4, Slice 142); the month is its first and last day, as if chosen.
                 val searchFields = rememberSaveable(searching, searchAccount, searchTag, searchFrom, searchTo, searchSeed, saver = app.expenses.ui.SearchFields.Saver) {
-                    app.expenses.ui.SearchFields(searchAccount, searchTag, searchFrom, searchTo, initialText = searchSeed, initialKind = if (searchSeed != null) SearchKind.EXPENSE else SearchKind.ANY, initialRange = if (searchSeed != null) SearchRange.THIS_YEAR else SearchRange.ANY)
+                    val month = if (searchAccount == null && searchTag == null && searchFrom == null && searchTo == null && searchSeed == null) app.expenses.ui.monthDays(todayLocal()) else null
+                    app.expenses.ui.SearchFields(searchAccount, searchTag, searchFrom ?: month?.first, searchTo ?: month?.second, initialText = searchSeed, initialKind = if (searchSeed != null) SearchKind.EXPENSE else SearchKind.ANY, initialRange = if (searchSeed != null) SearchRange.THIS_YEAR else SearchRange.ANY)
                 }
                 var searchFocus by rememberSaveable { mutableIntStateOf(0) }
                 val heldHistory = androidx.compose.runtime.remember { Held(history) }; if (history != null) heldHistory.value = history
@@ -859,7 +861,9 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             tabBar = { tabBar("Search") },
                             state = found, categories = s.categories,
                             onChange = viewModel::search,
-                            onBack = { searching = false; searchAccount = null; searchTag = null; searchFrom = null; searchTo = null; viewModel.closeSearch() },
+                            onBack = if (searchAccount == null && searchTag == null && searchSeed == null) null else ({ searching = false; searchAccount = null; searchTag = null; searchFrom = null; searchTo = null; viewModel.closeSearch() }),
+                            onStart = { viewModel.search(it, now = true) },
+                            trip = s.tripCard?.let { c -> s.tripWindows.firstOrNull { it.id == c.id } }?.let { it.name to it.tag },
                             initialAccountId = searchAccount, initialTag = searchTag, initialFromDay = searchFrom, initialToDay = searchTo, fields = searchFields, focusTick = searchFocus,
                             initialText = searchSeed,
                             onOpen = { viewModel.openEditor(it.id) },

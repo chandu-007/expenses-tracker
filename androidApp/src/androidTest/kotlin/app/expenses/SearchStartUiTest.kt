@@ -74,7 +74,8 @@ class SearchStartUiTest {
     }
     private fun categoryOf(id: String) = db { it.db.schemaQueries.splitsOf(id).executeAsList().singleOrNull()?.category_id ?: it.db.schemaQueries.entryById(id).executeAsOne().category_id }
 
-    private fun openSearch() { launch(); tap("open_search"); waitFor("search_text") }
+    /** Activity from the tab, on every date: its start page (it opens on this month's list: Slice 142; with nothing chosen it is the start page). */
+    private fun openSearch() { launch(); tap("open_search"); waitFor("search_text"); compose.activityAllTime() }
     private fun type(text: String) { node("search_text").performTextInput(text) }
 
     @Test
@@ -116,10 +117,11 @@ class SearchStartUiTest {
         tap("try_expenses")
         compose.waitUntil(10_000) { has("result_a") && has("result_b") }
         assertTrue(!has("result_i"), "income is not an expense")
+        // Slice 142: the line totals everything found, "₹200.00 out" and the count (no money in: nothing is said about it)
         val summary = textOf("search_count")
-        assertTrue(summary.startsWith("2 results") && summary.contains("200.00 spent"), summary)
-        // the suggestion only set the chips: removing both brings the start page back
-        tap("search_kind_expense"); tap("search_range_THIS_PERIOD")
+        assertTrue(summary.contains("2 entries") && summary.contains("₹200.00 out") && !summary.contains(" in"), summary)
+        // the suggestion only set the chips: removing both brings the start page back (this period is in the dates chip's list since Slice 142)
+        tap("search_kind_expense"); compose.activityAllTime()
         waitFor("search_hint")
     }
 
@@ -136,7 +138,8 @@ class SearchStartUiTest {
     fun theSpentTotalCountsOnlyTheExpensesWhenIncomeIsInTheSameResults() {
         expense("a", "Mix cafe"); income("i", "Mix pay")
         openSearch(); type("Mix"); compose.waitUntil(10_000) { has("result_a") && has("result_i") }
+        // Slice 142: the expense is money out and the income money in, each in its own figure
         val summary = textOf("search_count")
-        assertTrue(summary.startsWith("2 results") && summary.contains("100.00 spent") && !summary.contains("600.00"), summary)
+        assertTrue(summary.contains("2 entries") && summary.contains("₹100.00 out") && summary.contains("₹500.00 in"), summary)
     }
 }

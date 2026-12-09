@@ -79,7 +79,8 @@ class SavedSearchUiTest {
     private fun expense(id: String, merchant: String, minor: Long, cat: String, tags: List<String>? = null) = db { ok ->
         ok.store.save(Expense(EntryId(id), t++, AccountId("cash"), Money(minor, Currency.INR), listOf(CategorySplit(CategoryId(cat), Money(minor, Currency.INR)))), EntryDetails(merchant = merchant, tags = tags))
     }
-    private fun openSearch() { launch(); tap("open_search"); waitFor("search_text") }
+    /** Activity from the tab, on every date: its start page, where the saved searches are (it opens on this month's list since Slice 142). */
+    private fun openSearch() { launch(); tap("open_search"); waitFor("search_text"); compose.activityAllTime() }
     /** Saving, the saved searches' list and the category and tag are in the Filters panel. */
     private fun panel() { tap("search_filters_button"); waitFor("filters_apply") }
 
@@ -90,7 +91,7 @@ class SavedSearchUiTest {
         type("search_text", "uber"); tap("search_kind_expense"); panel(); tapUntil("search_category", "search_cat_Food"); tap("search_cat_Food"); tapUntil("search_tag", "search_tag_Work"); tap("search_tag_Work")
         waitFor("result_b"); assertTrue(!has("result_a") && !has("result_c") && !has("result_d"))
         tap("save_search"); type("saved_name", "Uber food"); tap("saved_ok"); waitFor("filters_saved_Uber food")
-        launch(); tap("open_search"); waitFor("saved_Uber food") // the start page lists them too
+        launch(); tap("open_search"); waitFor("search_text"); compose.activityAllTime(); waitFor("saved_Uber food") // the start page lists them too
         tap("saved_Uber food")
         waitFor("result_b"); assertTrue(!has("result_a") && !has("result_c") && !has("result_d"), "the same conditions (text, kind, category and tag) apply again")
         compose.onNodeWithTag("search_text").assertTextContains("uber")
@@ -100,7 +101,7 @@ class SavedSearchUiTest {
     fun aSavedSearchRunsAgainstTodaysEntriesNotTheOnesThatExistedWhenItWasSaved() {
         openSearch(); type("search_text", "latte"); panel(); tap("save_search"); type("saved_name", "Coffee"); tap("saved_ok"); waitFor("filters_saved_Coffee")
         expense("n", "Latte new", 30_000, "Food")
-        tap("filters_close"); tap("search_back"); waitFor("add"); tap("open_search"); tap("saved_Coffee")
+        tap("filters_close"); compose.backUntilGone("search_text"); waitFor("add"); tap("open_search"); waitFor("search_text"); compose.activityAllTime(); tap("saved_Coffee") // a tab: the phone's Back leaves it (Slice 142)
         waitFor("result_n")
     }
 

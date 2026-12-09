@@ -73,7 +73,7 @@ class UiS139YearLineTest {
         assertEquals("4 visits · ₹4,860.00", textOf("detail_year_text"))
         // See all: Activity with the words, expenses, this year; its count and sum are the line's
         tap("detail_year"); waitFor("search_text")
-        compose.waitUntil(15_000) { has("search_count") && textOf("search_count").startsWith("4 results") }
+        compose.waitUntil(15_000) { has("search_count") && textOf("search_count").contains("4 entries") } // Activity's summary line (Slice 142; it said "4 results")
         assertTrue(textOf("search_count").contains("₹4,860.00"), textOf("search_count"))
         assertEquals("Barbeque Nation", node("search_text").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         for (id in listOf("b1", "b2", "b3", "b4")) waitFor("result_$id")

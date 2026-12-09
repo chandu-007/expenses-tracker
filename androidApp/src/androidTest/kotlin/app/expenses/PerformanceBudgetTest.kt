@@ -11,6 +11,7 @@ import app.expenses.core.storage.db.ExpensesDb
 import app.expenses.core.storage.SearchQuery
 import app.expenses.core.storage.search
 import app.expenses.core.storage.searchFiltered
+import app.expenses.core.storage.searchSums
 import org.junit.AfterClass
 import org.junit.BeforeClass
 import org.junit.Test
@@ -214,6 +215,51 @@ class PerformanceBudgetTest {
         val q = SearchQuery(minMinor = 999, maxMinor = 999, currency = "INR", categoryIds = listOf("cat3"))
         assertEquals(0, db.searchFiltered(q, 1000).size, "this filter matches nothing in the dataset, so it reads every row")
         check("filtered search, no text, matches nothing (reads the whole ledger)", WORST_CASE_PHONE_MS, median { db.searchFiltered(q) })
+    }
+
+    /**
+     * Slice 142: Activity's summary line and day totals are one aggregate over exactly the list's filter, counted just after the list is shown, inside the one write lock (a save made meanwhile waits
+     * for it). So they are counted only when what they read is bounded (`searchSums`: at most 1,500 matches, or a window of a year or less holding at most 5,000 entries), and every case here, the
+     * ones it declines included (null: the page shows the list alone), must stay within the ordinary 100 ms phone budget. Each count given is checked against the uncapped list.
+     */
+    @Test fun activityTotalsForACommonWordARareWordAndAMonthWithNoText() {
+        val zone = kotlinx.datetime.TimeZone.currentSystemDefault()
+        val none = app.expenses.core.domain.PayeeAliases()
+        val month0 = START + 3_000 * DAY_MS
+        val rare = (0 until MERCHANTS).filter { matchCount[it] > 0 }.minByOrNull { matchCount[it] }!!
+        val cases = listOf(
+            Triple("no text, a month", SearchQuery(fromMillis = month0, untilMillis = month0 + 30 * DAY_MS), true),
+            Triple("a common word (${matchCount[0]} rows), a month", SearchQuery(text = merchantName(0), fromMillis = month0, untilMillis = month0 + 30 * DAY_MS), true),
+            Triple("a rare word (${matchCount[rare]} rows), whole ledger", SearchQuery(text = merchantName(rare)), true),
+            Triple("a common word (${matchCount[0]} rows), whole ledger (not counted)", SearchQuery(text = merchantName(0)), false),
+            Triple("a common word, a year (10,000 rows: not counted)", SearchQuery(text = merchantName(0), fromMillis = month0, untilMillis = month0 + 365 * DAY_MS), false),
+            Triple("no text, whole ledger (not counted)", SearchQuery(kind = "EXPENSE"), false),
+        )
+        for ((label, q, counted) in cases) {
+            val sums = db.searchSums(q, none, "INR", zone, System.currentTimeMillis())
+            if (counted) assertEquals(db.searchFiltered(q, none, 200_000).size.toLong(), sums?.count, label) else assertEquals(null, sums, label)
+            val list = median { db.searchFiltered(q, none, 101) }
+            Log.w("PERF", "activity list, $label: ${"%.2f".format(list)} ms")
+            check("activity totals, $label (${sums?.count ?: "-"} entries)", 100.0, median { db.searchSums(q, none, "INR", zone, System.currentTimeMillis()) })
+        }
+        // what a save waits for when it is asked while the totals run: the totals and then the save, one after the other on the one connection
+        val ledger = app.expenses.core.storage.LedgerStore(db, app.expenses.core.domain.sync.HlcClock("perf")) { System.currentTimeMillis() }
+        val accountAdded = db.schemaQueries.accountById("bank").executeAsOneOrNull() == null
+        if (accountAdded) driver.execute(null, "INSERT INTO account(id, name, type, currency, deleted) VALUES ('bank', 'bank', 'BANK', 'INR', 0)", 0)
+        var k = 0
+        val q = SearchQuery(text = merchantName(0))
+        val behind = try {
+            median {
+                db.searchSums(q, none, "INR", zone, System.currentTimeMillis())
+                ledger.save(app.expenses.core.domain.ledger.Expense(app.expenses.core.domain.ledger.EntryId("behind${k++}"), START, app.expenses.core.domain.ledger.AccountId("bank"), app.expenses.core.domain.Money(100, app.expenses.core.domain.Currency.INR)), app.expenses.core.storage.EntryDetails(merchant = "x"))
+            }
+        } finally {
+            // the other tests count the ledger: the saved rows go again
+            for (t in listOf("entry_split", "spend_line")) driver.execute(null, "DELETE FROM $t WHERE entry_id LIKE 'behind%'", 0)
+            driver.execute(null, "DELETE FROM entry WHERE id LIKE 'behind%'", 0)
+            if (accountAdded) driver.execute(null, "DELETE FROM account WHERE id = 'bank'", 0)
+        }
+        check("a save behind the totals of a common word, whole ledger", 100.0, behind)
     }
 
     @Test fun categoryTotalsForOneYearStayUnder300msPhoneBudget() {

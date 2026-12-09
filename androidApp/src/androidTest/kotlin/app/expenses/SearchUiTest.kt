@@ -6,6 +6,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
@@ -26,6 +28,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.test.assertEquals
 
 @RunWith(AndroidJUnit4::class)
 class SearchUiTest {
@@ -56,11 +59,13 @@ class SearchUiTest {
         }
     }
 
+    /** Activity from the tab, on every date (it opens on this month: Slice 142), so it is the start page these tests were written for. */
     private fun open() {
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java))
         waitFor("add")
         compose.onNodeWithTag("open_search").performClick()
         waitFor("search_text")
+        compose.activityAllTime()
     }
 
     private fun waitFor(tag: String) = compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
@@ -126,10 +131,11 @@ class SearchUiTest {
         waitFor("search_cat_Food"); compose.onNodeWithTag("search_cat_Food").performClick()
         closeFilters()
         waitFor("result_food"); waitFor("result_cafe"); waitFor("result_pay"); waitGone("result_fun")
-        compose.onNodeWithTag("search_kind_income").performClick()
+        // the row scrolls sideways (Slice 142: Income is the fourth chip, after the dates and the account): bring it into view first
+        compose.onNodeWithTag("search_kind_income").performScrollTo().performClick()
         waitFor("result_pay"); waitGone("result_food"); waitGone("result_cafe")
-        compose.onNodeWithTag("search_kind_income").performClick()
-        compose.onNodeWithTag("search_kind_expense").performClick()
+        compose.onNodeWithTag("search_kind_income").performScrollTo().performClick()
+        compose.onNodeWithTag("search_kind_expense").performScrollTo().performClick()
         waitGone("result_pay"); waitFor("result_food")
     }
 
@@ -139,10 +145,10 @@ class SearchUiTest {
         open()
         type("search_text", "cafe")
         waitFor("result_new"); waitFor("result_old")
-        // the chip is in the Filters panel; once on, it is also a chip under the box that takes it off
+        // the chip is in the Filters panel; once on, the dates chip under the box says so, and its list takes it off (Slice 142: the dates chip took the place of the chip with a cross)
         openFilters(); compose.onNodeWithTag("search_range_LAST_30_DAYS").performClick(); closeFilters()
-        waitFor("result_new"); waitGone("result_old"); waitFor("search_active_chip_range")
-        compose.onNodeWithTag("search_active_chip_range", useUnmergedTree = true).performClick() // taking it off
+        waitFor("result_new"); waitGone("result_old"); waitText("search_chip_month", "Last 30 days")
+        compose.activityAllTime() // taking it off
         waitFor("result_old")
     }
 
@@ -167,8 +173,11 @@ class SearchUiTest {
         runBlocking { container.write { ok -> repeat(120) { i -> ok.store.save(Expense(EntryId("e$i"), System.currentTimeMillis() - i * 1_000L, AccountId("cash"), Money(100, inr)), EntryDetails(merchant = "Chai stall")) } } }
         open()
         type("search_text", "chai")
-        waitText("search_count", "100 results, the most recent")
+        // the list stops at the newest 100; the summary line counts all 120 (one aggregate over the same search, Slice 142) and the list says it is cut short
+        waitText("search_count", "120 entries"); waitText("search_count", "₹120.00 out")
         waitFor("result_e0"); waitGone("result_e119")
+        compose.onNodeWithTag("search_results").performScrollToNode(hasTestTag("search_more")) // the last item of the list
+        waitText("search_more", "newest 100 of 120")
     }
 
     @Test
@@ -176,9 +185,12 @@ class SearchUiTest {
         spend("a", 100, "Food", "Swiggy")
         open()
         type("search_text", "swiggy"); waitFor("result_a")
-        compose.onNodeWithTag("search_back").performClick()
+        compose.backUntilGone("search_text") // a tab: no back arrow (Slice 142); the phone's Back leaves it
         waitFor("add")
         compose.onNodeWithTag("open_search").performClick()
-        waitFor("search_hint")
+        // a clean page again: no words, and the dates are this month (where it opens), with this month's entry listed
+        waitFor("search_text"); waitFor("result_a")
+        waitText("search_chip_month", java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH))
+        assertEquals("", compose.onNodeWithTag("search_text").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
     }
 }

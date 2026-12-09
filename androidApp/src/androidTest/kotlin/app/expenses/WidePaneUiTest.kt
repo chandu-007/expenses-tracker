@@ -285,8 +285,9 @@ class WidePaneUiTest {
         if (!ok) throw AssertionError("$why: $tag should hold \"$expected\" but holds \"${if (has(tag)) editable(tag) else "(absent)"}\"")
     }
     private fun seedCafes() { seed("e1", "Cafe", 10_000); seed("e2", "Cafe Noir", 25_000); seed("e3", "Dosa", 4_000); seed("e4", "Cafe Roma", 12_000) }
+    /** Activity from the tab on every date (it opens on this month: Slice 142), then the words. */
     private fun openSearchAndType(q: String) {
-        compose.onNodeWithTag("open_search").performClick(); waitFor("search_text")
+        compose.onNodeWithTag("open_search").performClick(); waitFor("search_text"); compose.activityAllTime()
         compose.onNodeWithTag("search_text").performTextInput(q); waitFor("result_e1")
     }
     private fun tap(tag: String) { waitFor(tag); compose.onNodeWithTag(tag, useUnmergedTree = true).performClick() }

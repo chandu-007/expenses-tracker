@@ -130,3 +130,40 @@ private fun ComposeTestRule.pickInbox(cardId: String, chip: String, list: String
     onNodeWithTag(item, useUnmergedTree = true).performClick()
     waitUntil(10_000) { !hasTag(list) }
 }
+
+/** Activity (Slice 142): opens the dates chip ("December ▾") and chooses [item]: `search_month_0` this month, `search_month_1`..`5` the months before, `search_range_THIS_PERIOD`, `search_month_year`, `search_month_all` (All time). */
+fun ComposeTestRule.chooseDates(item: String) = chooseInMenu("search_chip_month", item)
+
+/**
+ * Activity opens on this calendar month's entries (Slice 142, owner decision 4). A test about the whole ledger (what Search showed before, from the start page) chooses All time first: with nothing
+ * else chosen that is the start page again.
+ */
+fun ComposeTestRule.activityAllTime() = chooseDates("search_month_all")
+
+/** Activity (Slice 142): opens the account chip ("All accounts ▾") and chooses [item]: `search_chip_account_any` or `search_chip_account_<name>`. */
+fun ComposeTestRule.chooseSearchAccount(item: String) = chooseInMenu("search_chip_account", item)
+
+private fun ComposeTestRule.chooseInMenu(chip: String, item: String) {
+    waitUntil(10_000) { hasTag(chip) }
+    // a tap can be lost while the page is still settling: tap again every two seconds until the list is up
+    var last = 0L
+    waitUntil(15_000) {
+        if (hasTag(item)) true else {
+            val t = System.nanoTime()
+            if (t - last > 2_000_000_000L) { last = t; runCatching { onNodeWithTag(chip, useUnmergedTree = true).performClick() } }
+            false
+        }
+    }
+    onNodeWithTag(item, useUnmergedTree = true).performClick()
+    waitUntil(10_000) { !hasTag(item) }
+}
+
+/** The phone's Back key, pressed as a person would until [tag] is gone (a keyboard that is up takes the first press). Activity is a tab: it has no back arrow (Slice 142). */
+fun ComposeTestRule.backUntilGone(tag: String) {
+    repeat(4) {
+        if (!hasTag(tag)) return
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK").close()
+        runCatching { waitUntil(2_500) { !hasTag(tag) } }
+    }
+    waitUntil(5_000) { !hasTag(tag) }
+}

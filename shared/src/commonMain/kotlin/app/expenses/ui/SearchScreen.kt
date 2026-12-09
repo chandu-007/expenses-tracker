@@ -88,6 +88,14 @@ import app.expenses.SearchInput
 import app.expenses.SearchKind
 import app.expenses.SearchRange
 import app.expenses.SearchUi
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.withStyle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -96,7 +104,8 @@ fun SearchScreen(
     state: SearchUi,
     categories: List<CategoryUi>,
     onChange: (SearchInput) -> Unit,
-    onBack: () -> Unit,
+    /** Leaves the page, from its back arrow. Null on the tab (a tab has no back arrow: the bar and the phone's Back leave it); set when it was opened from an account, a trip or an entry. */
+    onBack: (() -> Unit)?,
     onOpen: (RowUi) -> Unit,
     accounts: List<app.expenses.AccountUi>,
     onBulkCategory: (List<String>, String) -> Unit,
@@ -130,6 +139,10 @@ fun SearchScreen(
     fields: SearchFields = rememberSaveable(saver = SearchFields.Saver) { SearchFields(initialAccountId, initialTag, initialFromDay, initialToDay) },
     /** The box takes the focus when this changes while the page is showing (Ctrl+F from a hardware keyboard while Search is already open). */
     focusTick: Int = 0,
+    /** The search the page starts with (this month, from the tab; or what was restored): run at once, without the wait for more typing. */
+    onStart: (SearchInput) -> Unit = onChange,
+    /** The trip under way, as its name and tag (a chip shows its entries), or null. From what Home already has: no query. */
+    trip: Pair<String, String>? = null,
 ) {
     var savingName by rememberSaveable { mutableStateOf<String?>(null) }
     var savingProblem by remember { mutableStateOf<String?>(null) }
@@ -176,9 +189,10 @@ fun SearchScreen(
     var pickingDay by rememberSaveable { mutableStateOf<String?>(null) }
     val dateProblem = SearchDates.problem(fromDay, toDay)
     val focus = remember { FocusRequester() }
-    // Search from the tab starts with the cursor in the box. Opened from an account the list of that account is already there to read, and a keyboard over it hid more than half of it: the box is one tap away.
-    // Coming back from an entry opened out of the results (the search is still running) is the same: the results are what is wanted, not the keyboard.
-    LaunchedEffect(Unit) { if (initialAccountId == null && initialTag == null && initialText == null && !state.hasConditions) focus.requestFocus() }
+    val fieldsEmpty = text.isEmpty() && min.isEmpty() && max.isEmpty() && categoryId == null && kind == SearchKind.ANY && range == SearchRange.ANY && tag == null && fromDay == null && toDay == null && accountId == null
+    // Activity from the tab opens on this month's list, which is what is wanted, not the keyboard over it; with nothing chosen at all (the start page) the cursor is put in the box. Opened from an account
+    // the list of that account is already there to read, and a keyboard over it hid more than half of it: the box is one tap away. Coming back from an entry opened out of the results is the same.
+    LaunchedEffect(Unit) { if (initialAccountId == null && initialTag == null && initialText == null && !state.hasConditions && fieldsEmpty) focus.requestFocus() }
     val firstTick = remember { focusTick }
     LaunchedEffect(focusTick) { if (focusTick != firstTick) focus.requestFocus() }
     /** [typing]: the change is the text or an amount being typed, so the keyboard stays; any other change (a chip, a day, a saved search) is the person looking at results, so the keyboard goes. */
@@ -191,8 +205,8 @@ fun SearchScreen(
     }
     fun changedAll(i: SearchInput) = changed(t = i.text, lo = i.minRupees, hi = i.maxRupees, c = i.categoryId, k = i.kind, r = i.range, g = i.tag, fd = i.fromDay, td = i.toDay, ac = i.accountId)
     // The screen may be re-created (rotation, back from an entry, a fold) with its inputs restored: search again only when the view model has lost the results (the process was recreated), so a result list that is
-    // still held is not blanked and the "Searching…" line does not flash.
-    LaunchedEffect(Unit) { if (!state.hasConditions && (text.isNotEmpty() || min.isNotEmpty() || max.isNotEmpty() || categoryId != null || kind != SearchKind.ANY || range != SearchRange.ANY || tag != null || fromDay != null || toDay != null || accountId != null)) onChange(SearchInput(text, min, max, categoryId, kind, range, tag, fromDay, toDay, accountId)) }
+    // still held is not blanked and the "Searching…" line does not flash. A search the page starts with (this month, from the tab) runs at once, without the wait for more typing.
+    LaunchedEffect(Unit) { if (!state.hasConditions && !fieldsEmpty) onStart(SearchInput(text, min, max, categoryId, kind, range, tag, fromDay, toDay, accountId)) }
 
     pickingDay?.let { which ->
         // the date picker counts days as UTC midnights
@@ -234,7 +248,6 @@ fun SearchScreen(
     val showResults = dateProblem == null && state.problem == null && state.hasConditions && !state.searching && rows.isNotEmpty()
     val listedIds = remember(rows) { rows.map { it.id } }
     val allSelected = listedIds.isNotEmpty() && selected.size >= listedIds.size && selected.toHashSet().containsAll(listedIds)
-    val spentMinor = remember(rows) { rows.filter { it.kind == "EXPENSE" }.sumOf { it.minor } }
     // rows under a heading for their day, like the home list
     val listItems = remember(rows) { buildList<Any> { var last = Long.MIN_VALUE; rows.forEach { r -> if (r.day != last) { add(r.day); last = r.day }; add(r) } } }
     val listState = fields.listState
@@ -263,49 +276,38 @@ fun SearchScreen(
             if (selected.isNotEmpty()) TopAppBar(
                 title = { Text("Choosing entries") },
                 navigationIcon = { IconButton(onClick = { selected = emptyList() }, modifier = Modifier.testTag("search_selection_clear")) { Icon(Icons.Outlined.Close, contentDescription = "Stop choosing") } },
+                // every listed entry, not only the ones composed on screen
+                actions = {
+                    TextButton(
+                        onClick = { selected = if (allSelected) emptyList() else listedIds },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("search_select_all"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    ) { Text(if (allSelected) "Clear selection" else "Select all ${listedIds.size}") }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
             )
-            else ScreenHeader("Search", onBack, "search_back")
+            else ActivityHeader(onBack)
         }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             TipSlot("search")
-            // What stays in place (it does not scroll away): the box and the Filters button, the one row of filters, and the summary line. Under them only the results move.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // one rounded bar: a magnifier, what is typed, and a way to clear it
-                OutlinedTextField(
-                    value = text, onValueChange = { changed(t = it, typing = true) }, singleLine = true,
-                    placeholder = { Text(if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f) "Search" else "Search entries", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { changed(t = "", typing = true) }, modifier = Modifier.testTag("search_clear")) { Icon(Icons.Outlined.Close, contentDescription = "Clear the search") } },
-                    shape = Radius.L,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = Color.Transparent,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onRemember(text); dismissKeyboard() }),
-                    modifier = Modifier.weight(1f).focusRequester(focus).testTag("search_text"),
+            // What stays in place (it does not scroll away): the box and the Filters button, the one row of chips, and the summary line. Under them only the results move.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SearchBox(
+                    text, onText = { changed(t = it, typing = true) }, onClear = { changed(t = "", typing = true) }, onDone = { onRemember(text); dismissKeyboard() },
+                    modifier = Modifier.weight(1f).focusRequester(focus),
                 )
                 FiltersButton(input.filterCount(), onClick = { dismissKeyboard(); filtersOpen = true })
             }
-            FilterStrip(input, categories, accounts, onEdit = { changedAll(it) }, modifier = Modifier.padding(bottom = 2.dp))
-            if (dateProblem != null || state.problem != null || state.searching || (state.hasConditions && rows.isNotEmpty())) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp).testTag("search_summary"), verticalAlignment = Alignment.CenterVertically) {
+            FilterStrip(input, categories, accounts, onEdit = { changedAll(it) }, modifier = Modifier.padding(top = 4.dp), trip = trip, onMoreDates = { dismissKeyboard(); filtersOpen = true })
+            // a line of text, nothing to touch (Select all moved to the bar of a selection): a little space above it and the day heading's own space under it
+            if (dateProblem != null || state.problem != null || state.searching || (state.hasConditions && rows.isNotEmpty())) Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 20.dp).padding(top = 4.dp).testTag("search_summary"), verticalAlignment = Alignment.CenterVertically) {
                 when {
                     dateProblem != null || state.problem != null -> Text(dateProblem ?: state.problem.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).testTag("search_problem"))
                     state.searching -> Text("Searching…", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).testTag("search_working"))
-                    else -> {
-                        Text(
-                            "${rows.size} ${if (rows.size == 1) "result" else "results"}" +
-                                if (state.truncated) ", the most recent. Narrow the search to see others." else if (spentMinor > 0) (if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.4f) "\n" else " · ") + "${app.expenses.core.domain.Money(spentMinor, app.expenses.core.domain.BaseCurrency.current).formatted()} spent" else "",
-                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }.testTag("search_count"),
-                        )
-                        // every listed result, not only the ones composed on screen
-                        if (listedIds.isNotEmpty()) TextButton(
-                            onClick = { selected = if (allSelected) emptyList() else listedIds },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("search_select_all"),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        ) { Text(if (allSelected) "Clear selection" else "Select all ${listedIds.size}") }
-                    }
+                    // the totals of everything found (not only the 100 listed), a moment after the list
+                    // too much to count (no dates, many matches): the count of the list alone, "100+" when it is cut short, and no amounts
+                    state.sumsSkipped -> Text(if (state.truncated) "${rows.size}+ entries" else if (rows.size == 1) "1 entry" else "${rows.size} entries", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }.testTag("search_count"))
+                    else -> state.sums?.let { SummaryLine(it, Modifier.weight(1f)) }
                 }
             }
             // what a bulk change just did, and its Undo
@@ -315,7 +317,6 @@ fun SearchScreen(
                     state.undo?.let { u -> TextButton(onClick = { onUndo(u) }, modifier = Modifier.heightIn(min = 48.dp).testTag("search_undo")) { Text("Undo") } }
                 }
             }
-            HorizontalDivider()
             // the results (or, before anything is asked, the start page): the only part that scrolls; a drag puts the keyboard away
             LazyColumn(Modifier.fillMaxSize().nestedScroll(hideOnScroll).testTag("search_results"), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                 when {
@@ -330,7 +331,8 @@ fun SearchScreen(
                     }
                     showResults -> {
                         itemsIndexed(listItems, key = { i, it -> if (it is RowUi) it.seq else "day$i" }, contentType = { _, it -> if (it is RowUi) "row" else "day" }) { index, item ->
-                        if (item !is RowUi) { DayHeader(item as Long); return@itemsIndexed }
+                        // the day's expenses: the whole day's, from the totals (a day the list cuts short at 100 still gets its full figure), like Home's day totals
+                        if (item !is RowUi) { DayHeader(item as Long, state.sums?.expenseByDay?.get(item)?.let { signedAmount(app.expenses.core.domain.Money(it, app.expenses.core.domain.BaseCurrency.current).formatted(), Flow3.OUT) }); return@itemsIndexed }
                         val row = item
                         val isSelected = row.id in selected
                         val pos = CardPos.of(first = listItems.getOrNull(index - 1) !is RowUi, last = listItems.getOrNull(index + 1) !is RowUi)
@@ -355,6 +357,14 @@ fun SearchScreen(
                             SpokenAmount(row.amount, flow) { MoneyText(signedAmount(row.amount, flow), style = NumberStyle.Row, color = amountColor(flow)) }
                         }
                     }
+                        // the list stops at the newest 100; the summary line counts everything
+                        if (state.truncated) item(key = "search_more", contentType = "message") {
+                            Text(
+                                state.sums?.let { "Showing the newest ${rows.size} of ${it.count}. Narrow the search to see the others." } ?: "Showing the newest ${rows.size}. Choose dates to see the others and the totals.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).testTag("search_more"),
+                            )
+                        }
                     }
                     state.searching -> {} // "Searching…" is in the summary line
                     else -> item(key = "search_empty", contentType = "message") {
@@ -471,5 +481,94 @@ private fun SearchEmpty(filters: Boolean, words: Boolean, onClearFilters: () -> 
         if (filters) androidx.compose.material3.Button(onClick = onClearFilters, modifier = Modifier.heightIn(min = 48.dp).testTag(if (words) "search_none_clear_filters" else "search_none_clear")) { Text("Clear filters") }
         if (words && filters) TextButton(onClick = onClearAll, modifier = Modifier.heightIn(min = 48.dp).testTag("search_none_clear")) { Text("Clear the search") }
         else if (words) OutlinedButton(onClick = onClearAll, modifier = Modifier.heightIn(min = 48.dp).testTag("search_none_clear")) { Text("Clear the search") }
+    }
+}
+
+/**
+ * Activity's title (board Activity): "Activity" in the headline font. A tab has no back arrow; opened from an account, a trip or an entry's "See all" ([onBack] set) it has one, which goes back to
+ * where it was opened from. Like every header its text stops growing at [HEADER_TEXT_SCALE].
+ */
+@Composable
+private fun ActivityHeader(onBack: (() -> Unit)?) {
+    CappedFontScale(HEADER_TEXT_SCALE) {
+        Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                .padding(start = if (onBack != null) 4.dp else 20.dp, end = 20.dp, top = if (onBack != null) 4.dp else 24.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.testTag("search_back")) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+            Text("Activity", style = MaterialTheme.typography.headlineMedium, maxLines = 1, modifier = Modifier.semantics { heading() }.testTag("search_title"))
+        }
+    }
+}
+
+/**
+ * The search box (board Activity): 48 dp high at normal text, the card colour with the hairline (the accent's line while typing), a magnifier, "Merchant or note" while empty, and a cross that
+ * clears it. Read as "Search entries". The words match the merchant and the note; amounts are found with Filters.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchBox(text: String, onText: (String) -> Unit, onClear: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val colors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+    )
+    androidx.compose.foundation.text.BasicTextField(
+        value = text, onValueChange = onText, singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone() }),
+        interactionSource = interaction,
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "Search entries" }.testTag("search_text"),
+        decorationBox = { inner ->
+            OutlinedTextFieldDefaults.DecorationBox(
+                value = text, innerTextField = inner, enabled = true, singleLine = true, visualTransformation = androidx.compose.ui.text.input.VisualTransformation.None, interactionSource = interaction,
+                placeholder = { Text("Merchant or note", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                trailingIcon = if (text.isNotEmpty()) ({ IconButton(onClick = onClear, modifier = Modifier.testTag("search_clear")) { Icon(Icons.Outlined.Close, contentDescription = "Clear the search") } }) else null,
+                colors = colors, contentPadding = PaddingValues(vertical = 12.dp),
+                container = { OutlinedTextFieldDefaults.Container(enabled = true, isError = false, interactionSource = interaction, colors = colors, shape = Radius.S, focusedBorderThickness = 2.dp, unfocusedBorderThickness = 1.dp) },
+            )
+        },
+    )
+}
+
+/**
+ * The line over the list (board Activity): "₹49,305.00 out  ₹82,000.00 in" on the left (money out in the text colour, money in in the accent; a total that is nothing is left out, so a search of
+ * expenses says only what went out) and "68 entries" on the right. They are the totals of EVERYTHING the search found, however few are listed. A screen reader hears it as one sentence, and again
+ * when it changes. From larger text the parts wrap rather than run off the edge.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SummaryLine(sums: app.expenses.core.storage.SearchSums, modifier: Modifier = Modifier) {
+    val base = app.expenses.core.domain.BaseCurrency.current
+    val out = if (sums.outMinor != 0L) app.expenses.core.domain.Money(sums.outMinor, base).formatted() else null
+    val moneyIn = if (sums.inMinor != 0L) app.expenses.core.domain.Money(sums.inMinor, base).formatted() else null
+    val count = if (sums.count == 1L) "1 entry" else "${sums.count} entries"
+    val spoken = privately(listOfNotNull(out?.let { "$it out" }, moneyIn?.let { "$it in" }, count).joinToString(", "))
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodyMedium
+    @Composable
+    fun Figure(amount: String, word: String, ink: Color) {
+        val shown = privately(amount)
+        androidx.compose.material3.Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                withStyle(androidx.compose.ui.text.SpanStyle(color = ink, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(shown) }
+                append(" $word")
+            },
+            style = style, color = muted, maxLines = 1,
+        )
+    }
+    FlowRow(
+        // the tag is set inside: a modifier after clearAndSetSemantics is cleared with the rest
+        modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(spoken); liveRegion = LiveRegionMode.Polite; testTag = "search_count" },
+        horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        out?.let { Figure(it, "out", MaterialTheme.colorScheme.onSurface) }
+        moneyIn?.let { Figure(it, "in", MaterialTheme.colorScheme.primary) }
+        // pushed to the right by an empty weight; measured at its own width, so at large text it moves to its own line instead of being cut to "25"
+        Spacer(Modifier.weight(1f))
+        Text(count, style = style, color = muted, maxLines = 1)
     }
 }

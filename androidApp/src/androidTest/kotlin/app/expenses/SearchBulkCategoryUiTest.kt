@@ -54,9 +54,9 @@ class SearchBulkCategoryUiTest {
     private fun waitFor(tag: String) = compose.waitUntil(10_000) { has(tag) }
     private fun waitGone(tag: String) = compose.waitUntil(10_000) { !has(tag) }
     private fun node(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
-    /** The count and Select all are the first item of the results, so they scroll away with them: bring them back before using them. */
-    private fun seeSelectAll() { runCatching { compose.onNodeWithTag("search_results").performScrollToNode(hasTestTag("search_select_all")) }; waitFor("search_select_all") }
-    private fun tap(tag: String) { if (tag == "search_select_all") seeSelectAll(); waitFor(tag); runCatching { node(tag).performScrollTo() }; node(tag).performClick() }
+    /** Select all is in the bar along the top while entries are being chosen (Slice 142: it was beside the count, which is now Activity's summary line): a long press on a row starts choosing. */
+    private fun startChoosing(row: String = "result_n1") { hold(row); waitFor("search_select_all") }
+    private fun tap(tag: String) { waitFor(tag); runCatching { node(tag).performScrollTo() }; node(tag).performClick() }
     private fun hold(tag: String) { waitFor(tag); compose.waitForIdle(); node(tag).performTouchInput { longClick() } } // idle first: a long press while the list is still settling (keyboard going, rows animating) is not always taken
     private fun textOf(tag: String): String {
         waitFor(tag)
@@ -78,7 +78,7 @@ class SearchBulkCategoryUiTest {
     private fun categoryOf(id: String) = db { it.db.schemaQueries.splitsOf(id).executeAsList().singleOrNull()?.category_id ?: it.db.schemaQueries.entryById(id).executeAsOne().category_id }
 
     private fun search(text: String, vararg shown: String) {
-        launch(); tap("open_search"); waitFor("search_text")
+        launch(); tap("open_search"); waitFor("search_text"); compose.activityAllTime() // every date (Activity opens on this month: Slice 142)
         node("search_text").performTextInput(text)
         compose.waitUntil(10_000) { has("search_count") }
         // the way a person looks at a long list of results: the keyboard's Back key closes it without leaving the screen
@@ -95,11 +95,11 @@ class SearchBulkCategoryUiTest {
     fun selectAllSelectsEveryResultAndOneCategoryChangesAllFourAndUndoRestores() {
         fourNetflixAndTwoSalaries()
         search("Netflix", "n1", "n2", "n3", "n4")
-        waitFor("search_select_all")
-        run { seeSelectAll(); compose.onNodeWithTag("search_select_all") }.assertTextEquals("Select all 4")
+        startChoosing(); waitTextOf("bulk_count", "1 selected")
+        compose.onNodeWithTag("search_select_all").assertTextEquals("Select all 4")
         tap("search_select_all")
         waitTextOf("bulk_count", "4 selected")
-        run { seeSelectAll(); compose.onNodeWithTag("search_select_all") }.assertTextEquals("Clear selection")
+        compose.onNodeWithTag("search_select_all").assertTextEquals("Clear selection")
         tap("bulk_category"); tap("bulk_category_option_Bills")
         waitFor("search_notice"); compose.waitUntil(10_000) { textOf("search_notice").contains("Changed the category of 4 entries") }
         waitGone("bulk_bar")
@@ -120,10 +120,10 @@ class SearchBulkCategoryUiTest {
         search("Netflix", "n1", "n2", "n3", "n4")
         hold("result_n1"); waitTextOf("bulk_count", "1 selected")
         tap("result_n2"); waitTextOf("bulk_count", "2 selected")
-        run { seeSelectAll(); compose.onNodeWithTag("search_select_all") }.assertTextEquals("Select all 4") // a partial selection offers Select all
+        compose.onNodeWithTag("search_select_all").assertTextEquals("Select all 4") // a partial selection offers Select all
         tap("search_select_all"); waitTextOf("bulk_count", "4 selected")
-        tap("search_select_all"); waitGone("bulk_bar"); waitFor("search_select_all")
-        tap("search_select_all"); waitTextOf("bulk_count", "4 selected")
+        tap("search_select_all"); waitGone("bulk_bar"); waitGone("search_select_all") // nothing chosen: the bar with Select all goes too
+        startChoosing(); tap("search_select_all"); waitTextOf("bulk_count", "4 selected")
         node("search_text").performTextInput(" ")
         waitGone("bulk_bar")
     }
@@ -132,7 +132,7 @@ class SearchBulkCategoryUiTest {
     fun theIncomeSectionIsDisabledForAnAllExpenseSelectionAndNothingChangesWhenTheDialogIsClosed() {
         fourNetflixAndTwoSalaries()
         search("Netflix", "n1", "n2", "n3", "n4")
-        tap("search_select_all"); waitTextOf("bulk_count", "4 selected")
+        startChoosing(); tap("search_select_all"); waitTextOf("bulk_count", "4 selected")
         tap("bulk_category"); waitFor("bulk_category_heading_expense"); waitFor("bulk_category_heading_income")
         node("bulk_category_option_Bills").performScrollTo().assertIsEnabled()
         node("bulk_category_option_income:salary").performScrollTo().assertIsNotEnabled()
@@ -148,7 +148,7 @@ class SearchBulkCategoryUiTest {
         (1..3).forEach { expense("n$it", "Netflix") }
         income("r1", "Netflix refund", cat = "income:refundsandcashback")
         search("Netflix", "n1", "n2", "n3", "r1")
-        tap("search_select_all"); waitTextOf("bulk_count", "4 selected")
+        startChoosing(); tap("search_select_all"); waitTextOf("bulk_count", "4 selected")
         tap("bulk_category"); waitFor("bulk_category_heading_income")
         node("bulk_category_option_income:salary").performScrollTo().assertIsEnabled() // mixed: both sections are open
         node("bulk_category_option_Bills").performScrollTo().assertIsEnabled()
@@ -185,7 +185,7 @@ class SearchBulkCategoryUiTest {
     @Test
     fun doneOnTheKeyboardPutsItAwayAndLeavesTheResultsShown() {
         expense("a", "Netflix one"); expense("b", "Netflix two")
-        launch(); tap("open_search"); waitFor("search_text")
+        launch(); tap("open_search"); waitFor("search_text"); compose.activityAllTime()
         node("search_text").performTextInput("Netflix")
         compose.waitUntil(10_000) { has("search_count") && has("result_a") }
         fun keyboardShown() = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys input_method").use { java.io.BufferedReader(java.io.InputStreamReader(java.io.FileInputStream(it.fileDescriptor))).readText() }.contains("mInputShown=true")

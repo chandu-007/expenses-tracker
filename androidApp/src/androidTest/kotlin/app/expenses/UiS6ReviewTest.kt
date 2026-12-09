@@ -147,7 +147,7 @@ class UiS6ReviewTest {
     @Test
     fun theDotShowsOnSearchResultsToo() {
         save("m", 1_000, "Zorbo typed", "manual"); save("u1", 1_001, "Zorbo captured", "sms")
-        launch(); tap("open_search"); waitFor("search_text")
+        launch(); tap("open_search"); waitFor("search_text"); compose.activityAllTime() // the entries are from 1970: every date (Activity opens on this month since Slice 142)
         compose.onNodeWithTag("search_text").performTextInput("Zorbo")
         waitFor("result_m"); waitFor("result_u1")
         waitFor("row_unreviewed_u1"); assertTrue(!has("row_unreviewed_m"))

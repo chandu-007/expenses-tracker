@@ -197,7 +197,7 @@ class MotionUiTest {
         compose.mainClock.autoAdvance = true
         waitFor("report_list")
         assertTrue(has("nav_home") && has("open_search") && has("more_menu"), "Reports carries the same bar")
-        node("open_search").performClick(); waitFor("search_back")
+        node("open_search").performClick(); waitFor("search_title") // Activity's title (a tab has no back arrow since Slice 142)
         // The keyboard comes up a moment after the screen and hides the bar; its Back key puts it away. Back is sent only while the bar is hidden (a Back sent before the keyboard is up would leave Search
         // instead, and one sent while it is going away is lost: both were seen, one run in six on a busy emulator), and again if the bar does not come back. If the keyboard never comes the bar is
         // there at once and nothing is sent.

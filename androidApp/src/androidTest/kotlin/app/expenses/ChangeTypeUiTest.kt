@@ -320,9 +320,9 @@ class ChangeTypeUiTest {
     // ---- several at once, from Search ----
 
     private fun searchBy(text: String, count: Int) {
-        tap("open_search"); waitFor("search_text")
+        tap("open_search"); waitFor("search_text"); compose.activityAllTime() // every date: Activity opens on this month (Slice 142)
         compose.onNodeWithTag("search_text").performTextInput(text)
-        waitText("$count results")
+        waitText("$count entries") // the summary line (Slice 142; it said "4 results")
     }
 
     @Test
@@ -332,6 +332,7 @@ class ChangeTypeUiTest {
         db { ok -> ok.expects.set("d", "Raj", null, amount) }
         val before = db { ok -> Triple(ok.store.balances(), ok.store.spendByCategory(inr), ok.db.schemaQueries.liveEntriesInInsertionOrder().executeAsList()) }
         launch(); searchBy("ATM", 4)
+        compose.waitForIdle(); node("result_a").performTouchInput { longClick() }; waitFor("search_select_all") // Select all is in the bar of a selection (Slice 142)
         tap("search_select_all"); waitText("4 selected")
         tap("bulk_transfer"); tap("bulk_transfer_to_Cash")
         waitFor("search_notice")

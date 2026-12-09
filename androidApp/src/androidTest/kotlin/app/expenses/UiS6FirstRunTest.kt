@@ -126,7 +126,7 @@ class UiS6FirstRunTest {
         tap("open_search"); waitFor("search_text")
         node("search_text").performTextInput(ExampleMonth.merchants.first())
         waitFor("search_none")
-        tap("search_back")
+        compose.backUntilGone("search_text") // Activity is a tab: the phone's Back leaves it (no back arrow since Slice 142)
         waitFor("example_month")
         assertEquals(0L, entries())
         tap("example_hide"); gone("example_month")

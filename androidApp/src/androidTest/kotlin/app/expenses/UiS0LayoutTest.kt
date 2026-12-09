@@ -187,7 +187,7 @@ class UiS0LayoutTest {
         spend("a", 100, "Swiggy"); launch(); tap("open_search"); waitFor("search_text")
         node("search_text").performTextInput("Swiggy"); waitFor("search_count")
         val strip = bounds("search_active_chips")
-        for (tag in listOf("search_range_THIS_PERIOD", "search_kind_expense", "search_kind_income")) {
+        for (tag in listOf("search_chip_month", "search_kind_expense", "search_kind_income")) { // Slice 142: the dates chip took the place of "This period" (now in its list)
             val b = node(tag).fetchSemanticsNode().boundsInRoot
             assertTrue(b.right <= screenWidth() + 1f, "$tag is not cut by the edge of the window: $b")
         }

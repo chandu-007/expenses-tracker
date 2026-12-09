@@ -3,6 +3,7 @@ package app.expenses
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -169,7 +170,7 @@ class UxPolishUiTest {
         bare("a", System.currentTimeMillis() - 1_000, "CashNow", "cash"); bare("b", System.currentTimeMillis() - 2_000, "BankNow", "bank")
         launch(); tap("balance_chip_Cash"); tap("account_search")
         waitFor("search_text"); waitFor("result_a")
-        compose.onNodeWithTag("search_active_chip_account", useUnmergedTree = true).assertIsDisplayed() // the account searched in is a chip under the box
+        compose.onNodeWithTag("search_chip_account", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("Cash") // the account searched in is the account chip under the box (Slice 142)
         tap("search_filters_button"); waitFor("filters_apply") // every account is a choice in the Filters panel
         listOf("search_account_any", "search_account_Bank", "search_account_Cash", "search_account_Wallet").forEach { compose.onNodeWithTag(it, useUnmergedTree = true).assertExists() }
         assertFalse(androidx.core.view.ViewCompat.getRootWindowInsets(scenarioView())?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true, "the keyboard is not up over the account's list")

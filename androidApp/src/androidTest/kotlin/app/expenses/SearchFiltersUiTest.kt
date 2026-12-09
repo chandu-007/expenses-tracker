@@ -77,7 +77,8 @@ class SearchFiltersUiTest {
         expense("a", "Swiggy", 250, "Food"); expense("b", "Zomato", 400, "Food", "bank", listOf("Work")); expense("c", "Uber", 90, "Transport"); expense("d", "Uber lunch", 70, "Food", "bank")
     }
     private fun launch() { compose.waitForIdle(); scenario?.close(); scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java)); waitFor("add") }
-    private fun openSearch() { launch(); tap("open_search"); waitFor("search_text") }
+    /** Activity from the tab, on every date (it opens on this month: Slice 142): no filter is on, as these tests expect. */
+    private fun openSearch() { launch(); tap("open_search"); waitFor("search_text"); compose.activityAllTime() }
     private fun openPanel() { tap("search_filters_button"); waitFor("filters_apply") }
     private fun closePanel() { tap("filters_apply"); waitGone("filters_apply") }
     private fun imeUp(): Boolean { var v = false; scenario!!.onActivity { v = androidx.core.view.ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true }; return v }
@@ -88,7 +89,7 @@ class SearchFiltersUiTest {
         assertTrue(!has("search_filters_badge"), "no filter is on: no badge")
         assertEquals("Filters", describe("search_filters_button"))
         tap("search_kind_expense"); waitFor("search_filters_badge"); compose.waitUntil(10_000) { describe("search_filters_button") == "Filters, 1 active" }
-        tap("search_range_THIS_PERIOD"); compose.waitUntil(10_000) { describe("search_filters_button") == "Filters, 2 active" }
+        compose.chooseDates("search_range_THIS_PERIOD"); compose.waitUntil(10_000) { describe("search_filters_button") == "Filters, 2 active" } // Slice 142: in the dates chip's list
         openPanel(); tap("search_category"); tap("search_cat_Food"); closePanel()
         compose.waitUntil(10_000) { describe("search_filters_button") == "Filters, 3 active" }
         // the words typed are not a filter
@@ -100,10 +101,11 @@ class SearchFiltersUiTest {
     fun anActiveFilterIsAChipUnderTheBoxThatRemovesItselfAndTheCountFollows() {
         seed(); openSearch()
         openPanel(); tap("search_category"); tap("search_cat_Food"); tap("search_account_Bank"); closePanel()
-        waitFor("search_active_chip_category"); waitFor("search_active_chip_account")
-        assertEquals("Remove filter: category Food", describe("search_active_chip_category")); assertEquals("Remove filter: account Bank", describe("search_active_chip_account")) // what a screen reader says
+        // Slice 142: the account is the account chip ("Bank ▾"), which says it is on; its list takes it off (it was a chip with a cross, search_active_chip_account)
+        waitFor("search_active_chip_category"); compose.waitUntil(10_000) { textOf("search_chip_account") == "Bank" }
+        assertEquals("Remove filter: category Food", describe("search_active_chip_category")); assertEquals("Account: Bank", describe("search_chip_account")) // what a screen reader says
         waitFor("result_b"); waitFor("result_d"); assertTrue(!has("result_a") && !has("result_c"), "Food in the Bank account")
-        tap("search_active_chip_account"); waitGone("search_active_chip_account"); waitFor("result_a") // the cash Food entry is back
+        compose.chooseSearchAccount("search_chip_account_any"); compose.waitUntil(10_000) { textOf("search_chip_account") == "All accounts" }; waitFor("result_a") // the cash Food entry is back
         assertTrue(has("search_active_chip_category") && !has("result_c"), "only the account chip went")
         compose.waitUntil(10_000) { describe("search_filters_button") == "Filters, 1 active" }
         tap("search_active_chip_category"); waitGone("search_active_chip_category"); waitFor("search_hint") // nothing is left to search for
@@ -143,10 +145,10 @@ class SearchFiltersUiTest {
     fun openedFromAnAccountTheKeyboardStaysDownTheAccountIsAChipAndItsListIsThere() {
         expense("n", "CashNow", 100, "Food"); expense("b", "BankNow", 100, "Food", "bank")
         launch(); tap("balance_chip_Cash"); tap("account_search")
-        waitFor("search_text"); waitFor("result_n"); waitFor("search_active_chip_account")
+        waitFor("search_text"); waitFor("result_n"); compose.waitUntil(10_000) { textOf("search_chip_account") == "Cash" }
         Thread.sleep(2_000)
         assertTrue(!imeUp(), "the box did not take the keyboard")
-        assertEquals("Remove filter: account Cash", describe("search_active_chip_account"))
+        assertEquals("Account: Cash", describe("search_chip_account"))
         assertTrue(!has("result_b"))
         assertTrue(bounds("search_summary").top >= bounds("search_active_chips").bottom - 1f, "the summary is under the filters")
     }
@@ -161,7 +163,7 @@ class SearchFiltersUiTest {
         assertTrue(bounds("search_results").top >= summary.bottom - 1f, "the results are under the summary")
         node("search_results").performScrollToNode(hasTestTag("result_e5"))
         assertEquals(summary.top, bounds("search_summary").top, "the summary did not move with the list")
-        assertTrue(textOf("search_count").startsWith("40 results"), textOf("search_count"))
+        assertTrue(textOf("search_count").contains("40 entries"), textOf("search_count"))
     }
 
     @Test

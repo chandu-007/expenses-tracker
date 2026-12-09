@@ -1496,6 +1496,8 @@ SELECT * FROM entry
 WHERE kind = 'INCOME' AND deleted = 0 AND currency = :currency AND occurred_at >= :fromMillis AND occurred_at < :untilMillis
 ORDER BY occurred_at DESC, seq DESC LIMIT :limit;
 
+-- Slice 142: the list statements below (searchFilteredText, searchFilteredTextWalk, searchFilteredShort, searchFilteredNoText) each have a twin searchSums* after searchTagged that totals
+-- the same rows with no LIMIT. Their WHERE clauses are copies: CHANGE ONE, CHANGE THE OTHER (SearchSumsTest checks that the totals equal those of the uncapped list).
 -- Search with filters. A null filter means "any". :ids is only read when :filterCats is 1 (pass one dummy id otherwise).
 -- Amounts are compared in minor units, so callers give :currency whenever they give an amount.
 searchFilteredText:
@@ -1559,6 +1561,87 @@ WHERE deleted = 0
   AND occurred_at >= :fromMillis AND occurred_at < :untilMillis
   AND (:filterCats = 0 OR category_id IN :ids OR EXISTS (SELECT 1 FROM entry_split s WHERE s.entry_id = entry.id AND s.category_id IN :ids))
 ORDER BY occurred_at DESC, seq DESC LIMIT :limit;
+
+-- How many live entries a date window holds, stopping at :cap (through the date index: about 1 ms at a cap of 5,000). Bounds the totals below (SearchSums.kt).
+windowRows:
+SELECT COUNT(*) FROM (SELECT 1 FROM entry INDEXED BY entry_time WHERE deleted = 0 AND occurred_at >= :fromMillis AND occurred_at < :untilMillis LIMIT :cap);
+
+-- Slice 142: the totals of a search (Activity's summary line and its day totals) over exactly the rows of the list statement of the same name, with no LIMIT. One row per part of a day:
+--   bucket   the day in the fixed offset :offsetMs (days since 1970-01-01) times 3, plus 0 for its first hour, 2 for its last hour and 1 between, so that the caller can give every part its
+--            local day in the phone's zone even across a change to or from summer time (Search.kt, localDayOf);
+--   n        every entry, in any currency;
+--   in_minor money in as Activity's rows show it (LedgerViewModel.toRow): an income, a refund, money received from a person, and a transfer into :accountId when one account is searched;
+--   out_minor every other entry, except a transfer when no account is searched (a move between one's own accounts is neither);
+--   expense_minor the expenses alone (the day totals, like core/domain DayTotals);
+-- the three amounts in :base only (an amount in another currency is not added to rupees; it is still counted in n).
+searchSumsText:
+SELECT ((occurred_at + :offsetMs) / 86400000) * 3 + (CASE WHEN (occurred_at + :offsetMs) % 86400000 < 3600000 THEN 0 WHEN (occurred_at + :offsetMs) % 86400000 >= 82800000 THEN 2 ELSE 1 END) AS bucket,
+  COUNT(*) AS n,
+  SUM(CASE WHEN currency <> :base THEN 0 WHEN kind IN ('INCOME', 'REFUND') OR (kind = 'SETTLEMENT' AND direction = 'RECEIVED_FROM_PERSON') OR (kind = 'TRANSFER' AND counter_account_id = :accountId) THEN amount_minor ELSE 0 END) AS in_minor,
+  SUM(CASE WHEN currency <> :base OR kind IN ('INCOME', 'REFUND') OR (kind = 'SETTLEMENT' AND direction = 'RECEIVED_FROM_PERSON') OR (kind = 'TRANSFER' AND (:accountId IS NULL OR counter_account_id = :accountId)) THEN 0 ELSE amount_minor END) AS out_minor,
+  SUM(CASE WHEN currency = :base AND kind = 'EXPENSE' THEN amount_minor ELSE 0 END) AS expense_minor
+FROM entry
+WHERE deleted = 0 AND seq IN (SELECT rowid FROM entry_fts WHERE entry_fts MATCH :q)
+  AND (:short1 IS NULL OR merchant LIKE '%' || :short1 || '%' ESCAPE '\' OR note LIKE '%' || :short1 || '%' ESCAPE '\')
+  AND (:short2 IS NULL OR merchant LIKE '%' || :short2 || '%' ESCAPE '\' OR note LIKE '%' || :short2 || '%' ESCAPE '\')
+  AND (:currency IS NULL OR currency = :currency)
+  AND (:minMinor IS NULL OR amount_minor >= :minMinor) AND (:maxMinor IS NULL OR amount_minor <= :maxMinor)
+  AND (:kind IS NULL OR kind = :kind)
+  AND (:accountId IS NULL OR account_id = :accountId OR counter_account_id = :accountId)
+  AND occurred_at >= :fromMillis AND occurred_at < :untilMillis
+  AND (:filterCats = 0 OR category_id IN :ids OR EXISTS (SELECT 1 FROM entry_split s WHERE s.entry_id = entry.id AND s.category_id IN :ids))
+GROUP BY bucket;
+
+-- searchSumsText through the date index: for a short window (about a year or less) and words in many entries, only the window's rows are read (Search.kt chooses, as for the list).
+searchSumsTextWalk:
+SELECT ((occurred_at + :offsetMs) / 86400000) * 3 + (CASE WHEN (occurred_at + :offsetMs) % 86400000 < 3600000 THEN 0 WHEN (occurred_at + :offsetMs) % 86400000 >= 82800000 THEN 2 ELSE 1 END) AS bucket,
+  COUNT(*) AS n,
+  SUM(CASE WHEN currency <> :base THEN 0 WHEN kind IN ('INCOME', 'REFUND') OR (kind = 'SETTLEMENT' AND direction = 'RECEIVED_FROM_PERSON') OR (kind = 'TRANSFER' AND counter_account_id = :accountId) THEN amount_minor ELSE 0 END) AS in_minor,
+  SUM(CASE WHEN currency <> :base OR kind IN ('INCOME', 'REFUND') OR (kind = 'SETTLEMENT' AND direction = 'RECEIVED_FROM_PERSON') OR (kind = 'TRANSFER' AND (:accountId IS NULL OR counter_account_id = :accountId)) THEN 0 ELSE amount_minor END) AS out_minor,
+  SUM(CASE WHEN currency = :base AND kind = 'EXPENSE' THEN amount_minor ELSE 0 END) AS expense_minor
+FROM entry INDEXED BY entry_time
+WHERE deleted = 0 AND seq IN (SELECT rowid FROM entry_fts WHERE entry_fts MATCH :q)
+  AND (:short1 IS NULL OR merchant LIKE '%' || :short1 || '%' ESCAPE '\' OR note LIKE '%' || :short1 || '%' ESCAPE '\')
+  AND (:short2 IS NULL OR merchant LIKE '%' || :short2 || '%' ESCAPE '\' OR note LIKE '%' || :short2 || '%' ESCAPE '\')
+  AND (:currency IS NULL OR currency = :currency)
+  AND (:minMinor IS NULL OR amount_minor >= :minMinor) AND (:maxMinor IS NULL OR amount_minor <= :maxMinor)
+  AND (:kind IS NULL OR kind = :kind)
+  AND (:accountId IS NULL OR account_id = :accountId OR counter_account_id = :accountId)
+  AND occurred_at >= :fromMillis AND occurred_at < :untilMillis
+  AND (:filterCats = 0 OR category_id IN :ids OR EXISTS (SELECT 1 FROM entry_split s WHERE s.entry_id = entry.id AND s.category_id IN :ids))
+GROUP BY bucket;
+
+searchSumsShort:
+SELECT ((occurred_at + :offsetMs) / 86400000) * 3 + (CASE WHEN (occurred_at + :offsetMs) % 86400000 < 3600000 THEN 0 WHEN (occurred_at + :offsetMs) % 86400000 >= 82800000 THEN 2 ELSE 1 END) AS bucket,
+  COUNT(*) AS n,
+  SUM(CASE WHEN currency <> :base THEN 0 WHEN kind IN ('INCOME', 'REFUND') OR (kind = 'SETTLEMENT' AND direction = 'RECEIVED_FROM_PERSON') OR (kind = 'TRANSFER' AND counter_account_id = :accountId) THEN amount_minor ELSE 0 END) AS in_minor,
+  SUM(CASE WHEN currency <> :base OR kind IN ('INCOME', 'REFUND') OR (kind = 'SETTLEMENT' AND direction = 'RECEIVED_FROM_PERSON') OR (kind = 'TRANSFER' AND (:accountId IS NULL OR counter_account_id = :accountId)) THEN 0 ELSE amount_minor END) AS out_minor,
+  SUM(CASE WHEN currency = :base AND kind = 'EXPENSE' THEN amount_minor ELSE 0 END) AS expense_minor
+FROM entry
+WHERE deleted = 0 AND (merchant LIKE '%' || :q || '%' ESCAPE '\' OR note LIKE '%' || :q || '%' ESCAPE '\')
+  AND (:currency IS NULL OR currency = :currency)
+  AND (:minMinor IS NULL OR amount_minor >= :minMinor) AND (:maxMinor IS NULL OR amount_minor <= :maxMinor)
+  AND (:kind IS NULL OR kind = :kind)
+  AND (:accountId IS NULL OR account_id = :accountId OR counter_account_id = :accountId)
+  AND occurred_at >= :fromMillis AND occurred_at < :untilMillis
+  AND (:filterCats = 0 OR category_id IN :ids OR EXISTS (SELECT 1 FROM entry_split s WHERE s.entry_id = entry.id AND s.category_id IN :ids))
+GROUP BY bucket;
+
+searchSumsNoText:
+SELECT ((occurred_at + :offsetMs) / 86400000) * 3 + (CASE WHEN (occurred_at + :offsetMs) % 86400000 < 3600000 THEN 0 WHEN (occurred_at + :offsetMs) % 86400000 >= 82800000 THEN 2 ELSE 1 END) AS bucket,
+  COUNT(*) AS n,
+  SUM(CASE WHEN currency <> :base THEN 0 WHEN kind IN ('INCOME', 'REFUND') OR (kind = 'SETTLEMENT' AND direction = 'RECEIVED_FROM_PERSON') OR (kind = 'TRANSFER' AND counter_account_id = :accountId) THEN amount_minor ELSE 0 END) AS in_minor,
+  SUM(CASE WHEN currency <> :base OR kind IN ('INCOME', 'REFUND') OR (kind = 'SETTLEMENT' AND direction = 'RECEIVED_FROM_PERSON') OR (kind = 'TRANSFER' AND (:accountId IS NULL OR counter_account_id = :accountId)) THEN 0 ELSE amount_minor END) AS out_minor,
+  SUM(CASE WHEN currency = :base AND kind = 'EXPENSE' THEN amount_minor ELSE 0 END) AS expense_minor
+FROM entry INDEXED BY entry_time
+WHERE deleted = 0
+  AND (:currency IS NULL OR currency = :currency)
+  AND (:minMinor IS NULL OR amount_minor >= :minMinor) AND (:maxMinor IS NULL OR amount_minor <= :maxMinor)
+  AND (:kind IS NULL OR kind = :kind)
+  AND (:accountId IS NULL OR account_id = :accountId OR counter_account_id = :accountId)
+  AND occurred_at >= :fromMillis AND occurred_at < :untilMillis
+  AND (:filterCats = 0 OR category_id IN :ids OR EXISTS (SELECT 1 FROM entry_split s WHERE s.entry_id = entry.id AND s.category_id IN :ids))
+GROUP BY bucket;
 
 -- Has any entry ever been recorded, deleted ones included (1 or 0)? Answered from the first row, so it costs the same on any ledger size.
 entryCountEver:

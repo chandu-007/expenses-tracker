@@ -297,8 +297,9 @@ class TripModeUiTest {
         spend("in1", "Tagged lunch", at(0), 100, tripTag = true); spend("in2", "Tagged boat", at(-1), 200, tripTag = true)
         spend("untagged", "Untagged shop", at(0), 300); spend("far", "Tagged but far", at(-40), 400, "Food", false, "Trip: Goa")
         launch(); openTrips(); tap("trip_open_Goa"); waitFor("trip_see_all"); tap("trip_see_all")
-        waitFor("search_text"); waitFor("search_active_chip_tag")
-        assertTrue(!has("search_active_chip_dates"), "the tag alone: the same entries as the page's total")
+        // Slice 142: the trip under way is a chip of Activity's row, on (it was a chip "Tag: Trip: Goa" with a cross); the dates chip says "All time": the tag alone, the same entries as the page's total
+        waitFor("search_text"); compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("search_chip_trip") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("search_chip_month", useUnmergedTree = true).assertTextEquals("All time")
         waitFor("result_in1"); waitFor("result_in2"); waitFor("result_far")
         assertTrue(!has("result_untagged"), "only what carries the tag")
         tap("search_back"); waitFor("trip_summary")

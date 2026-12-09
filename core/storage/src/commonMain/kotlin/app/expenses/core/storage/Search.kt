@@ -5,8 +5,8 @@ import app.expenses.core.storage.db.ExpensesDb
 
 private const val SORT_FIRST_MAX_MATCHES = 2000L
 /** A date window this long or shorter (a year and a month) is walked through the date index when the words match more than [NARROW_WINDOW_MIN_MATCHES] entries. */
-private const val NARROW_WINDOW_MS = 400L * 86_400_000L
-private const val NARROW_WINDOW_MIN_MATCHES = 50L
+internal const val NARROW_WINDOW_MS = 400L * 86_400_000L
+internal const val NARROW_WINDOW_MIN_MATCHES = 50L
 private const val MIN_INDEXED_LENGTH = 3
 private const val TAGGED_SCAN_LIMIT = 20_000L
 
@@ -86,8 +86,7 @@ fun ExpensesDb.searchFiltered(query: SearchQuery, limit: Long = 50): List<Entry>
         // Entries with a tag are usually few, so take them all through the tag index and apply the text here, with the same rule as the index:
         // every word has to appear (ignoring case) somewhere in the merchant or note.
         val words = text.split(Regex("\\s+")).filter { it.isNotEmpty() }.map { it.lowercase() }
-        val rows = q.searchTagged(query.tag, query.currency, query.minMinor, query.maxMinor, query.kind, query.accountId, query.fromMillis, query.untilMillis, filterCats, ids, TAGGED_SCAN_LIMIT).executeAsList()
-        return rows.asSequence().filter { r -> val hay = ((r.merchant ?: "") + " " + (r.note ?: "")).lowercase(); words.all { it in hay } }.take(limit.toInt()).toList()
+        return taggedRows(query).asSequence().filter { r -> val hay = ((r.merchant ?: "") + " " + (r.note ?: "")).lowercase(); words.all { it in hay } }.take(limit.toInt()).toList()
     }
     if (text.isEmpty()) {
         return q.searchFilteredNoText(query.currency, query.minMinor, query.maxMinor, query.kind, query.accountId, query.fromMillis, query.untilMillis, filterCats, ids, limit).executeAsList()
@@ -100,13 +99,20 @@ fun ExpensesDb.searchFiltered(query: SearchQuery, limit: Long = 50): List<Entry>
     val matches = q.countMatches(fts, SORT_FIRST_MAX_MATCHES + 1).executeAsOne()
     // Within a window of about a year or less the date index is walked (the rows of the window are all that is read, and it stops at the limit) unless the words match hardly anything: match-first reads and sorts
     // every match, however many fall outside the window (measured on 100,000 entries, a year's window, 101 rows: a merchant in 11,000 entries 87 ms against 2 ms, one in 1,000 entries 32 ms against 1 ms).
-    val narrow = query.fromMillis != Long.MIN_VALUE && query.untilMillis != Long.MAX_VALUE && query.untilMillis - query.fromMillis <= NARROW_WINDOW_MS
+    val narrow = query.isNarrow
     return if (matches <= SORT_FIRST_MAX_MATCHES && !(narrow && matches > NARROW_WINDOW_MIN_MATCHES)) {
         q.searchFilteredText(fts, short1, short2, query.currency, query.minMinor, query.maxMinor, query.kind, query.accountId, query.fromMillis, query.untilMillis, filterCats, ids, limit).executeAsList()
     } else {
         q.searchFilteredTextWalk(fts, short1, short2, query.currency, query.minMinor, query.maxMinor, query.kind, query.accountId, query.fromMillis, query.untilMillis, filterCats, ids, limit).executeAsList()
     }
 }
+
+/** A window of [NARROW_WINDOW_MS] or less (both ends set): the plans walk the date index for it when the words match more than [NARROW_WINDOW_MIN_MATCHES] entries. */
+internal val SearchQuery.isNarrow: Boolean get() = fromMillis != Long.MIN_VALUE && untilMillis != Long.MAX_VALUE && untilMillis - fromMillis <= NARROW_WINDOW_MS
+
+/** Every entry with [SearchQuery.tag] that the other filters keep (newest first, at most [TAGGED_SCAN_LIMIT]); the words are the caller's to apply. */
+internal fun ExpensesDb.taggedRows(query: SearchQuery): List<Entry> =
+    schemaQueries.searchTagged(query.tag!!, query.currency, query.minMinor, query.maxMinor, query.kind, query.accountId, query.fromMillis, query.untilMillis, if (query.categoryIds != null) 1L else 0L, query.categoryIds ?: listOf(""), TAGGED_SCAN_LIMIT).executeAsList()
 
 /** The words of [text] too short for the trigram index (1 or 2 characters). */
 internal fun shortWords(text: String): List<String> = text.split(Regex("\\s+")).filter { it.isNotEmpty() && it.length < MIN_INDEXED_LENGTH }

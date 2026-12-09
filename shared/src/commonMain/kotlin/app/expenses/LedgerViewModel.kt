@@ -50,6 +50,7 @@ import app.expenses.core.domain.StatementTextParser
 import app.expenses.core.domain.parseAmount
 import app.expenses.core.storage.SearchQuery
 import app.expenses.core.storage.searchFiltered
+import app.expenses.core.storage.searchSums
 import app.expenses.core.storage.clearSkippedSender
 import app.expenses.core.storage.skippedCounters
 import kotlinx.datetime.plus
@@ -627,6 +628,13 @@ data class SearchUi(
     /** What the last bulk change from here did, with a way to take it back. */
     val notice: String? = null,
     val undo: UndoUi? = null,
+    /**
+     * The totals of EVERYTHING the search finds (the list stops at 100): out, in, the count and the expenses of each day, from one aggregate query over the same filter
+     * ([app.expenses.core.storage.searchSums]). Null until they have been counted, which happens just after the list is shown.
+     */
+    val sums: app.expenses.core.storage.SearchSums? = null,
+    /** The totals were not counted: the search reads too much to count it in the one write lock (no date window, or a very large one; see [app.expenses.core.storage.searchSums]). The page shows the list alone. */
+    val sumsSkipped: Boolean = false,
 )
 
 /** One day cell of the calendar. [spent] is a short label (empty when nothing was spent). */
@@ -950,6 +958,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     val search: StateFlow<SearchUi> = _search
     private var searchInput: SearchInput? = null
     private var searchJob: kotlinx.coroutines.Job? = null
+    private var sumsJob: kotlinx.coroutines.Job? = null
 
     private data class ReportRequest(
         val mode: ReportMode, val offset: Int, val drillTarget: DrillTarget? = null, val drillStart: Long? = null, val drillEnd: Long? = null,
@@ -4103,10 +4112,14 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
 
     // ---- search ----
 
-    /** Searches as the user types: waits a moment for more typing, then looks. Checks the amounts first and says what is wrong. */
-    fun search(input: SearchInput) {
+    /**
+     * Searches as the user types: waits a moment for more typing, then looks ([now]: at once, for a search the page starts with). Checks the amounts first and says what is wrong.
+     * The list is shown first, then the totals of everything found ([SearchUi.sums]): they read every match, which on a large ledger may take longer than the list's first 100.
+     */
+    fun search(input: SearchInput, now: Boolean = false) {
         searchInput = input
         searchJob?.cancel()
+        sumsJob?.cancel()
         val min = input.minRupees.trim().takeIf { it.isNotEmpty() }?.let { parseAmount(it, inr) ?: return problem("Enter amounts as numbers, like 250 or 99.50") }
         val max = input.maxRupees.trim().takeIf { it.isNotEmpty() }?.let { parseAmount(it, inr) ?: return problem("Enter amounts as numbers, like 250 or 99.50") }
         if (min != null && max != null && min.minorUnits > max.minorUnits) return problem("The smallest amount is above the largest")
@@ -4116,11 +4129,29 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         if (!conditions) { _search.value = SearchUi(); return }
         _search.update { it.copy(searching = true, hasConditions = true, problem = null) }
         searchJob = viewModelScope.launch(BACKGROUND) {
-            kotlinx.coroutines.delay(SEARCH_DEBOUNCE_MS)
+            if (!now) kotlinx.coroutines.delay(SEARCH_DEBOUNCE_MS)
             // the result is published on the main thread: a state write from the database thread woke the screen's collector off the main thread,
             // which under the test clock killed the process (CalledFromWrongThreadException, then the slot-table crash)
             val result = container.write { ok -> runSearch(ok, input, min, max) }
-            if (result != null) withContext(Dispatchers.Main) { _search.value = result }
+            if (result != null) withContext(Dispatchers.Main) { _search.value = result; countSearch(input, min, max) }
+        }
+    }
+
+    /** Counts the totals of [input] (the search now shown) in the background and adds them to the page, unless the search has changed meanwhile. */
+    private fun countSearch(input: SearchInput, min: Money?, max: Money?) {
+        sumsJob?.cancel()
+        sumsJob = viewModelScope.launch(BACKGROUND) {
+            val counted = container.write { ok ->
+                val query = searchQueryOf(ok, input, min, max)
+                // too much to count: when the list holds everything found anyway (not cut at 100), its rows are the exact totals; otherwise there are none
+                ok.db.searchSums(query, ok.captureRules.aliases(), inr.code, systemZone(), nowMillis())
+                    ?: ok.db.searchFiltered(query, ok.captureRules.aliases(), SEARCH_LIMIT + 1).takeIf { it.size <= SEARCH_LIMIT }?.let { app.expenses.core.storage.SearchSums.of(it, inr.code, input.accountId, systemZone()) }
+                    ?: app.expenses.core.storage.SearchSums.NONE.copy(count = -1)
+            }
+            if (counted != null) withContext(Dispatchers.Main) {
+                if (searchInput == input && _search.value.hasConditions && _search.value.problem == null)
+                    _search.update { if (counted.count < 0) it.copy(sums = null, sumsSkipped = true) else it.copy(sums = counted, sumsSkipped = false) }
+            }
         }
     }
 
@@ -4128,14 +4159,15 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
 
     fun closeSearch() {
         searchJob?.cancel()
+        sumsJob?.cancel()
         searchInput = null
         _search.value = SearchUi()
     }
 
-    private fun runSearch(ok: AppContainer.Opened.Ok, input: SearchInput, min: Money?, max: Money?): SearchUi {
+    /** What [input] asks the store for (the dates in the phone's zone, a category with its subcategories). */
+    private fun searchQueryOf(ok: AppContainer.Opened.Ok, input: SearchInput, min: Money?, max: Money?): SearchQuery {
         val zone = kotlinx.datetime.TimeZone.currentSystemDefault()
-        val t = todayLocal()
-        val today = t
+        val today = todayLocal()
         val period: app.expenses.core.domain.DatePeriod? = if (input.fromDay != null || input.toDay != null) null else when (input.range) {
             SearchRange.ANY -> null
             SearchRange.LAST_30_DAYS -> app.expenses.core.domain.DatePeriod(today.minus(29, kotlinx.datetime.DateTimeUnit.DAY), today.plus(1, kotlinx.datetime.DateTimeUnit.DAY))
@@ -4145,7 +4177,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         val cats = ok.categories.list()
         // A chosen category also covers its subcategories.
         val categoryIds = input.categoryId?.let { id -> listOf(id) + cats.filter { it.parentId == id }.map { it.id } }
-        val query = SearchQuery(
+        return SearchQuery(
             text = input.text, minMinor = min?.minorUnits, maxMinor = max?.minorUnits, currency = if (min != null || max != null) inr.code else null,
             tag = input.tag, categoryIds = categoryIds, kind = when (input.kind) { SearchKind.ANY -> null; SearchKind.EXPENSE -> "EXPENSE"; SearchKind.INCOME -> "INCOME" },
             accountId = input.accountId,
@@ -4153,11 +4185,16 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             fromMillis = if (period == null) app.expenses.core.domain.SearchDates.fromMillis(input.fromDay, zone) else period.startMillis(zone),
             untilMillis = if (period == null) app.expenses.core.domain.SearchDates.untilMillis(input.toDay, zone) else period.endMillis(zone),
         )
-        val found = ok.db.searchFiltered(query, ok.captureRules.aliases(), SEARCH_LIMIT + 1)
+    }
+
+    /** The first [SEARCH_LIMIT] entries [input] finds, newest first (one more is read to know whether there are others). The totals are [countSearch]'s. */
+    private fun runSearch(ok: AppContainer.Opened.Ok, input: SearchInput, min: Money?, max: Money?): SearchUi {
+        val found = ok.db.searchFiltered(searchQueryOf(ok, input, min, max), ok.captureRules.aliases(), SEARCH_LIMIT + 1)
         val shown = found.take(SEARCH_LIMIT.toInt())
         accountNames = ok.db.schemaQueries.selectAccounts().executeAsList().associate { it.id to it.name }
         val firsts = firstCategories(ok, shown)
-        return SearchUi(shown.map { toRow(it, firsts) }, searching = false, hasConditions = true, truncated = found.size > SEARCH_LIMIT)
+        // searched inside one account, a transfer is money into it or out of it, as the summary line counts it (not as Home happens to be narrowed)
+        return SearchUi(shown.map { toRow(it, firsts, input.accountId) }, searching = false, hasConditions = true, truncated = found.size > SEARCH_LIMIT)
     }
 
     // ---- reports ----
@@ -5110,7 +5147,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         searchInput?.let { i -> // and an open search, so an entry edited from the results is shown as it now is
             val min = i.minRupees.trim().takeIf { it.isNotEmpty() }?.let { parseAmount(it, inr) }
             val max = i.maxRupees.trim().takeIf { it.isNotEmpty() }?.let { parseAmount(it, inr) }
-            if (_search.value.hasConditions && _search.value.problem == null) _search.value = runSearch(ok, i, min, max)
+            // the totals are counted again in the background (the ones shown stay until then: an edit moves them a little, and a blank line would flash)
+            if (_search.value.hasConditions && _search.value.problem == null) { _search.value = runSearch(ok, i, min, max).copy(sums = _search.value.sums, sumsSkipped = _search.value.sumsSkipped); countSearch(i, min, max) }
         }
         loadedCategory = firstCategories(ok, loaded)
         val visible = cats.filter { !it.hidden }
@@ -5351,7 +5389,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
 
     private val dateFormat = DatePattern("d MMM yyyy")
 
-    private fun toRow(e: Entry, firstCategory: Map<String, String> = loadedCategory): RowUi = homeAccount.let { shown ->
+    /** [narrowedTo]: the one account the list is of (Home narrowed to it, or a search inside it), for which a transfer is money in or out. */
+    private fun toRow(e: Entry, firstCategory: Map<String, String> = loadedCategory, narrowedTo: String? = homeAccount): RowUi = narrowedTo.let { shown ->
         val row = toRowPlain(e, firstCategory)
         // narrowed to one account, a transfer says which way it went for that account: into it is money in, out of it is money out
         if (shown != null && e.kind == "TRANSFER") row.copy(kind = if (e.counter_account_id == shown) "TRANSFER_IN" else "TRANSFER_OUT") else row

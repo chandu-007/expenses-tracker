@@ -83,6 +83,19 @@ import app.expenses.SearchKind
 import app.expenses.SearchRange
 import app.expenses.SearchUi
 import app.expenses.core.domain.SearchDates
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 /*
  * The parts of the Search page that are about filters (Slice 106): the Filters button with its count, the one row of quick and active filters, and the Filters panel.
@@ -115,22 +128,20 @@ internal fun amountFilterLabel(min: String, max: String): String {
 }
 
 /**
- * The Filters button beside the search box, with the number of filters that are on. From a larger text size (150%) it is the icon alone, so the box keeps its room; either way
- * a screen reader hears "Filters, 2 active".
+ * The Filters button beside the search box (board Activity): a 48 dp square with the sliders and, while filters are on, their number in an accent badge. A screen reader hears "Filters, 2 active"
+ * (the badge is not read a second time).
  */
 @Composable
 internal fun FiltersButton(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val description = if (count == 0) "Filters" else "Filters, $count active"
-    // the icon alone from 150% text, and when the row is too narrow for the word and a search box (the list pane of a window that is only just two panes wide: the box was squeezed to nothing)
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-        val compact = LocalDensity.current.fontScale > 1.4f || maxWidth < 260.dp
-        if (compact) FilledTonalIconButton(onClick, Modifier.size(56.dp).semantics { contentDescription = description }.testTag("search_filters_button")) { Icon(Icons.Outlined.Tune, contentDescription = null) }
-        else FilledTonalButton(onClick, Modifier.height(56.dp).semantics { contentDescription = description }.testTag("search_filters_button"), contentPadding = PaddingValues(horizontal = 16.dp)) {
-            Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text("Filters", modifier = Modifier.padding(start = 8.dp))
-        }
-        // the number is in the button's own description ("Filters, 2 active"), so the badge is not read a second time
-        if (count > 0) Badge(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).clearAndSetSemantics { testTag = "search_filters_badge" }) { Text(count.toString()) }
+    val colors = MaterialTheme.colorScheme
+    Box(modifier) {
+        Box(
+            Modifier.size(48.dp).clip(Radius.S).background(colors.surfaceContainerLow).border(BorderStroke(1.dp, colors.outlineVariant), Radius.S)
+                .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description }.testTag("search_filters_button"),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Tune, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(20.dp)) }
+        if (count > 0) Badge(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp).clearAndSetSemantics { testTag = "search_filters_badge" }, containerColor = colors.primary, contentColor = colors.onPrimary) { Text(count.toString()) }
     }
 }
 
@@ -144,64 +155,147 @@ private fun ChoiceChip(label: String, selected: Boolean, tag: String, onClick: (
     )
 }
 
+/**
+ * One chip of the row under the box (board Activity): a 36 dp pill drawn inside a 48 dp touch target. On, it has the accent's line, its soft fill and its colour; off, the plain line on the card colour.
+ * [menu] adds the drop-down arrow (a tap opens a list), [removable] a cross (a tap takes the filter off); a chip with neither is a switch, read as selected or not. [spoken] is what a screen reader
+ * says; the node carries [label] as its text and [tag], so a test finds it by what it shows.
+ */
 @Composable
-private fun RemovableChip(label: String, tag: String, description: String, onRemove: () -> Unit) {
-    FilterChip(
-        selected = true, onClick = onRemove, label = { Text(label, maxLines = 1) },
-        trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(18.dp)) },
-        modifier = Modifier.semantics { contentDescription = description }.testTag(tag),
-    )
+private fun StripChip(label: String, on: Boolean, tag: String, spoken: String = label, menu: Boolean = false, removable: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val ink = if (on) colors.primary else colors.onSurface
+    val switch = !menu && !removable
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(Radius.Full).clickable(role = if (menu) Role.DropdownList else Role.Button, onClick = onClick)
+            .clearAndSetSemantics {
+                role = if (menu) Role.DropdownList else Role.Button; contentDescription = spoken; text = AnnotatedString(label); testTag = tag
+                if (switch) selected = on
+                onClick { onClick(); true }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.heightIn(min = 36.dp).background(if (on) colors.primaryContainer else colors.surfaceContainerLow, Radius.Full).border(BorderStroke(1.dp, if (on) colors.primary else colors.outlineVariant), Radius.Full)
+                .padding(start = 12.dp, end = if (switch) 12.dp else 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+            if (menu) DropArrow(ink, Modifier.size(20.dp))
+            if (removable) Icon(Icons.Outlined.Close, contentDescription = null, tint = ink, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+        }
+    }
 }
 
-@Composable
-private fun QuickChip(label: String, on: Boolean, tag: String, onClick: () -> Unit) {
-    FilterChip(
-        selected = on, onClick = onClick, label = { Text(label, maxLines = 1) },
-        trailingIcon = if (on) ({ Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
-        modifier = Modifier.testTag(tag),
-    )
+private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+
+/** The first and last day (days since 1970-01-01) of the calendar month [monthsBack] months before [today]'s. */
+internal fun monthDays(today: LocalDate, monthsBack: Int = 0): Pair<Long, Long> {
+    val first = LocalDate(today.year, today.month, 1).minus(monthsBack, DateTimeUnit.MONTH)
+    return first.toEpochDays() to first.plus(1, DateTimeUnit.MONTH).toEpochDays() - 1
+}
+
+/** "December" for a month of this year, "December 2025" for another year's. */
+private fun monthName(firstDay: Long, today: LocalDate): String {
+    val d = LocalDate.fromEpochDays(firstDay)
+    return MONTHS[d.month.ordinal] + if (d.year != today.year) " ${d.year}" else ""
+}
+
+/** What the dates chip says for [input]: a calendar month by its name, a period by its name, chosen days by [SearchDates.summary], and "All time" when the dates are open. */
+internal fun datesLabel(input: SearchInput, today: LocalDate): String {
+    val from = input.fromDay; val to = input.toDay
+    if (from != null || to != null) {
+        if (from != null && to != null) { val d = LocalDate.fromEpochDays(from); if (d.day == 1 && monthDays(d).second == to) return monthName(from, today) }
+        return SearchDates.summary(from, to).orEmpty()
+    }
+    return when (input.range) {
+        SearchRange.ANY -> "All time"
+        SearchRange.LAST_30_DAYS -> "Last 30 days"
+        SearchRange.THIS_PERIOD -> "This period"
+        SearchRange.THIS_YEAR -> "This year"
+    }
 }
 
 /**
- * THE one row under the box. Every filter that is on is a chip with a cross that takes it off (dates, account, category, tag, amounts, and this period / expenses / income), and they come first,
- * so what is on is the first thing seen; the chips of the three most used filters that are off follow, to turn them on in one tap. Nothing is said twice: a filter is a chip here, on or off,
- * or it is off. The row scrolls sideways and fades at an edge with more behind it; it goes back to its start when a filter comes or goes, so the first ones are in sight.
+ * THE row under the box (board Activity): the dates (a calendar month by its name, "December ▾": this month, the five before it, this period, this year, all time, or other dates in Filters), the account
+ * ("All accounts ▾"), the other filters that are on (category, tag, amounts: a cross takes each off), Expenses, Income, and the trip under way ([trip]: its name and tag), which shows only its tag's entries.
+ * The row scrolls sideways and fades at an edge with more behind it; from 140% text it wraps instead.
  */
 @Composable
-internal fun FilterStrip(input: SearchInput, categories: List<CategoryUi>, accounts: List<AccountUi>, onEdit: (SearchInput) -> Unit, modifier: Modifier = Modifier) {
-    val onPeriod = input.range == SearchRange.THIS_PERIOD
+internal fun FilterStrip(
+    input: SearchInput, categories: List<CategoryUi>, accounts: List<AccountUi>, onEdit: (SearchInput) -> Unit, modifier: Modifier = Modifier,
+    trip: Pair<String, String>? = null, onMoreDates: () -> Unit = {},
+) {
+    val today = remember { app.expenses.todayLocal() }
     val onExpense = input.kind == SearchKind.EXPENSE
     val onIncome = input.kind == SearchKind.INCOME
-    val daysChosen = input.fromDay != null || input.toDay != null
-    val dates = SearchDates.summary(input.fromDay, input.toDay)
     val amount = if (input.minRupees.isNotBlank() || input.maxRupees.isNotBlank()) amountFilterLabel(input.minRupees, input.maxRupees) else null
+    val onTrip = trip != null && input.tag != null && input.tag.equals(trip.second, ignoreCase = true)
     val chips: @Composable () -> Unit = {
-        if (onPeriod) QuickChip("This period", true, "search_range_THIS_PERIOD") { onEdit(input.copy(range = SearchRange.ANY)) }
-        if (onExpense) QuickChip("Expenses", true, "search_kind_expense") { onEdit(input.copy(kind = SearchKind.ANY)) }
-        if (onIncome) QuickChip("Income", true, "search_kind_income") { onEdit(input.copy(kind = SearchKind.ANY)) }
-        if (!daysChosen) when (input.range) {
-            SearchRange.LAST_30_DAYS -> RemovableChip("Last 30 days", "search_active_chip_range", "Remove filter: last 30 days") { onEdit(input.copy(range = SearchRange.ANY)) }
-            SearchRange.THIS_YEAR -> RemovableChip("This year", "search_active_chip_range", "Remove filter: this year") { onEdit(input.copy(range = SearchRange.ANY)) }
-            else -> {}
-        }
-        dates?.let { s -> RemovableChip(s, "search_active_chip_dates", "Remove filter: $s") { onEdit(input.copy(fromDay = null, toDay = null)) } }
-        input.accountId?.let { id ->
-            val name = accounts.firstOrNull { it.id == id }?.name ?: "Account"
-            RemovableChip(name, "search_active_chip_account", "Remove filter: account $name") { onEdit(input.copy(accountId = null)) }
-        }
+        DatesChip(input, today, onEdit, onMoreDates)
+        if (accounts.size > 1 || input.accountId != null) AccountChip(input, accounts, onEdit)
         input.categoryId?.let { id ->
             val name = categories.firstOrNull { it.id == id }?.let { displayName(categories, it) } ?: "Category"
-            RemovableChip(name, "search_active_chip_category", "Remove filter: category $name") { onEdit(input.copy(categoryId = null)) }
+            StripChip(name, true, "search_active_chip_category", "Remove filter: category $name", removable = true) { onEdit(input.copy(categoryId = null)) }
         }
-        input.tag?.let { t -> RemovableChip("Tag: $t", "search_active_chip_tag", "Remove filter: tag $t") { onEdit(input.copy(tag = null)) } }
-        amount?.let { l -> RemovableChip(l, "search_active_chip_amount", "Remove filter: amount $l") { onEdit(input.copy(minRupees = "", maxRupees = "")) } }
-        if (!onPeriod) QuickChip("This period", false, "search_range_THIS_PERIOD") { onEdit(input.copy(range = SearchRange.THIS_PERIOD, fromDay = null, toDay = null)) }
-        if (!onExpense) QuickChip("Expenses", false, "search_kind_expense") { onEdit(input.copy(kind = SearchKind.EXPENSE)) }
-        if (!onIncome) QuickChip("Income", false, "search_kind_income") { onEdit(input.copy(kind = SearchKind.INCOME)) }
+        if (!onTrip) input.tag?.let { t -> StripChip("Tag: $t", true, "search_active_chip_tag", "Remove filter: tag $t", removable = true) { onEdit(input.copy(tag = null)) } }
+        amount?.let { l -> StripChip(l, true, "search_active_chip_amount", "Remove filter: amount $l", removable = true) { onEdit(input.copy(minRupees = "", maxRupees = "")) } }
+        StripChip("Expenses", onExpense, "search_kind_expense") { onEdit(input.copy(kind = if (onExpense) SearchKind.ANY else SearchKind.EXPENSE)) }
+        StripChip("Income", onIncome, "search_kind_income") { onEdit(input.copy(kind = if (onIncome) SearchKind.ANY else SearchKind.INCOME)) }
+        if (trip != null) StripChip(trip.first, onTrip, "search_chip_trip", "Trip: ${trip.first}") { onEdit(input.copy(tag = if (onTrip) null else trip.second)) }
     }
     // from 140% text the chips wrap onto a second line instead of scrolling sideways with the third one cut off ("Inc"); at normal sizes the row scrolls and fades as before
     if (LocalDensity.current.fontScale >= 1.4f) androidx.compose.foundation.layout.FlowRow(modifier.padding(horizontal = 16.dp).testTag("search_active_chips"), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
     else ChipRow(modifier.testTag("search_active_chips"), resetKey = input.filterCount()) { chips() }
+}
+
+/** The dates chip and its list. A month is its first and last day, so a saved search keeps that month; "This period" (the budget's) and "This year" are the panel's periods. */
+@Composable
+private fun DatesChip(input: SearchInput, today: LocalDate, onEdit: (SearchInput) -> Unit, onMoreDates: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = datesLabel(input, today)
+    val on = input.range != SearchRange.ANY || input.fromDay != null || input.toDay != null
+    Box {
+        StripChip(label, on, "search_chip_month", "Dates: $label", menu = true) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            @Composable
+            fun Item(text: String, chosen: Boolean, tag: String, go: () -> Unit) = DropdownMenuItem(
+                text = { Text(text) }, onClick = { open = false; go() }, modifier = Modifier.testTag(tag),
+                trailingIcon = if (chosen) ({ Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+            )
+            val noDays = input.fromDay == null && input.toDay == null
+            for (back in 0..5) {
+                val (from, to) = monthDays(today, back)
+                Item(if (back == 0) "This month" else monthName(from, today), input.fromDay == from && input.toDay == to, "search_month_$back") { onEdit(input.copy(range = SearchRange.ANY, fromDay = from, toDay = to)) }
+            }
+            Item("This period", noDays && input.range == SearchRange.THIS_PERIOD, "search_range_THIS_PERIOD") { onEdit(input.copy(range = SearchRange.THIS_PERIOD, fromDay = null, toDay = null)) }
+            Item("This year", noDays && input.range == SearchRange.THIS_YEAR, "search_month_year") { onEdit(input.copy(range = SearchRange.THIS_YEAR, fromDay = null, toDay = null)) }
+            Item("All time", !on, "search_month_all") { onEdit(input.copy(range = SearchRange.ANY, fromDay = null, toDay = null)) }
+            Item("Other dates…", false, "search_month_more", onMoreDates)
+        }
+    }
+}
+
+/** The account chip ("All accounts ▾", or the one searched in) and its list. */
+@Composable
+private fun AccountChip(input: SearchInput, accounts: List<AccountUi>, onEdit: (SearchInput) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val name = input.accountId?.let { id -> accounts.firstOrNull { it.id == id }?.name ?: "Account" }
+    Box {
+        StripChip(name ?: "All accounts", name != null, "search_chip_account", "Account: ${name ?: "all accounts"}", menu = true) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("All accounts") }, onClick = { open = false; onEdit(input.copy(accountId = null)) }, modifier = Modifier.testTag("search_chip_account_any"),
+                trailingIcon = if (input.accountId == null) ({ Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+            )
+            accounts.forEach { a ->
+                DropdownMenuItem(
+                    text = { Text(a.name) }, onClick = { open = false; onEdit(input.copy(accountId = a.id)) }, modifier = Modifier.testTag("search_chip_account_${a.name}"),
+                    leadingIcon = { AccountGlyph(a.type) },
+                    trailingIcon = if (input.accountId == a.id) ({ Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+                )
+            }
+        }
+    }
 }
 
 /** One end of the chosen days: a button showing the day (or "From"/"To" while open) that opens the picker, and a way to clear it. */
