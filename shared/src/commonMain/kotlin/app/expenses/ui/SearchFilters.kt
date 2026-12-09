@@ -56,8 +56,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,7 +99,7 @@ import kotlinx.datetime.plus
  * The parts of the Search page that are about filters (Slice 106): the Filters button with its count, the one row of quick and active filters, and the Filters panel.
  *
  * The panel changes the search LIVE (every choice is one ordinary search, the same query and debounce as before, so there is no scan of its own): the number on its button is the
- * number of the results behind it. Apply only closes it; Reset puts the filters back as they were when it opened; Clear all removes every filter (the typed words stay).
+ * number of entries behind it (Activity's totals). Its button only closes it; Clear all removes every filter (the typed words stay). Reset went in Slice 143 (owner decision 7).
  */
 
 /** How many separate filters are on: the dates (a chosen period or chosen days count as one), the account, the category, the tag, the amounts (one), and the kind. The words typed are not a filter. */
@@ -112,10 +110,17 @@ internal fun SearchInput.filterCount(): Int =
 /** The same words, with every filter taken off. */
 internal fun SearchInput.withoutFilters(): SearchInput = SearchInput(text = text)
 
-/** [this] with the filters of [o] (the words stay [this]'s own). */
-internal fun SearchInput.withFiltersOf(o: SearchInput): SearchInput = copy(
-    minRupees = o.minRupees, maxRupees = o.maxRupees, categoryId = o.categoryId, kind = o.kind, range = o.range, tag = o.tag, fromDay = o.fromDay, toDay = o.toDay, accountId = o.accountId,
-)
+/** The sheet's name for a kind (its Kind row); null for every kind. */
+internal fun kindName(kind: SearchKind): String? = when (kind) {
+    SearchKind.ANY -> null
+    SearchKind.EXPENSE -> "Expenses"
+    SearchKind.INCOME -> "Income"
+    SearchKind.TRANSFER -> "Transfers"
+    SearchKind.REFUND -> "Refunds"
+}
+
+/** The sheet's button: "Show 1 entry", "Show 42 entries". */
+private fun showEntries(n: Long) = if (n == 1L) "Show 1 entry" else "Show $n entries"
 
 /** "₹100 – ₹250", "From ₹100" or "Up to ₹250", for the chip of an amount filter. */
 internal fun amountFilterLabel(min: String, max: String): String {
@@ -145,14 +150,28 @@ internal fun FiltersButton(count: Int, onClick: () -> Unit, modifier: Modifier =
     }
 }
 
-/** One choice of a group in the panel: with a tick when it is the one chosen. */
+/** One choice of a group in the sheet (board Filters): the row's pill, on (the accent) when it is the one chosen, read as selected. */
 @Composable
-private fun ChoiceChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected, onClick = onClick, label = { Text(label) },
-        leadingIcon = if (selected) ({ Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
-        modifier = Modifier.testTag(tag),
-    )
+private fun ChoiceChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) = StripChip(label, selected, tag, onClick = onClick)
+
+/** How many categories and tags the sheet shows as chips before "More…". */
+private const val QUICK_CHOICES = 5
+
+/** One group's chips, wrapping onto as many lines as they need (board Filters: 8 dp apart). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipLines(content: @Composable () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { content() }
+}
+
+/** "More…" at the end of a group: the full list, as before the sheet had chips ([tag] is the list's button, `search_category` or `search_tag`). */
+@Composable
+private fun MoreChip(tag: String, spoken: String, content: @Composable (close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        StripChip("More…", false, tag, spoken, menu = true) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) { content { open = false } }
+    }
 }
 
 /**
@@ -241,6 +260,8 @@ internal fun FilterStrip(
         }
         if (!onTrip) input.tag?.let { t -> StripChip("Tag: $t", true, "search_active_chip_tag", "Remove filter: tag $t", removable = true) { onEdit(input.copy(tag = null)) } }
         amount?.let { l -> StripChip(l, true, "search_active_chip_amount", "Remove filter: amount $l", removable = true) { onEdit(input.copy(minRupees = "", maxRupees = "")) } }
+        // Transfers and Refunds are chosen in the sheet (Slice 143): shown here as a chip that takes them off, as a category is
+        if (input.kind == SearchKind.TRANSFER || input.kind == SearchKind.REFUND) kindName(input.kind)?.let { k -> StripChip(k, true, "search_active_chip_kind", "Remove filter: $k", removable = true) { onEdit(input.copy(kind = SearchKind.ANY)) } }
         StripChip("Expenses", onExpense, "search_kind_expense") { onEdit(input.copy(kind = if (onExpense) SearchKind.ANY else SearchKind.EXPENSE)) }
         StripChip("Income", onIncome, "search_kind_income") { onEdit(input.copy(kind = if (onIncome) SearchKind.ANY else SearchKind.INCOME)) }
         if (trip != null) StripChip(trip.first, onTrip, "search_chip_trip", "Trip: ${trip.first}") { onEdit(input.copy(tag = if (onTrip) null else trip.second)) }
@@ -303,10 +324,13 @@ private fun AccountChip(input: SearchInput, accounts: List<AccountUi>, onEdit: (
 /** One end of the chosen days: a button showing the day (or "From"/"To" while open) that opens the picker, and a way to clear it. */
 @Composable
 private fun DayField(label: String, day: Long?, onPick: () -> Unit, onClear: () -> Unit, tag: String) {
-    OutlinedButton(onClick = onPick, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
-        Text(if (day == null) "$label date" else "$label ${SearchDates.summary(day, day)}")
+    // the day and its cross are one unit of the wrapping row: at 200% text the cross stayed behind on a line of its own (Slice 143 pictures)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = onPick, modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp).testTag(tag)) {
+            Text(if (day == null) "$label date" else "$label ${SearchDates.summary(day, day)}")
+        }
+        if (day != null) IconButton(onClick = onClear, modifier = Modifier.testTag(tag + "_clear")) { Icon(Icons.Outlined.Close, contentDescription = "Clear the $label date") }
     }
-    if (day != null) IconButton(onClick = onClear, modifier = Modifier.testTag(tag + "_clear")) { Icon(Icons.Outlined.Close, contentDescription = "Clear the $label date") }
 }
 
 @Composable
@@ -317,27 +341,15 @@ private fun PanelSection(title: String, content: @Composable () -> Unit) {
     }
 }
 
-/** A menu button showing what is chosen (or [any]), for the long lists: categories and tags. */
-@Composable
-private fun PickerField(value: String, tag: String, on: Boolean, content: @Composable (close: () -> Unit) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag), shape = Radius.S) {
-            Text(value, modifier = Modifier.weight(1f), maxLines = 1, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-            Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) { content { open = false } }
-    }
-}
-
 /**
- * The Filters panel: over the page (not a window, so the keyboard and taps behave as on the page): a sheet from the bottom. On a two-pane window the page is the list pane (340 to 480 dp wide), so the sheet
- * covers only that pane and the entry open beside it stays in sight.
- * [input] is the search as it is now; every change goes to [onEdit] (`typing`: an amount is being typed, keep the keyboard) and the search runs at once, so the button shows the real
- * number of results. Back, the cross, the dimmed page and Apply all close it, keeping what is chosen.
+ * The Filters sheet (board Filters, Slice 143): over the page (not a window, so the keyboard and taps behave as on the page), from the bottom. On a two-pane window the page is the list pane (340 to
+ * 480 dp wide), so the sheet covers only that pane and the entry open beside it stays in sight.
+ * One chip row each for Dates, Kind, Account, Category and Tag (the long lists of categories and tags end in "More…", the full list), the amounts, "Save this search", and one button that says how many
+ * entries the search shows ("Show 42 entries", from Activity's totals). [input] is the search as it is now; every change goes to [onEdit] (`typing`: an amount is being typed, keep the keyboard) and the
+ * search runs at once. Back, the cross, the dimmed page and the button all close it, keeping what is chosen; Clear all takes every filter off (the words stay). There is no Reset (owner decision 7).
  *
- * It arrives and leaves with motion (it used to appear and vanish in one frame): the dimming fades and the sheet slides up 24 dp while fading in, 220 ms easing out; on the way out both take 150 ms
- * easing in. Under Reduce motion they are the short cross-fade. It is shown inside an [androidx.compose.animation.AnimatedVisibility], which keeps it composed until the exit has finished.
+ * It arrives and leaves with motion: the dimming fades and the sheet slides up 24 dp while fading in, 220 ms easing out; on the way out both take 150 ms easing in. Under Reduce motion they are the
+ * short cross-fade. It is shown inside an [androidx.compose.animation.AnimatedVisibility], which keeps it composed until the exit has finished.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -347,16 +359,16 @@ internal fun AnimatedVisibilityScope.FiltersPanel(
     onEdit: (SearchInput, Boolean) -> Unit, onUseSaved: (SearchInput) -> Unit, onRemoveSaved: (SavedSearchUi) -> Unit, onSave: () -> Unit,
     onPickDay: (String) -> Unit, onDone: () -> Unit, onClose: () -> Unit,
 ) {
-    // saved with the page (a font-size change rebuilds the activity): Reset must still know what the filters were when the panel opened
-    val opened = rememberSaveable(stateSaver = SearchInputSaver) { mutableStateOf(input) }.value
     val count = input.filterCount()
-    val changed = input.withFiltersOf(opened) != input
+    val today = remember { app.expenses.todayLocal() }
     val label = when {
-        dateProblem != null || state.problem != null -> "Show results"
         state.searching -> "Searching…"
-        !state.hasConditions -> "Show results"
-        state.truncated -> "Show the ${state.results.size} most recent"
-        else -> "Show ${state.results.size} ${if (state.results.size == 1) "result" else "results"}"
+        dateProblem != null || state.problem != null || !state.hasConditions -> "Show entries"
+        // the totals' count (everything found, not the 100 listed); too many to count: "100+"; still counting: the list's own number when it holds everything
+        state.sums != null -> showEntries(state.sums.count)
+        state.sumsSkipped -> "Show 100+ entries"
+        !state.truncated -> showEntries(state.results.size.toLong())
+        else -> "Show entries"
     }
     fun edit(i: SearchInput) = onEdit(i, false)
     val reduce = LocalReduceMotion.current
@@ -383,22 +395,14 @@ internal fun AnimatedVisibilityScope.FiltersPanel(
                     IconButton(onClick = onClose, modifier = Modifier.testTag("filters_close")) { Icon(Icons.Outlined.Close, contentDescription = "Close filters") }
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (saved.isNotEmpty() || canSave) PanelSection("Saved searches") {
-                        if (saved.isNotEmpty()) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                saved.forEach { s -> LongPressChip(label = s.name, onClick = { onUseSaved(s.input) }, onLongClick = { onRemoveSaved(s) }, leading = Icons.Outlined.Star, modifier = Modifier.heightIn(min = 48.dp).testTag("filters_saved_${s.name}")) }
-                            }
-                            Text("Press and hold one to remove it.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (canSave) OutlinedButton(onClick = onSave, modifier = Modifier.heightIn(min = 48.dp).testTag("save_search")) {
-                            Icon(Icons.Outlined.StarBorder, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("Save this search", modifier = Modifier.padding(start = 8.dp))
-                        }
-                    }
                     PanelSection("Dates") {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        val noDays = input.fromDay == null && input.toDay == null
+                        ChipLines {
+                            val (m0, m1) = monthDays(today, 0); val (l0, l1) = monthDays(today, 1)
+                            ChoiceChip("This month", input.fromDay == m0 && input.toDay == m1, "filters_dates_month") { edit(if (input.fromDay == m0 && input.toDay == m1) input.copy(fromDay = null, toDay = null) else input.copy(range = SearchRange.ANY, fromDay = m0, toDay = m1)) }
+                            ChoiceChip("Last month", input.fromDay == l0 && input.toDay == l1, "filters_dates_last_month") { edit(if (input.fromDay == l0 && input.toDay == l1) input.copy(fromDay = null, toDay = null) else input.copy(range = SearchRange.ANY, fromDay = l0, toDay = l1)) }
                             listOf(Triple(SearchRange.THIS_PERIOD, "This period", "filters_range_THIS_PERIOD"), Triple(SearchRange.LAST_30_DAYS, "Last 30 days", "search_range_LAST_30_DAYS"), Triple(SearchRange.THIS_YEAR, "This year", "search_range_THIS_YEAR")).forEach { (r, l, tag) ->
-                                ChoiceChip(l, input.range == r, tag) { edit(input.copy(range = if (input.range == r) SearchRange.ANY else r, fromDay = null, toDay = null)) }
+                                ChoiceChip(l, noDays && input.range == r, tag) { edit(input.copy(range = if (noDays && input.range == r) SearchRange.ANY else r, fromDay = null, toDay = null)) }
                             }
                         }
                         // specific days: either end may be left open; the first and the last day are both included
@@ -409,30 +413,45 @@ internal fun AnimatedVisibilityScope.FiltersPanel(
                         if (dateProblem != null) Text(dateProblem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("search_date_problem"))
                         else SearchDates.summary(input.fromDay, input.toDay)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("search_date_summary")) }
                     }
-                    PanelSection("Type") {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                            listOf(Triple(SearchKind.ANY, "Any", "filters_kind_any"), Triple(SearchKind.EXPENSE, "Expenses", "filters_kind_expense"), Triple(SearchKind.INCOME, "Income", "filters_kind_income")).forEach { (k, l, tag) ->
-                                ChoiceChip(l, input.kind == k, tag) { edit(input.copy(kind = k)) }
-                            }
+                    PanelSection("Kind") {
+                        ChipLines {
+                            listOf(
+                                Triple(SearchKind.ANY, "Everything", "filters_kind_any"), Triple(SearchKind.EXPENSE, "Expenses", "filters_kind_expense"), Triple(SearchKind.INCOME, "Income", "filters_kind_income"),
+                                Triple(SearchKind.TRANSFER, "Transfers", "filters_kind_transfer"), Triple(SearchKind.REFUND, "Refunds", "filters_kind_refund"),
+                            ).forEach { (k, l, tag) -> ChoiceChip(l, input.kind == k, tag) { edit(input.copy(kind = k)) } }
                         }
                     }
                     // one account (what was paid from it and what was moved into it), or any
                     if (accounts.size > 1 || input.accountId != null) PanelSection("Account") {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        ChipLines {
                             ChoiceChip("Any account", input.accountId == null, "search_account_any") { edit(input.copy(accountId = null)) }
                             accounts.forEach { a -> ChoiceChip(a.name, input.accountId == a.id, "search_account_${a.name}") { edit(input.copy(accountId = if (input.accountId == a.id) null else a.id)) } }
                         }
                     }
                     PanelSection("Category") {
-                        PickerField(categories.firstOrNull { it.id == input.categoryId }?.let { displayName(categories, it) } ?: "Any category", "search_category", input.categoryId != null) { close ->
-                            DropdownMenuItem(text = { Text("Any category") }, onClick = { close(); edit(input.copy(categoryId = null)) }, modifier = Modifier.testTag("search_cat_any"))
-                            categories.forEach { c -> DropdownMenuItem(text = { Text(displayName(categories, c)) }, onClick = { close(); edit(input.copy(categoryId = c.id)) }, modifier = Modifier.testTag("search_cat_${c.id}")) }
+                        // the most used top-level categories (and the chosen one) as chips; "More…" is the full list, with the subcategories (the tags `search_category`/`search_cat_*` as before)
+                        val shown = remember(categories, input.categoryId) {
+                            val top = categories.filter { it.parentId == null && !it.hidden }.sortedByDescending { it.uses }.take(QUICK_CHOICES)
+                            top + categories.filter { it.id == input.categoryId && it !in top }
+                        }
+                        ChipLines {
+                            ChoiceChip("Any category", input.categoryId == null, "filters_cat_any") { edit(input.copy(categoryId = null)) }
+                            shown.forEach { c -> ChoiceChip(displayName(categories, c), input.categoryId == c.id, "filters_cat_${c.id}") { edit(input.copy(categoryId = if (input.categoryId == c.id) null else c.id)) } }
+                            MoreChip("search_category", "More categories") { close ->
+                                DropdownMenuItem(text = { Text("Any category") }, onClick = { close(); edit(input.copy(categoryId = null)) }, modifier = Modifier.testTag("search_cat_any"))
+                                categories.forEach { c -> DropdownMenuItem(text = { Text(displayName(categories, c)) }, onClick = { close(); edit(input.copy(categoryId = c.id)) }, modifier = Modifier.testTag("search_cat_${c.id}")) }
+                            }
                         }
                     }
                     if (tags.isNotEmpty() || input.tag != null) PanelSection("Tag") {
-                        PickerField(input.tag?.let { "Tag: $it" } ?: "Any tag", "search_tag", input.tag != null) { close ->
-                            DropdownMenuItem(text = { Text("Any tag") }, onClick = { close(); edit(input.copy(tag = null)) }, modifier = Modifier.testTag("search_tag_any"))
-                            tags.forEach { t -> DropdownMenuItem(text = { Text(t) }, onClick = { close(); edit(input.copy(tag = t)) }, modifier = Modifier.testTag("search_tag_$t")) }
+                        val shown = remember(tags, input.tag) { tags.take(QUICK_CHOICES) + listOfNotNull(input.tag?.takeIf { t -> tags.take(QUICK_CHOICES).none { it.equals(t, ignoreCase = true) } }) }
+                        ChipLines {
+                            ChoiceChip("Any tag", input.tag == null, "filters_tag_any") { edit(input.copy(tag = null)) }
+                            shown.forEach { t -> ChoiceChip(t, input.tag.equals(t, ignoreCase = true), "filters_tag_$t") { edit(input.copy(tag = if (input.tag.equals(t, ignoreCase = true)) null else t)) } }
+                            MoreChip("search_tag", "More tags") { close ->
+                                DropdownMenuItem(text = { Text("Any tag") }, onClick = { close(); edit(input.copy(tag = null)) }, modifier = Modifier.testTag("search_tag_any"))
+                                tags.forEach { t -> DropdownMenuItem(text = { Text(t) }, onClick = { close(); edit(input.copy(tag = t)) }, modifier = Modifier.testTag("search_tag_$t")) }
+                            }
                         }
                     }
                     PanelSection("Amount") {
@@ -442,24 +461,23 @@ internal fun AnimatedVisibilityScope.FiltersPanel(
                         }
                         state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("filters_problem")) }
                     }
+                    // owner decision 6: "Save this search" stays a button with its name dialog; the searches already saved are here too, until Slice 144 puts them under the box
+                    if (saved.isNotEmpty() || canSave) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (canSave) OutlinedButton(onClick = onSave, modifier = Modifier.heightIn(min = 48.dp).testTag("save_search")) {
+                            Icon(Icons.Outlined.StarBorder, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("Save this search", modifier = Modifier.padding(start = 8.dp))
+                        }
+                        if (saved.isNotEmpty()) PanelSection("Saved searches") {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                saved.forEach { s -> LongPressChip(label = s.name, onClick = { onUseSaved(s.input) }, onLongClick = { onRemoveSaved(s) }, leading = Icons.Outlined.Star, modifier = Modifier.heightIn(min = 48.dp).testTag("filters_saved_${s.name}")) }
+                            }
+                            Text("Press and hold one to remove it.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
-                HorizontalDivider()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { onEdit(input.withFiltersOf(opened), false) }, enabled = changed, modifier = Modifier.heightIn(min = 48.dp).testTag("filters_reset")) { Text("Reset") }
-                    Button(onClick = onClose, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("filters_apply")) { Text(label, modifier = Modifier.testTag("filters_count")) }
-                }
+                // the one button: closes the sheet and says how many entries the search now shows (all of them, from the totals; the list itself stops at 100)
+                Button(onClick = onClose, shape = Radius.M, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).heightIn(min = 54.dp).testTag("filters_apply")) { Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("filters_count")) }
             }
         }
     }
 }
-
-/** [SearchInput] for rememberSaveable: every field as text, the two choices by name. */
-private val SearchInputSaver = Saver<SearchInput, List<String?>>(
-    save = { i -> listOf(i.text, i.minRupees, i.maxRupees, i.categoryId, i.kind.name, i.range.name, i.tag, i.fromDay?.toString(), i.toDay?.toString(), i.accountId) },
-    restore = { v ->
-        SearchInput(
-            text = v[0].orEmpty(), minRupees = v[1].orEmpty(), maxRupees = v[2].orEmpty(), categoryId = v[3], kind = SearchKind.entries.firstOrNull { it.name == v[4] } ?: SearchKind.ANY,
-            range = SearchRange.entries.firstOrNull { it.name == v[5] } ?: SearchRange.ANY, tag = v[6], fromDay = v[7]?.toLongOrNull(), toDay = v[8]?.toLongOrNull(), accountId = v[9],
-        )
-    },
-)

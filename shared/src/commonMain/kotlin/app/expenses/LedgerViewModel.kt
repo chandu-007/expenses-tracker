@@ -596,7 +596,8 @@ data class ImportUi(
 /** A search kept under a name, ready to apply. */
 data class SavedSearchUi(val id: String, val name: String, val input: SearchInput)
 
-enum class SearchKind { ANY, EXPENSE, INCOME }
+/** What kind of entries a search keeps. TRANSFER and REFUND came with the Filters sheet (Slice 143): appended, as saved searches and the saved page keep these by name. */
+enum class SearchKind { ANY, EXPENSE, INCOME, TRANSFER, REFUND }
 enum class SearchRange { ANY, LAST_30_DAYS, THIS_PERIOD, THIS_YEAR }
 
 /** The dates Home's list is limited to while it shows one account: everything, this calendar month, or last calendar month. */
@@ -4179,7 +4180,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         val categoryIds = input.categoryId?.let { id -> listOf(id) + cats.filter { it.parentId == id }.map { it.id } }
         return SearchQuery(
             text = input.text, minMinor = min?.minorUnits, maxMinor = max?.minorUnits, currency = if (min != null || max != null) inr.code else null,
-            tag = input.tag, categoryIds = categoryIds, kind = when (input.kind) { SearchKind.ANY -> null; SearchKind.EXPENSE -> "EXPENSE"; SearchKind.INCOME -> "INCOME" },
+            tag = input.tag, categoryIds = categoryIds, kind = if (input.kind == SearchKind.ANY) null else input.kind.name,
             accountId = input.accountId,
             // chosen days take the place of the period chips: the first day from its start, the last day to its end (both in the phone's zone)
             fromMillis = if (period == null) app.expenses.core.domain.SearchDates.fromMillis(input.fromDay, zone) else period.startMillis(zone),
@@ -5188,7 +5189,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             allAccounts = accounts.map { AccountUi(it.id, it.name, it.type, digitsOf[it.id].orEmpty()) },
             accountRows = accountRowsCache,
             recentSearches = ok.templates.setting(SETTING_RECENT_SEARCHES).orEmpty().split('\n').filter { it.isNotBlank() },
-            savedSearches = ok.savedSearches.list().let { kept -> val known = ok.db.schemaQueries.selectAccounts().executeAsList().map { x -> x.id }.toSet(); kept.map { SavedSearchUi(it.id, it.name, SearchInput(it.text, it.minRupees, it.maxRupees, it.categoryId?.let { c -> ok.db.resolveCategory(c) }, SearchKind.valueOf(it.kind), SearchRange.valueOf(it.range), it.tag, it.fromDay, it.toDay, it.accountId?.takeIf { a -> a in known })) } },
+            // a kind or a period this version does not know (a backup from a newer one) reads as "any" rather than failing
+            savedSearches = ok.savedSearches.list().let { kept -> val known = ok.db.schemaQueries.selectAccounts().executeAsList().map { x -> x.id }.toSet(); kept.map { SavedSearchUi(it.id, it.name, SearchInput(it.text, it.minRupees, it.maxRupees, it.categoryId?.let { c -> ok.db.resolveCategory(c) }, SearchKind.entries.firstOrNull { k -> k.name == it.kind } ?: SearchKind.ANY, SearchRange.entries.firstOrNull { r -> r.name == it.range } ?: SearchRange.ANY, it.tag, it.fromDay, it.toDay, it.accountId?.takeIf { a -> a in known })) } },
             appearance = Appearances.decode(ok.templates.setting(SETTING_APPEARANCE)),
             baseCurrency = BaseCurrency.current,
             inboxPending = ok.inbox.pendingCount().toInt(),

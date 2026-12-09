@@ -78,4 +78,34 @@ class SavedSearchStoreTest {
         fb.restore(data); fb.restore(data)
         assertEquals(store.list(), SavedSearchStore(fresh, clock) { 1L }.list())
     }
+
+    /** Slice 143: a phone from before `kind_detail` keeps its searches through the upgrade, and can then keep a search of refunds. */
+    @Test
+    fun searchesSavedBeforeKindDetailExistedStillLoadAfterTheUpgrade() {
+        val d = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { ExpensesDb.Schema.create(it) }
+        d.execute(null, "ALTER TABLE saved_search DROP COLUMN kind_detail", 0)
+        d.execute(null, "INSERT INTO saved_search(id, name, text, min_rupees, max_rupees, category_id, kind, range_kind, tag, from_day, to_day, account_id, deleted) VALUES ('o', 'Cabs', 'uber', '', '', NULL, 'EXPENSE', 'THIS_YEAR', NULL, NULL, NULL, NULL, 0)", 0)
+        SchemaUpgrade.ensureLatest(d)
+        val old = SavedSearchStore(ExpensesDb(d), HlcClock("n")) { 1L }
+        assertEquals(SavedSearch("o", "Cabs", "uber", kind = "EXPENSE", range = "THIS_YEAR"), old.list().single())
+        old.save(SavedSearch("r", "Returns", kind = "REFUND"))
+        assertEquals(listOf("EXPENSE", "REFUND"), old.list().map { it.kind })
+    }
+
+    /** Slice 143: Transfers and Refunds are kept where an older app does not look (`kind_detail`), with `kind` ANY there and in the backup, and come back as they were. */
+    @Test
+    fun aSearchOfTransfersOrRefundsComesBackAsItWasAndAnOlderAppReadsAKindItKnows() {
+        store.save(SavedSearch("t", "Moves", kind = "TRANSFER")); store.save(SavedSearch("r", "Refunds", kind = "REFUND", text = "amazon")); store.save(s("e", "Cabs"))
+        assertEquals(listOf("EXPENSE", "TRANSFER", "REFUND"), listOf("e", "t", "r").map { id -> store.list().single { it.id == id }.kind })
+        val rows = db.schemaQueries.liveSavedSearches().executeAsList().associateBy { it.id }
+        assertEquals("ANY" to "TRANSFER", rows.getValue("t").kind to rows.getValue("t").kind_detail, "the kind an older app reads is ANY")
+        assertEquals("EXPENSE" to null, rows.getValue("e").kind to rows.getValue("e").kind_detail)
+        val clock = HlcClock("n"); val ledger = LedgerStore(db, clock) { 1L }
+        val data = BackupFile.decode(BackupFile.encode(BackupStore(db, clock, { 1L }, ledger, TemplateStore(db, clock) { 1L }, RecurringStore(db, clock, { 1L }, ledger)).export(), 1L)).second
+        assertEquals("ANY" to "TRANSFER", data.savedSearches.single { it.id == "t" }.let { it.kind to it.kindDetail }, "a backup too: an older app ignores kindDetail and reads ANY")
+        val fresh = ExpensesDb(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { ExpensesDb.Schema.create(it) })
+        val fl = LedgerStore(fresh, clock) { 1L }
+        BackupStore(fresh, clock, { 1L }, fl, TemplateStore(fresh, clock) { 1L }, RecurringStore(fresh, clock, { 1L }, fl)).restore(data)
+        assertEquals(store.list(), SavedSearchStore(fresh, clock) { 1L }.list())
+    }
 }

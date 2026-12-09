@@ -74,6 +74,10 @@ class SearchSumsTest {
             "no text, a month" to SearchQuery(fromMillis = m0, untilMillis = m1),
             "no text, expenses, the whole ledger" to SearchQuery(kind = "EXPENSE", fromMillis = a0, untilMillis = a1),
             "no text, one account (transfers in and out)" to SearchQuery(accountId = "cash", fromMillis = a0, untilMillis = a1),
+            // Slice 143: the Filters sheet's Transfers and Refunds, with and without one account
+            "no text, transfers" to SearchQuery(kind = "TRANSFER", fromMillis = a0, untilMillis = a1),
+            "no text, transfers of one account" to SearchQuery(kind = "TRANSFER", accountId = "bank", fromMillis = a0, untilMillis = a1),
+            "no text, refunds" to SearchQuery(kind = "REFUND", fromMillis = a0, untilMillis = a1),
             "no text, a category and an amount in rupees" to SearchQuery(categoryIds = listOf("Food"), minMinor = 10_000, maxMinor = 300_000, currency = "INR", fromMillis = a0, untilMillis = a1),
             "a tag" to SearchQuery(tag = "trip"),
             "a tag and words" to SearchQuery(text = "chai", tag = "trip"),

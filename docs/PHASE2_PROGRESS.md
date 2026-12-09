@@ -2688,3 +2688,44 @@ From the review of the 142 pictures (owner: go with the recommendations).
   | Reports scroll (untouched) | 3176; 31.1/81.5/159.2; 3, 0, 0, 141, 130, 79 | 2862; 33.0/114.1/229.1; 0, 78, 50, 66, 132, 120 |
 
   The base's runs 2 and 3 were quiet on every row, Reports included, which neither slice touches, so the differences follow the host, not the code. Runs 4 to 6 are comparable and show no consistent difference.
+
+## Slice 143: redesign 0.18, P7 Filters sheet (branch `redesign-0.18`; chip rows, Transfers and Refunds, "Show N entries")
+
+**Built.** Board `Filters.dc.html`, picture `06_Filters.png`; `docs/REDESIGN.md` §2 row 6, decisions 6 and 7.
+- **One sheet of chip rows** (36 dp pills drawn, 48 dp to touch; on = the accent, read as selected), as Activity's row: **Dates** (This month, Last month, This period, Last 30 days, This year, and the From/To days as before), **Kind** ("Type" before: Everything, Expenses, Income, **Transfers**, **Refunds**), **Account** (Any account and each account), **Category** (Any category, the five most used top-level categories, the chosen one, and **"More…"**, which opens the full list as before), **Tag** (Any tag, the first five, the chosen one, "More…"), **Amount** From/To. Header "Filters", **Clear all**, the cross.
+- **No Reset** (decision 7): its job in the test moved to Clear all.
+- **"Save this search"** stays a button with its name dialog (decision 6). The saved searches are listed at the foot of the sheet until Slice 144 moves them under the box.
+- **The button says "Show N entries"**, using the count from Slice 142's bounded totals: everything found, not the 100 listed. When the totals are skipped (no dates and too many to count) it says "Show 100+ entries". While counting, it shows the list's own number if the list holds everything.
+- **Transfers and Refunds** are kinds of their own. The search query passes the entry kind straight through (`kind = TRANSFER/REFUND`), so the list and the totals are the same statements as before. On Activity's row a chosen Transfers or Refunds shows as a chip with a cross (`search_active_chip_kind`); Expenses and Income stay the row's own switches.
+- **Saved searches and backups stay compatible.** A new column `saved_search.kind_detail` holds TRANSFER or REFUND, with `kind` left `ANY`. An older app, or an older app reading a backup (`kindDetail`, `docs/BACKUP_FORMAT.md`), finds a kind it knows and searches every kind. Searches saved before this read as they were. A kind or period this version does not know (from a newer backup) reads as "any" instead of failing. `SchemaUpgrade` adds the column. The schema snapshot `databases/1.db` was regenerated, and `SchemaFrom0106Test` names the column as the one addition.
+- At 200% text a chosen day and its cross wrap together (the cross used to drop onto a line of its own, seen in this slice's pictures).
+- Tags: kept `search_category`, `search_cat_*`, `search_tag`, `search_tag_*`, `filters_kind_any|expense|income`, `search_range_*`, `filters_range_THIS_PERIOD`, `search_account_*`, `save_search`, `filters_saved_*`, `filters_apply`, `filters_count`, `filters_clear`, `filters_close`, `search_date_*`. New: `filters_dates_month`, `filters_dates_last_month`, `filters_kind_transfer`, `filters_kind_refund`, `filters_cat_any|<id>`, `filters_tag_any|<tag>`, `search_active_chip_kind`. Gone: `filters_reset`.
+- Not as the board, my choices: "This period" and "Last 30 days" stay as date chips and there is no "Last 3 months" (no such period in the app yet); the board's "Pick dates" is the From/To buttons; Save is a button, not the board's checkbox (decision 6); the cross stays beside Clear all.
+
+**Tests (moved, not deleted).** `SearchFiltersUiTest.thePanelChangesTheResultsAtOnceItsButtonSaysHowManyAndResetAndClearAllWork` → `…AndClearAllWorks`: "Show N results" → "Show N entries", "Show results" → "Show entries", the Reset step → Clear all, plus an assertion that there is no Reset. In the same class, the 200% and two-pane tests: "Show 3 results" → "Show 3 entries". `SavedSearchUiTest`: the long press scrolls the saved search into view first, since saved searches moved to the foot of the sheet. `SchemaFrom0106Test`: `kind_detail` allowed as the one new column. New tests:
+- `UiS143FiltersSheetTest` (5): Transfers alone and the row's chip; Refunds; a category chip and More… choosing the same way, no Reset; 120 entries counted with dates and "100+" without; a saved search of transfers coming back with its kind.
+- `SavedSearchStoreTest` +2: Transfers and Refunds round-trip, and an older app or backup reads ANY; a database from before `kind_detail` keeps its searches through the upgrade.
+- `SearchSumsTest` +3 cases: transfers, transfers of one account, refunds.
+
+**Ran.**
+- `./gradlew check`: BUILD SUCCESSFUL.
+- iOS unit (`tools/ios_build.sh unit`): 43 of 43, TEST SUCCEEDED.
+- Host: `SavedSearchStoreTest` 8 of 8, `SearchSumsTest` 6 of 6.
+- UI, 18 classes on both APIs: UiS143FiltersSheetTest, SearchFiltersUiTest, SearchUiTest, SavedSearchUiTest, SearchDatesUiTest, SearchStartUiTest, UiS142ActivityTest, TagsUiTest, AccountPeriodUiTest, UxPolishUiTest, WidePaneUiTest, SearchBulkCategoryUiTest, MotionUiTest, AccessibilityUiTest, UiS7BackTest, KeyboardShortcutsUiTest, RecreateStressTest, TripModeUiTest.
+  - **API 34** (load 10–12): 151 of 154. **API 26** (load 5–10): 151 of 154. The same three tests failed on both:
+    - Two were my new tests expecting the wrong thing. With every kind on every date, the page is the start page, not a list. With no words and no dates, the count is not taken (Slice 142's bound). Both were corrected.
+    - The third was `SavedSearchUiTest`'s long press on a saved search at the moved foot of the sheet, now scrolled to first.
+  - After the fixes: UiS143FiltersSheetTest + SavedSearchUiTest 10 of 10 on API 34 and 10 of 10 on API 26. After the change to the date fields: SearchDatesUiTest + SearchFiltersUiTest + UiS143FiltersSheetTest 16 of 16 on each API.
+- Search A/B: not run. The search path is unchanged; only the kind name is passed through, and the existing kinds give the same statements.
+
+**Pictures**, in `expenses_builds/redesign_build/143/`:
+- `after/`: 16 configs, with Hide amounts. Five shots each: the sheet on opening, Transfers chosen, the foot (Amount, Save, button), "More…" categories, and Activity with the Transfers chip. The first two were retaken after the date fix.
+- `before/`: `51a5976` in light and dark 393 at 100%, light 360 at 200%, and Hide.
+- `montage/`.
+- I read: light 393 at 100%; light 360 at 200% (before and after the fix); dark 393 at 150%; dark 393 at 100% with Hide (the sheet shows no amounts; the count is not an amount); and the before set.
+- Seen, not changed:
+  - The sheet is the surface colour with its tonal tint, greyer than the board's white, as before this slice.
+  - In the picture ledger December has no transfers, so "Show 0 entries" then "No entries match" with Clear filters.
+
+**NOT verified.** A real phone (Android or iPhone); TalkBack (the chips' selected state and the button's text are read back by tests only); the iPhone view of the sheet (iOS unit tests only); a frame A/B of the sheet (not run).
+**Owner decisions.** 6: the Save button and its dialog are kept. 7: Reset is dropped and its test moved to Clear all.

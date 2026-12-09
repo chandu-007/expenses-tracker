@@ -113,16 +113,18 @@ class SearchFiltersUiTest {
     }
 
     @Test
-    fun thePanelChangesTheResultsAtOnceItsButtonSaysHowManyAndResetAndClearAllWork() {
+    fun thePanelChangesTheResultsAtOnceItsButtonSaysHowManyAndClearAllWorks() {
         seed(); openSearch(); openPanel()
-        waitTextOf("filters_count", "Show results") // nothing asked yet
-        tap("filters_kind_expense"); waitTextOf("filters_count", "Show 4 results")
-        tap("search_category"); tap("search_cat_Food"); waitTextOf("filters_count", "Show 3 results")
-        tap("search_account_Bank"); waitTextOf("filters_count", "Show 2 results")
-        // Reset puts the filters back as they were when the panel opened (none), Clear all takes every filter off
-        tap("filters_reset"); compose.waitUntil(10_000) { describe("search_filters_button") == "Filters" }; waitFor("search_hint")
-        tap("filters_kind_income"); waitTextOf("filters_count", "Show 0 results")
-        tap("filters_kind_expense"); tap("search_account_Cash"); waitTextOf("filters_count", "Show 2 results")
+        // Slice 143: the button says how many entries the search shows ("Show N entries", from Activity's totals; it said "Show N results")
+        waitTextOf("filters_count", "Show entries") // nothing asked yet
+        tap("filters_kind_expense"); waitTextOf("filters_count", "Show 4 entries")
+        tap("search_category"); tap("search_cat_Food"); waitTextOf("filters_count", "Show 3 entries")
+        tap("search_account_Bank"); waitTextOf("filters_count", "Show 2 entries")
+        // Clear all takes every filter off (owner decision 7: Reset is gone; what its step checked, the filters back to none, is Clear all's)
+        tap("filters_clear"); compose.waitUntil(10_000) { describe("search_filters_button") == "Filters" }; waitFor("search_hint")
+        assertTrue(!has("filters_reset"), "no Reset (owner decision 7)")
+        tap("filters_kind_income"); waitTextOf("filters_count", "Show 0 entries")
+        tap("filters_kind_expense"); tap("search_account_Cash"); waitTextOf("filters_count", "Show 2 entries")
         tap("filters_clear"); compose.waitUntil(10_000) { !has("search_filters_badge") }; waitFor("search_hint")
         tap("filters_kind_expense"); closePanel() // Apply keeps what is chosen
         waitFor("result_a"); waitFor("result_b")
@@ -178,7 +180,7 @@ class SearchFiltersUiTest {
         openPanel()
         listOf("filters_panel", "filters_apply", "filters_close", "filters_clear").forEach { node(it).assertIsDisplayed() }
         assertTrue(bounds("filters_apply").bottom <= bounds("filters_panel").bottom + 1f, "the Apply button is inside the panel")
-        tap("search_category"); tap("search_cat_Food"); waitTextOf("filters_count", "Show 3 results")
+        tap("search_category"); tap("search_cat_Food"); waitTextOf("filters_count", "Show 3 entries")
         closePanel(); waitFor("search_active_chip_category")
     }
 
@@ -194,7 +196,7 @@ class SearchFiltersUiTest {
         assertTrue(panel.width >= 300f * d, "and not a sliver, was ${panel.width / d} dp")
         assertTrue(panel.right <= bounds("wide_list_pane").right + 1f, "it stays inside the list pane")
         assertTrue(has("amount") && bounds("amount").left >= panel.right - 1f, "the open entry is beside it, not under it")
-        tap("search_category"); tap("search_cat_Food"); waitTextOf("filters_count", "Show 3 results")
+        tap("search_category"); tap("search_cat_Food"); waitTextOf("filters_count", "Show 3 entries")
         closePanel(); waitGone("filters_panel"); waitFor("search_active_chip_category"); assertTrue(has("amount"))
     }
 }

@@ -31,6 +31,7 @@ object SchemaUpgrade {
         if ("from_day" !in columns(driver, "saved_search")) run(driver, "ALTER TABLE saved_search ADD COLUMN from_day INTEGER")
         if ("to_day" !in columns(driver, "saved_search")) run(driver, "ALTER TABLE saved_search ADD COLUMN to_day INTEGER")
         if ("account_id" !in columns(driver, "saved_search")) run(driver, "ALTER TABLE saved_search ADD COLUMN account_id TEXT")
+        if ("kind_detail" !in columns(driver, "saved_search")) run(driver, "ALTER TABLE saved_search ADD COLUMN kind_detail TEXT")
         run(driver, "CREATE TABLE IF NOT EXISTS inbox (id TEXT NOT NULL PRIMARY KEY, source TEXT NOT NULL, sender TEXT NOT NULL, issuer TEXT NOT NULL, received_at INTEGER NOT NULL, direction TEXT NOT NULL, amount_minor INTEGER NOT NULL, currency TEXT NOT NULL, txn_date TEXT, reference TEXT, account_last4 TEXT, via_upi INTEGER NOT NULL DEFAULT 0, confidence TEXT NOT NULL, body TEXT, status TEXT NOT NULL DEFAULT 'PENDING', entry_id TEXT, fingerprint TEXT NOT NULL UNIQUE)")
         run(driver, "CREATE INDEX IF NOT EXISTS inbox_status ON inbox(status, received_at DESC)")
         run(driver, "CREATE TABLE IF NOT EXISTS capture_rule (id TEXT NOT NULL PRIMARY KEY, position INTEGER NOT NULL, pattern TEXT NOT NULL, category_id TEXT NOT NULL)")

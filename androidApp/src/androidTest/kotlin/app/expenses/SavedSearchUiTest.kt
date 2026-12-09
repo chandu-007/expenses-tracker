@@ -66,7 +66,8 @@ class SavedSearchUiTest {
     }
     /** The saved search's chip is among the filters, which the page has moved up past while the results were typed for: scroll to it. */
     private fun show(tag: String) { if (!has(tag)) runCatching { compose.onNodeWithTag("search_results", useUnmergedTree = true).performScrollToNode(hasTestTag(tag)) }; waitFor(tag) }
-    private fun hold(tag: String) { waitFor(tag); compose.onNodeWithTag(tag).performTouchInput { longClick() } }
+    // the saved searches sit at the foot of the sheet since Slice 143 (under Amount): brought into view before the press
+    private fun hold(tag: String) { waitFor(tag); runCatching { compose.onNodeWithTag(tag).performScrollTo() }; compose.onNodeWithTag(tag).performTouchInput { longClick() } }
     private fun type(tag: String, text: String) { waitFor(tag); compose.onNodeWithTag(tag, useUnmergedTree = true).performTextClearance(); compose.onNodeWithTag(tag, useUnmergedTree = true).performTextInput(text) }
     private fun <T> db(block: (AppContainer.Opened.Ok) -> T): T = runBlocking { container.write(block) }!!
     /** Presses [opener] again until what it opens ([expected], a menu item) is there: a press placed while the page is still moving up for the keyboard is lost (seen once in a long batch, with the menu never opening). */
