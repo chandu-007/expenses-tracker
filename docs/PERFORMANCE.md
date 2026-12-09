@@ -489,3 +489,13 @@ Gate: `PerformanceBudgetTest.theMerchantYearLineFor...` (common, middling, rare,
 ## CPU time next to the frame logger (Slice 141 follow-up)
 
 `FrameLogDriveTest` totals include the time a frame waits for the host: on a busy Mac the same build's Home fling p50 moved from 34 to 89 ms between two runs. `OpenCpuDriveTest` (androidTest, run alone, `-e reps 20`, `adb logcat -d -s CPUROW`) logs the main thread's CPU time, the process's CPU time and the wall time of Add open, Home to entry, To review open (30 waiting texts) and a scroll of To review, one line per repetition. A descheduled emulator counts as running, so medians still follow the host; compare the **minimum and the 10th percentile** of many repetitions, cold-booted and alternated between builds like the frame runs. Figures and what they showed: `docs/PHASE2_PROGRESS.md`, "Slice 141 follow-up".
+
+## Activity's totals (Slice 142, 2026-12-09): one aggregate, bounded
+
+Activity's summary line ("₹X out ₹Y in", "N entries") and the totals beside its days come from one aggregate statement over exactly the list's filter (`searchSums*` in `Schema.sq`, next to the list statements they copy; `SearchSums.kt`), counted after the list is shown, in the background, but **inside the one write lock**: a save asked meanwhile waits for it (the effect measured for the year line in Slice 139), and an open search counts again after every edit (`refresh`). The first, unbounded version read every match: a merchant in 10,985 of the 100,000 entries with no dates took **309 ms** on the API 26 emulator. So the totals are counted only when what they read is bounded, and are exact whenever they are shown:
+- words matching at most 1,500 entries (`SUMS_MAX_MATCHES`, a full-text count that stops at the cap) are counted whatever the dates;
+- otherwise a window of about a year or less (`NARROW_WINDOW_MS`) holding at most 5,000 entries (`SUMS_MAX_WINDOW_ROWS`, counted through the date index with the same stop) is walked;
+- a tag: its entries (which the list reads anyway) up to 5,000;
+- anything else (no dates, many matches; a whole ledger with no words): no totals. The page shows the list, "100+ entries" and a note to choose dates; when the list itself holds everything found (100 or fewer), its rows are the exact totals.
+
+Gate: `PerformanceBudgetTest.activityTotalsForACommonWordARareWordAndAMonthWithNoText` (100 ms phone budget for every case, the declined ones included, plus a save made right behind the totals). Host tests of every path and of the bound: `SearchSumsTest` (core/storage). Figures: `docs/PHASE2_PROGRESS.md`, Slice 142.
