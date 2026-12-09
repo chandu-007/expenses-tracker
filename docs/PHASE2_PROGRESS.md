@@ -2663,3 +2663,28 @@ From the review of the 142 pictures (owner: go with the recommendations).
 **Ran.** `./gradlew check` BUILD SUCCESSFUL. SearchUiTest, SearchFiltersUiTest, UiS142ActivityTest, SearchDatesUiTest, HomeBaseUiTest, PrivacyUiTest, UiS0LayoutTest: API 34 48 of 49 and API 26 48 of 49 on the first pass (host load 5 to 9). Both failures were `SearchFiltersUiTest.atTwoHundredPercent…`, whose oldest row is now below the fold. After moving it, SearchFiltersUiTest passes 8 of 8 on API 34 and 8 of 8 on API 26. Pictures retaken, all 16 configs including Hide: `expenses_builds/redesign_build/142/followup/` and `montage/followup_<config>.png`. I read light 393 100% with Hide (dates readable, every amount masked), light 360 200% (rows stacked, nothing cut), dark 360 150%, and light 393 100% (empty, All time, two panes). "Swiggy" now lists its November entries under "All time".
 
 **NOT verified.** A real phone; TalkBack; the iPhone (not built or run for this follow-up; shared Compose code only); the other screens that use `DayHeader` beyond Home and Activity were not photographed.
+
+**Rerun on `45c443b` before closing 142** (base `df8ccc6`; one emulator at a time; host load at each start in brackets).
+- UI, 57 classes: the 29 of the 142 run, plus every class that reads `day_total_` or Hide amounts: Bills, FixBalance, HomeOptionB, NoticePrivacy, Privacy, QuickAddWidget, Reports, UiFeat016SmartEntry, UiFeat016SpokenFor, UiS138DetailChange, UiS140ReviewPage, UiS141ReviewCard, UiS2Form, UiS3, UiS3AmountColour, UiS4, UiS5, UiS6Moments, UiS7HapticTable, UiS7Device, UiS8Widgets, UiS8WidgetData, UiS8Shortcuts, UiS8Device, WidgetDesign, WidgetEyeTap. A first list named the files `UiS7Test`/`UiS8Test`, which hold differently named classes; those 7 classes ran as a separate batch.
+  - **API 34** (load 6 to 26): 506 of 508. **API 26** (load 10 to 15): 503 of 505, 3 ignored (their own SDK conditions).
+  - On both, the two failures were the same:
+    - `UxPolishUiTest.searchWithNothingFoundSaysWhatToDoAndClearsOnTheButton`: the follow-up's own behaviour. "Clear the search" after words typed on the opening month now brings this month's list back, not the start page. The test is moved to check that: this month's entry is listed and the chip names the month. 1 of 1 on API 34 and 1 of 1 on API 26.
+    - `UiS7BackTest.backClosesTheMorePageThenTheScreenOpenedFromItAndEachBackIsOneStep` (the More page's Back): passes alone 2 of 2 on each API on `45c443b` and on `df8ccc6`. The whole class passes 7 of 7 twice on each build on API 34. In its 10-class batch it failed on `df8ccc6` too (92 of 93), and passed on `45c443b` (93 of 93). A flake that depends on the batch, present on the base; not a regression.
+- Search A/B (`tools/search_ab.py`, benchmark builds, 100,000 entries, API 34, 3 alternating rounds × 6, load 4 to 10), medians and ranges:
+  - Default (the box tapped, "Merchant 17" typed; the new build now searches every date as the base does): tab to first frame 42 (31–105) against 41 (31–125) ms; typed to results 271 (259–450) against 272 (262–406) ms. The month's list drawn 106 (67–305) ms after the tap.
+  - Month cleared first ("All time" chosen in the new build): 42 (34–99) against 42 (29–354); 274 (261–392) against 269 (258–433). Equal.
+- Home timing A/B (`docs/PERFORMANCE.md`: `PerformanceBudgetTest`, `RefreshBudgetTest`, `RefreshBudgetUncategorisedTest`, `HomeListTest` on API 26, cold-booted per run, base, new, new, base, base, new; load 4 to 12).
+  - With each build's own test APK, the new medians were higher, around 1.8 times, including queries this work did not touch ("recent 50", category totals). With the same test APK (`df8ccc6`'s) against both apps, so only the app differs: the median new/base ratio of 26 figures is 0.93 (0.45 to 3.27; the far ends are sub-millisecond figures). Home's own figures: save to new row and total 11.1 against 10.5 ms; rebuild after the row 44.6 against 37.9 ms; Uncategorised 11.7 against 10.6 and 38.9 against 33.4 ms. Equal within noise.
+  - [INFERENCE] The first difference comes from the new test APK: its added Activity case writes (a save behind the totals, an account) before the other cases run. Not investigated further.
+  - The same budget tests failed on both builds in every run: Refresh "rest settles" p95 70 to 93 ms against a 50 ms limit; the "upi zq" whole-ledger search about 350 ms against 200 ms; account balances. They passed 15 of 15 on a quiet host before, so the host is the cause, not either build.
+- Frame A/B (`FrameLogDriveTest`, 6 cold boots alternating, API 34, load 4 to 13; the base test APK carries the same "Activity open" row, not committed). Frames; p50/p90/p99 ms; frames over 100 ms per run:
+
+  | Interaction | Base | New |
+  |---|---|---|
+  | Home fling | 1804; 38.4/384.4/1055.7; 49, 49, 46, 155, 142, 134 | 1782; 47.2/459.8/1336.8; 46, 98, 65, 85, 146, 130 |
+  | Home to entry | 586; 18.4/36.8/383.6; 2, 1, 3, 4, 4, 6 | 654; 20.5/41.0/426.3; 1, 4, 4, 3, 6, 6 |
+  | Activity open | 411; 17.5/34.7/260.0; 0, 1, 0, 6, 6, 4 | 351; 20.8/72.5/279.0; 1, 4, 4, 5, 6, 3 |
+  | Search results scroll | 1169; 55.6/215.9/359.2; 12, 13, 18, 80, 78, 79 | 1133; 48.5/266.4/513.0; 33, 70, 43, 55, 72, 86 |
+  | Reports scroll (untouched) | 3176; 31.1/81.5/159.2; 3, 0, 0, 141, 130, 79 | 2862; 33.0/114.1/229.1; 0, 78, 50, 66, 132, 120 |
+
+  The base's runs 2 and 3 were quiet on every row, Reports included, which neither slice touches, so the differences follow the host, not the code. Runs 4 to 6 are comparable and show no consistent difference.
