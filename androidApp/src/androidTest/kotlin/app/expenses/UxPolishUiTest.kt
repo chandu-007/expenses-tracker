@@ -199,7 +199,8 @@ class UxPolishUiTest {
         launch(); tap("open_search"); waitFor("search_text")
         compose.onNodeWithTag("search_text", useUnmergedTree = true).performTextInput("zzzqqq")
         waitFor("search_none"); compose.onNodeWithTag("search_none", useUnmergedTree = true).assertTextContains("No entries match", substring = true)
-        tap("search_none_clear"); waitFor("search_hint")
+        // the words had taken the month the tab opened on off (Slice 142 follow-up): clearing them brings this month's list back, not the start page
+        tap("search_none_clear"); waitFor("result_a"); compose.onNodeWithTag("search_chip_month", useUnmergedTree = true).assertTextContains(java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH))
     }
 
     @Test
