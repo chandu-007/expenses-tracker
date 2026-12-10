@@ -258,15 +258,18 @@ fun StackedBreakdown(slices: List<Slice>, picked: String?, onPick: (String?) -> 
     val all = top + if (rest > 0) listOf(Slice("others", "Others", rest, MaterialTheme.colorScheme.outline, money(restMinor), restMinor)) else emptyList()
     val hide = LocalHideAmounts.current
     var table by rememberSaveable { mutableStateOf(false) }
+    // the tap handler lives as long as the parts do: it reads the part touched now, not the one when it was made (else a second touch could not clear it)
+    val current = androidx.compose.runtime.rememberUpdatedState(picked)
     val gap = 2.dp
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().standardCard().padding(horizontal = 16.dp, vertical = 8.dp).testTag("breakdown")) {
-        // the label over the bar (owner, 147 follow-up): the biggest part and its share on the left, the total on the right; under 200% text the total wraps under it. A screen reader reaches it after the
+        // the label over the bar (owner, 147 follow-up): the part touched (else the biggest) and its share on the left, the total on the right; under 200% text the total wraps under it. A screen reader reaches it after the
         // bar, so the sentence is still heard first (it says the same)
         androidx.compose.foundation.layout.FlowRow(
             Modifier.fillMaxWidth().padding(top = 8.dp).semantics { traversalIndex = 1f }.testTag("breakdown_label"),
             horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            val first = all.first()
+            // the part touched on the bar, or the biggest when none is (147 follow-up, owner)
+            val first = all.firstOrNull { it.key == picked } ?: all.first()
             Text("${first.name} ${shareText(first.share)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 12.dp).testTag("breakdown_label_top"))
             WholeText(total, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.testTag("breakdown_label_total"))
         }
@@ -281,7 +284,7 @@ fun StackedBreakdown(slices: List<Slice>, picked: String?, onPick: (String?) -> 
                     var acc = 0f
                     for (s in all) {
                         acc += (if (hide) 1f else s.share.toFloat()) / total * size.width
-                        if (o.x <= acc) { onPick(if (picked == s.key) null else s.key); break }
+                        if (o.x <= acc) { onPick(if (current.value == s.key) null else s.key); break }
                     }
                 }
             },

@@ -29,6 +29,13 @@ class SpokenForTest {
         assertEquals("₹2,100.00 of what's left is already spoken for by 3 bills due", SpokenFor.line(r, money))
     }
 
+    @Test fun theBudgetTileIsAFigureAndAFewWordsForEachCase() {
+        // owner decision 12: "₹1,448 held for 2 bills due"; over the limit the bills only add to what is over; with no amount there is no figure to show
+        assertEquals("₹1,448.00" to "held for 2 bills due", SpokenFor.tile(SpokenFor.compute(1_000_000, listOf(due("Mobile", 948, 28), due("Netflix", 500, 25)), end)!!, money))
+        assertEquals("₹600.00" to "1 bill still due", SpokenFor.tile(SpokenFor.compute(-10_000, listOf(due("Mobile", 600, 28)), end)!!, money))
+        assertEquals("" to "1 bill due, no amount yet", SpokenFor.tile(SpokenFor.compute(1_000_000, listOf(unknown("Power", 26)), end)!!, money))
+    }
+
     @Test fun oneBillSaysBill() {
         val r = SpokenFor.compute(1_000_000, listOf(due("Rent", 1_800, 30)), end)!!
         assertEquals("₹1,800.00 of what's left is already spoken for by 1 bill due", SpokenFor.line(r, money))

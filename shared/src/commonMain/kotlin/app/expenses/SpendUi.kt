@@ -145,7 +145,7 @@ fun waitingSummary(ok: AppContainer.Opened.Ok, inr: Currency): WaitingUi {
 }
 
 /** N-18: the "already spoken for" line ([app.expenses.core.domain.SpokenFor.line], exact amounts) and the bills behind it, for the list a tap on the line opens. */
-data class SpokenForUi(val line: String, val items: List<SpokenItemUi>)
+data class SpokenForUi(val line: String, val items: List<SpokenItemUi>, val figure: String = "", val words: String = "")
 
 /** One bill or repeating expense still due: its name, amount ("₹600.00") and due day ("28 Nov"). */
 data class SpokenItemUi(val name: String, val amount: String, val due: String)

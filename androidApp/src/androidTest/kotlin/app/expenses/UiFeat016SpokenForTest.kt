@@ -85,7 +85,9 @@ class UiFeat016SpokenForTest {
         compose.waitUntil(10_000) { !has("spoken_for_list") }
         tap("budget_summary")
         waitFor("spoken_for_budget")
-        assertEquals("₹2,100.00 of what's left is already spoken for by 2 bills due", textOf("spoken_for_budget"))
+        assertEquals("₹2,100.00 of what's left is already spoken for by 2 bills due", textOf("spoken_for_budget"), "the tile (decision 12, Slice 148) still says the whole sentence")
+        tap("spoken_for_budget"); waitFor("spoken_for_row_1") // and the tile lists the bills, as the line did
+        tap("spoken_for_close")
     }
 
     @Test

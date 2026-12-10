@@ -150,14 +150,14 @@ class UiS5Test {
     }
 
     @Test
-    fun theBudgetScreenOpensOnARingAndTheLimitsWithTheirWordsAndFoldsTheRest() {
+    fun theBudgetScreenOpensOnItsHeroAndTheLimitsWithTheirWordsAndFoldsTheRest() {
         limit(50_000); limit(2_000, "Food"); spend("a", 500, "Food"); launch()
         tap("budget_summary"); waitFor("budget_ring")
-        assertTrue(has("budget_pace_word") && has("budget_overall_note") && has("safe_to_spend"), "the ring, the word and the sentence")
+        assertTrue(has("budget_pace_word") && has("budget_overall_note") && has("safe_to_spend"), "the bar (the tag kept from the ring), the word and the a-day tile")
         assertEquals("₹49,500.00 left of ₹50,000.00", textOf("budget_overall_note"))
         waitFor("budget_row_Food"); assertTrue(textOf("budget_row_word_Food").isNotEmpty())
         assertFalse(has("budget_row_Groceries"), "categories without a limit are folded")
-        assertTrue(texts("budget_no_limit_toggle").joinToString(" ").contains("more categories have no limit"), texts("budget_no_limit_toggle").toString())
+        assertTrue(texts("budget_no_limit_toggle").joinToString(" ").contains("categories have no limit") && texts("budget_no_limit_toggle").joinToString(" ").contains("Set a limit"), texts("budget_no_limit_toggle").toString())
         tap("budget_no_limit_toggle"); waitFor("budget_row_Groceries")
         assertFalse(has("period_monthly") || has("budget_rollover"), "the period and carry over are behind the pencil")
         tap("budget_settings"); waitFor("period_monthly"); assertTrue(has("budget_rollover") && has("period_range"))

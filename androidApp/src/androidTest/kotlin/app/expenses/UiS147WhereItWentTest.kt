@@ -71,6 +71,10 @@ class UiS147WhereItWentTest {
         node("breakdown_Fun").performTouchInput { click() }
         compose.waitUntil(5_000) { node("breakdown_Fun").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == true }
         assertEquals(false, node("breakdown_Food").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected), "one part at a time")
+        assertEquals(listOf("Fun 30%"), texts("breakdown_label_top"), "the label names the part touched")
+        node("breakdown_Fun").performTouchInput { click() }
+        compose.waitUntil(5_000) { node("breakdown_Fun").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == false }
+        assertEquals(listOf("Food 70%"), texts("breakdown_label_top"), "touched again, it clears and the label is back on the biggest")
         scenario!!.close()
         runBlocking { container.write { it.templates.putSetting("hide_amounts", "1") } }
         openReports(); waitFor("breakdown_Fun"); compose.waitForIdle()

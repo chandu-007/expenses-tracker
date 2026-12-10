@@ -1,5 +1,10 @@
 package app.expenses.ui
 
+import app.expenses.core.domain.PaceMath
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.lazy.itemsIndexed
 import app.expenses.core.domain.BaseCurrency
 import app.expenses.core.domain.symbolOrCode
 import androidx.compose.foundation.clickable
@@ -141,6 +146,14 @@ private fun SpokenForDialog(ui: app.expenses.SpokenForUi, onClose: () -> Unit) {
     )
 }
 
+/** How much a limit needs looking at, for the order of the rows: over 4, ahead 3, a little ahead 2, on pace 1, well under 0. */
+private fun attention(line: BudgetLineUi, elapsed: Float): Int = when (line.pace) {
+    PaceLevel.OVER -> 4
+    PaceLevel.AHEAD -> 3
+    PaceLevel.A_LITTLE_AHEAD -> 2
+    PaceLevel.EARLY, PaceLevel.ON_PACE -> if (PaceMath.isWellUnder(line.percent / 100f, elapsed)) 0 else 1
+}
+
 private val WEEKDAYS = listOf(
     DayOfWeek.MONDAY to "Mon", DayOfWeek.TUESDAY to "Tue", DayOfWeek.WEDNESDAY to "Wed", DayOfWeek.THURSDAY to "Thu",
     DayOfWeek.FRIDAY to "Fri", DayOfWeek.SATURDAY to "Sat", DayOfWeek.SUNDAY to "Sun",
@@ -175,7 +188,8 @@ fun BudgetScreen(
         )
     }
     if (settings) BudgetSettingsDialog(budget, onSetPeriod, onShiftStartDay, onShiftCustomDays, onRollover) { settings = false }
-    val withLimit = budget.categories.filter { it.limit != null }
+    // the limits that need attention first (board): over, then ahead of pace, then on pace, then well under; within each the most used first. A sort of what is held, no query
+    val withLimit = budget.categories.filter { it.limit != null }.sortedWith(compareByDescending<BudgetLineUi> { attention(it, budget.elapsed) }.thenByDescending { it.percent })
     val withoutLimit = budget.categories.filter { it.limit == null }
     Scaffold(topBar = {
         ScreenHeader("Budget", onBack, "budget_back", actions = {
@@ -184,36 +198,51 @@ fun BudgetScreen(
             }
         })
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("budget_list"), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "tip") { TipSlot("budget") }
-            item(key = "ring") { BudgetRingCard(budget, spokenFor, onClick = { editingOverall = true }) }
+            item(key = "ring") { BudgetHero(budget, spokenFor, onClick = { editingOverall = true }) }
             item(key = "limits_title") {
-                Text("LIMITS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() })
+                // board: "Category limits", and at the right what the line on each bar means
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Category limits", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f).semantics { heading() }.testTag("budget_limits_title"))
+                    if (withLimit.isNotEmpty()) Text("| marks today", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = "The line on each bar marks today" })
+                }
                 if (withLimit.isEmpty()) Text(
                     if (budget.overall.limit == null) "Set a limit for everything above, or for one category below." else "No category has a limit yet. Pick one below to give it a limit of its own.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("budget_no_limits_hint"),
                 )
             }
-            items(withLimit, key = { "l" + (it.categoryId ?: "") }) { line ->
-                LimitRow(line, budget.elapsed, onClick = { editing = line.categoryId })
-                HorizontalDivider(Modifier.padding(start = 68.dp))
+            // one card of rows (board), the ones that need attention first
+            itemsIndexed(withLimit, key = { _, it -> "l" + (it.categoryId ?: "") }) { i, line ->
+                LimitRow(line, budget.elapsed, CardPos.of(i == 0, i == withLimit.lastIndex), onClick = { editing = line.categoryId })
             }
             if (withoutLimit.isNotEmpty()) item(key = "no_limit_toggle") {
                 val n = withoutLimit.size
+                // board: a dashed button, "19 categories have no limit · Set a limit"; it opens the list of them, where each one is the way to set its limit
+                val dash = MaterialTheme.colorScheme.outline
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clip(Radius.M).clickable(onClickLabel = if (showNoLimit) "Hide them" else "Show them") { showNoLimit = !showNoLimit }
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 14.dp, vertical = 12.dp).testTag("budget_no_limit_toggle"),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clip(Radius.M)
+                        .drawBehind {
+                            val stroke = 1.dp.toPx(); val r = 20.dp.toPx()
+                            drawRoundRect(dash, topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2), size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+                        }
+                        .clickable(onClickLabel = if (showNoLimit) "Hide them" else "Show them") { showNoLimit = !showNoLimit }
+                        .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp).testTag("budget_no_limit_toggle"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(if (showNoLimit) "Categories without a limit" else if (n == 1) "1 more category has no limit" else "$n more categories have no limit", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text(if (showNoLimit) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (showNoLimit) "Categories without a limit" else if (n == 1) "1 category has no limit" else "$n categories have no limit", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!showNoLimit) Text("· Set a limit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (showNoLimit) Text("Hide", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
             }
             if (showNoLimit) items(withoutLimit, key = { "n" + (it.categoryId ?: "") }) { line ->
-                Row(Modifier.fillMaxWidth().clickable { editing = line.categoryId }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("budget_row_${line.categoryId ?: "overall"}"), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Set a limit") { editing = line.categoryId }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag("budget_row_${line.categoryId ?: "overall"}"), verticalAlignment = Alignment.CenterVertically) {
                     CategoryAvatar(line.name, line.name, Modifier.padding(end = 12.dp), size = 32.dp)
                     Text(line.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Text("No limit", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Set a limit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
                 HorizontalDivider(Modifier.padding(start = 60.dp))
             }
@@ -222,100 +251,115 @@ fun BudgetScreen(
 }
 
 /**
- * The top of the Budget screen (UI S5): a ring of how much of the limit is used with a tick where "today" is, the amount left in its middle, the state in words and the one sentence. The ring is drawn
- * in the draw phase from one animated value; while Hide amounts is on it is not drawn (its sweep would show the figure). Without an overall limit it is a short invitation to set one. Tapping it
- * opens the limit of everything (`budget_row_overall`).
+ * The top of the Budget screen (board Budget, Slice 148; Home's hero style): "November · 8 days to go" with the status chip, the figure left (46 sp, whole units; the node says the exact
+ * "₹49,500.00 left of ₹50,000.00"), "of ₹75,000 · ₹49,305 spent", the pace bar with "today" over its tick, and two tiles: what can be spent a day ("₹3,031 / a day keeps you on pace"; the node keeps the
+ * whole sentence) and what the bills still due take (owner decision 12: "₹1,448 / held for 2 bills due"; the node keeps N-18's sentence and a tap lists the bills). Hide amounts masks every figure and
+ * the bar loses its length ([AnimatedBudgetBar]). Without an overall limit it is a short invitation to set one. Tapping the card opens the limit of everything (`budget_row_overall`).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BudgetRingCard(budget: BudgetUi, spokenFor: app.expenses.SpokenForUi?, onClick: () -> Unit) {
+private fun BudgetHero(budget: BudgetUi, spokenFor: app.expenses.SpokenForUi?, onClick: () -> Unit) {
     val overall = budget.overall
-    val hide = LocalHideAmounts.current
-    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.4f
+    val large = isLargeText()
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().clip(Radius.L).background(MaterialTheme.colorScheme.surfaceContainerLow).border(androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), Radius.L)
-            .clickable(onClickLabel = "Change the limit", onClick = onClick).padding(16.dp).testTag("budget_row_overall"),
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().standardCard()
+            .clickable(onClickLabel = "Change the limit", onClick = onClick).padding(horizontal = 20.dp, vertical = 16.dp).testTag("budget_row_overall"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (overall.limit == null) {
             Text("No limit for everything yet", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("budget_ring_empty"))
-            Text("Pick one amount for ${budget.periodName} and see what is left, and what you can spend a day.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Pick one amount for ${budget.periodName} and see what is left, and what you can spend a day.", style = MaterialTheme.typography.bodyMedium, color = quiet)
             Text("Set a limit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             return@Column
         }
-        val reduce = LocalReduceMotion.current
-        val fill by androidx.compose.animation.core.animateFloatAsState((overall.percent / 100f).coerceIn(0f, 1f), Motion.tweenOrSnap(reduce, Motion.STANDARD), label = "budget_ring")
-        val color by androidx.compose.animation.animateColorAsState(paceColor(overall.pace), Motion.tweenOrSnap(reduce, Motion.STANDARD), label = "budget_ring_color")
-        val track = MaterialTheme.colorScheme.surface
-        val tick = MaterialTheme.colorScheme.onSurface
-        val amount = overall.note.substringBeforeLast(' ')
-        val word = overall.note.substringAfterLast(' ')
+        val over = overall.pace == PaceLevel.OVER
+        // the period by name for a calendar month ("November"), else its days; then how long is left
+        val name = (budget.period as? BudgetPeriod.Monthly)?.takeIf { it.startDay == 1 }?.let { app.expenses.formatDate(app.expenses.todayLocal(), "MMMM") } ?: budget.range
+        val left = if (budget.periodDays <= 0) "" else if (budget.daysLeft <= 1) " · last day" else " · ${budget.daysLeft} days to go"
+        val top: @Composable () -> Unit = { Text(name + left, style = MaterialTheme.typography.labelLarge, color = quiet, modifier = Modifier.testTag("budget_range_line")) }
+        if (large) { top(); StatusChip(overall, "budget_pace_word", elapsed = budget.elapsed) }
+        else Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { top() }; StatusChip(overall, "budget_pace_word", elapsed = budget.elapsed) }
         val exact = privately(overall.note + " of " + overall.limit)
-        val ringBox: @Composable () -> Unit = {
-            Box(Modifier.size(136.dp).testTag("budget_ring"), contentAlignment = Alignment.Center) {
-                if (!hide) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val stroke = 14.dp.toPx()
-                    val inset = stroke / 2 + 4.dp.toPx()
-                    val arc = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset)
-                    drawArc(track, 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), arc, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-                    if (fill > 0f) drawArc(color, -90f, 360f * fill, false, androidx.compose.ui.geometry.Offset(inset, inset), arc, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                    // "today": a short line across the ring at the share of the period gone
-                    val a = (-90.0 + 360.0 * budget.elapsed.coerceIn(0f, 1f)) * kotlin.math.PI / 180.0
-                    val r = arc.width / 2f
-                    val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                    val inner = r - stroke * 0.8f
-                    val outer = r + stroke * 0.8f
-                    drawLine(tick.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(c.x + (kotlin.math.cos(a) * inner).toFloat(), c.y + (kotlin.math.sin(a) * inner).toFloat()), androidx.compose.ui.geometry.Offset(c.x + (kotlin.math.cos(a) * outer).toFloat(), c.y + (kotlin.math.sin(a) * outer).toFloat()), strokeWidth = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        Row(Modifier.testTag("budget_overall_note").clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(exact) }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RollingAmount(overall.note.removeSuffix(" left").removeSuffix(" over"), color = if (over) Signal.over else MaterialTheme.colorScheme.onSurface, whole = true)
+            Text(if (over) "over" else "left", style = MaterialTheme.typography.titleMedium, color = if (over) Signal.over else quiet, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        val ofSaid = privately("of ${overall.limit} · ${overall.spent} spent")
+        Text("of " + overall.limit.wholeAmounts() + " · " + overall.spent.wholeAmounts() + " spent", style = MaterialTheme.typography.bodyMedium, color = quiet,
+            modifier = Modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(ofSaid) })
+        var table by rememberSaveable { mutableStateOf(false) }
+        Box(Modifier.testTag("budget_ring")) { AnimatedBudgetBar(overall, Modifier.height(8.dp).clip(Radius.Full), elapsed = budget.elapsed, todayLabel = true, onTable = { table = true }, onTap = onClick, tapLabel = "Change the limit") }
+        if (table) PaceTableDialog(overall, budget) { table = false }
+        val perDay = budget.perDay
+        val tiles: @Composable (Modifier) -> Unit = { m ->
+            if (perDay != null) {
+                val days = "${budget.daysLeft} ${if (budget.daysLeft == 1) "day" else "days"}"
+                val sentence = when {
+                    budget.billsUseItAll -> "Bills still to come (${budget.upcoming}) use up what is left of your limit."
+                    budget.upcoming != null -> "After ${budget.upcoming} of repeating bills still to come, you can spend about $perDay a day for the $days left."
+                    else -> "You can spend about $perDay a day for the $days left. Repeating expenses without a fixed amount are not counted."
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 24.dp).testTag("budget_overall_note").clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(exact) }) {
-                    Text(amount.wholeAmounts(), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, autoSize = amountFit(22), color = if (overall.pace == PaceLevel.OVER) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                    Text(word, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val said = privately(sentence)
+                Column(m.clip(Radius.S).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp).testTag("safe_to_spend").clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(said) }) {
+                    if (budget.billsUseItAll) Text("Bills still to come use what is left", style = MaterialTheme.typography.bodySmall, color = quiet)
+                    else {
+                        MoneyText(perDay.wholeAmounts(), style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = if (over) Signal.over else MaterialTheme.colorScheme.onSurface)
+                        Text(if (over) "a day, the limit is passed" else "a day keeps you on pace", style = MaterialTheme.typography.bodySmall, color = quiet)
+                    }
                 }
             }
+            spokenFor?.let { SpokenForTile(it, "spoken_for_budget", m) }
         }
-        val words: @Composable (Modifier) -> Unit = { mod ->
-            Column(mod, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusChip(overall, "budget_pace_word", elapsed = budget.elapsed)
-                if (budget.perDay != null) {
-                    val days = "${budget.daysLeft} ${if (budget.daysLeft == 1) "day" else "days"}"
-                    Text(
-                        when {
-                            budget.billsUseItAll -> "Bills still to come (${budget.upcoming}) use up what is left of your limit."
-                            budget.upcoming != null -> "After ${budget.upcoming} of repeating bills still to come, you can spend about ${budget.perDay} a day for the $days left."
-                            else -> "You can spend about ${budget.perDay} a day for the $days left. Repeating expenses without a fixed amount are not counted."
-                        },
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("safe_to_spend"),
-                    )
-                }
-                spokenFor?.let { SpokenForLine(it, "spoken_for_budget") }
-
-                Text(overall.spent.wholeAmounts() + " of " + overall.limit.wholeAmounts() + " · " + budget.range, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("budget_range_line"))
-            }
-        }
-        if (stacked) { Box(Modifier.align(Alignment.CenterHorizontally)) { ringBox() }; words(Modifier.fillMaxWidth()) }
-        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) { ringBox(); words(Modifier.weight(1f)) }
+        if (large) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { tiles(Modifier.fillMaxWidth()) }
+        else Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { tiles(Modifier.weight(1f).fillMaxHeight()) }
     }
 }
 
-/** One limit as a row (UI S5): the category's tile, "spent of limit", the bar with its tick for today and the state in words with what is left. */
+/** Owner decision 12: the bills still due as a tile, "₹1,448" over "held for 2 bills due"; the node says N-18's whole sentence (exact) and a tap lists the bills. */
 @Composable
-private fun LimitRow(line: BudgetLineUi, elapsed: Float, onClick: () -> Unit) {
-    val hide = LocalHideAmounts.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("budget_row_${line.categoryId ?: "overall"}"), verticalAlignment = Alignment.Top) {
-        CategoryAvatar(line.name, line.name, Modifier.padding(end = 12.dp, top = 2.dp), size = 40.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // from 140% text the name has a line to itself: beside "₹906.00 of ₹15,000.00" it had room for two letters
-            if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.4f) Column {
-                Text(line.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
-                Text("${line.spent} of ${line.limit}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(line.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 2)
-                Text("${line.spent} of ${line.limit}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
-            }
-            AnimatedBudgetBar(line, Modifier.height(6.dp).clip(RoundedCornerShape(50)), elapsed = elapsed)
-            Row(Modifier.fillMaxWidth()) {
-                StatusChip(line, "budget_row_word_${line.categoryId}", elapsed = elapsed, style = MaterialTheme.typography.labelMedium)
-                if (line.pace != PaceLevel.OVER) Text(" · ${line.note}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun SpokenForTile(ui: app.expenses.SpokenForUi, tag: String, modifier: Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val exact = privately(ui.line)
+    Column(
+        modifier.clip(Radius.S).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "Show the bills") { open = true }.padding(12.dp).testTag(tag)
+            .clearAndSetSemantics {
+                text = androidx.compose.ui.text.AnnotatedString(exact)
+                role = androidx.compose.ui.semantics.Role.Button
+                onClick("Show the bills") { open = true; true }
+            },
+    ) {
+        if (ui.figure.isNotEmpty()) MoneyText(ui.figure.wholeAmounts(), style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+        Text(ui.words, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (open) SpokenForDialog(ui) { open = false }
+}
+
+/**
+ * One limit as a row of the card (board Budget, Slice 148): the category's tile, the name with its status chip at the right ("Over by ₹649", "On pace"), the 8 dp bar with its tick for today, and under
+ * it "₹9,649 of ₹9,000" with what is left ("₹3,285 left", "Nothing left") at the right.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LimitRow(line: BudgetLineUi, elapsed: Float, pos: CardPos, onClick: () -> Unit) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.entryCardClip(pos)) {
+        Row(Modifier.fillMaxWidth().entryCardFill(pos).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp).testTag("budget_row_${line.categoryId ?: "overall"}"), verticalAlignment = Alignment.Top) {
+            CategoryAvatar(line.name, line.name, Modifier.padding(end = 12.dp, top = 2.dp), size = 40.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(line.name, style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 2, modifier = Modifier.padding(end = 8.dp))
+                    StatusChip(line, "budget_row_word_${line.categoryId}", elapsed = elapsed, style = MaterialTheme.typography.labelMedium)
+                }
+                AnimatedBudgetBar(line, Modifier.height(8.dp).clip(Radius.Full), elapsed = elapsed)
+                val spentSaid = privately("${line.spent} of ${line.limit}")
+                val leftSaid = if (line.pace == PaceLevel.OVER) "Nothing left" else privately(line.note)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${line.spent.wholeAmounts()} of ${line.limit.orEmpty().wholeAmounts()}", style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.padding(end = 8.dp)
+                        .clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(spentSaid) })
+                    Text(if (line.pace == PaceLevel.OVER) "Nothing left" else line.note.wholeAmounts(), style = MaterialTheme.typography.bodySmall, color = quiet,
+                        modifier = Modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(leftSaid) })
+                }
             }
         }
     }

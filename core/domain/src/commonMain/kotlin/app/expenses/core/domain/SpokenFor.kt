@@ -51,6 +51,16 @@ object SpokenFor {
      * (", plus 1 with no amount yet"); with only such bills, "1 bill due has no amount yet". [cardBillsNote] adds " (card bills not included)" when the Home banner beside the line
      * counts a card's bill (this line leaves card bills out on purpose: paying a card is a transfer, not spending).
      */
+    /**
+     * The Budget screen's tile (owner decision 12, Slice 148): a figure and its few words, "₹1,448" over "held for 2 bills due"; over the limit "2 bills still due"; with no amount known, no figure and
+     * "1 bill due, no amount yet". The whole sentence ([line]) stays what a screen reader hears.
+     */
+    fun tile(r: Result, money: (Long) -> String): Pair<String, String> = when {
+        r.items.isEmpty() -> "" to "${bills(r.noAmount.size)} due, no amount yet"
+        r.overBudget -> money(r.totalMinor) to "${bills(r.count)} still due"
+        else -> money(r.totalMinor) to "held for ${bills(r.count)} due"
+    }
+
     fun line(r: Result, money: (Long) -> String, cardBillsNote: Boolean = false): String {
         val unknown = r.noAmount.size
         val body = when {

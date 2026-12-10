@@ -1682,7 +1682,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         val day = DatePattern("d MMM")
         // "card bills not included" only where the banner beside this line counts a card's bill (weekAhead set the count in the same refresh)
         val line = app.expenses.core.domain.SpokenFor.line(r, money, cardBillsNote = weekCardBills > 0)
-        return SpokenForUi(line, r.listed.map { SpokenItemUi(it.name, it.amountMinor?.let(money) ?: "amount not known", day.format(it.due) + if (it.due < today) ", overdue" else "") })
+        val (figure, words) = app.expenses.core.domain.SpokenFor.tile(r, money)
+        return SpokenForUi(line, r.listed.map { SpokenItemUi(it.name, it.amountMinor?.let(money) ?: "amount not known", day.format(it.due) + if (it.due < today) ", overdue" else "") }, figure, words)
     }
 
     /** How many card bills the home banner counted at its last refresh (a tracked card bill or a card with something left on its statement, within the week); see [weekAhead]. */

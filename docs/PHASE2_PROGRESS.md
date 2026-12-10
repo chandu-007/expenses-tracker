@@ -2982,3 +2982,58 @@ From the owner's approval of 147 ("with the label on the bar").
 - UiS147WhereItWent + ReportsUi + UiS4 + PrivacyUi: **API 34 33 of 33**, **API 26 33 of 33** (load 9 to 16).
 - iOS not run (shared code changed; the iPhone was in another worker's use).
 - Pictures, in `expenses_builds/redesign_build/147/followup/` (`shots/` 16 configs with Hide, `montage/`). I read light 393 at 100%, light 360 at 200% with Hide, and dark 360 at 200%. The label fits on one line in each, and under Hide the bar is empty and the share stays.
+
+**The label follows the part touched (owner, after the follow-up's pictures).** In 47c (Food touched) the label still said "Bills 56%". Now it names the part touched ("Food 9%") and goes back to the biggest when the touch is cleared.
+- **Found and fixed with it:** a second touch on the same part did not clear it. The bar's tap handler kept the part touched when it was made (keyed to the parts only), so it always set the part again. It now reads the current one (`rememberUpdatedState`). The 147 test did not touch a part twice; the new assertion caught it.
+- `UiS147WhereItWentTest`: after a touch on Fun the label is "Fun 30%"; a second touch clears it (not selected) and the label is "Food 70%" again.
+- Ran with Slice 148's final build (below): UiS147WhereItWentTest passed on API 34 and API 26, within the 223 of 223 there. The label pictures (47c, "Food 9%" with Food touched) are in `expenses_builds/redesign_build/148/after/` (16 configs).
+- iOS unit on the follow-up as pushed (`5bb4304`), once the iPhone was free: 43 of 43, TEST SUCCEEDED.
+
+## Slice 148: redesign 0.18, P9 Budget (branch `redesign-0.18`; hero, two tiles, limits by attention, "Set a limit")
+
+**Built.** Board `Budget.dc.html`, `docs/REDESIGN.md` §2 row 8, owner decision 12, survey R4 (`p018_survey_b.md`).
+- **The hero** (`BudgetHero`, replacing the ring card; Home's hero style, the card colour with the hairline):
+  - "December · 22 days to go" (`budget_range_line`) with the status chip (`budget_pace_word`) at the right. The period is named for a calendar month, and a period from another start day shows its days ("25 Nov – 24 Dec").
+  - The figure left, 46 sp in whole units, with "left" (or "over" in red). The node says the exact "₹49,500.00 left of ₹50,000.00" (`budget_overall_note`).
+  - "of ₹75,000 · ₹43,386 spent", then the 8 dp pace bar with "today" over its tick. Long press gives the table, as on Home. The bar keeps the ring's tag `budget_ring`.
+  - **Two tiles:** "₹1,371 / a day keeps you on pace" (`safe_to_spend`; the node keeps the whole sentence, "After ₹3,000.00 of repeating bills still to come, you can spend about …") and **decision 12** "₹1,448 / held for 2 bills due" (`spoken_for_budget`). The tile's node keeps N-18's sentence ("₹1,448.00 of what's left is already spoken for by 2 bills due") and a tap lists the bills. Over the limit the tile says "2 bills still due"; bills with no amount give "1 bill due, no amount yet" with no figure (`SpokenFor.tile`, host-tested). From 140% text the tiles stack.
+  - **No new query:** the tile's figure and words come from the same `SpokenFor.compute` result the sentence did (`SpokenForUi.figure`, `words`), worked out with the slow figures, not on Home open. Before they land the a-day tile stands alone.
+  - Hide amounts: every figure `₹••••`, the bar empty (the tick stays), the tiles' words stay.
+- **Category limits:** a "Category limits" heading with "| marks today" at the right (read out as "The line on each bar marks today"). One card of rows sorted by attention: over, ahead, a little ahead, on pace, well under, the most used first within each (a sort of what is held). Each row (board) has the category's tile, the name with its status chip at the right ("Over by ₹649", "On pace"), the 8 dp bar with its tick, and "₹4,259 of ₹10,000" with "₹5,741 left" (or "Nothing left") at the right. From 140% text the chip goes under the name.
+- **"19 categories have no limit · Set a limit"**: a dashed button (`budget_no_limit_toggle`, kept). It opens the list of those categories, each with "Set a limit" (it was "No limit"), and opens the limit dialog as before.
+- The page's list has the tag `budget_list` (new; pictures and tests scroll it). The settings under the pencil and the limit dialog are unchanged.
+
+**Tests (moved, not deleted), old → new.**
+- `UiS5Test.theBudgetScreenOpensOnARingAndTheLimitsWithTheirWordsAndFoldsTheRest` → `theBudgetScreenOpensOnItsHeroAndTheLimitsWithTheirWordsAndFoldsTheRest`. Its "more categories have no limit" → "categories have no limit" and "Set a limit". `budget_ring` is now the hero's bar.
+- `UiFeat016SpokenForTest.billsDueShowWhatOfWhatIsLeftIsSpokenFor…`: the tile still says the exact sentence (unchanged assert), and now its tap lists the bills.
+- `RecurringUiTest` ("After ₹3,000.00 of repeating bills" on `safe_to_spend`): unchanged, the tile's node.
+- **New** `UiS148BudgetTest`: the hero names the month and the days to go, and the two tiles are one row at 100%. Over, then ahead, then well under, whatever order the limits were set in. Host `SpokenForTest.theBudgetTileIsAFigureAndAFewWordsForEachCase`.
+
+**Ran (final build).**
+- `./gradlew check`: BUILD SUCCESSFUL (with `SpokenForTest` and the new tile test). iOS unit: 43 of 43, TEST SUCCEEDED (final tree).
+- UI, 28 classes in three batches:
+  - Budget: UiS148Budget, UiS5, UiFeat016SpokenFor, BudgetUi, RecurringUi, SafeToSpendUi, ExactAmountA11yUi, HomeOptionBUi, HomeLayoutUi, IncomeCategoriesUi, FirstWeekUi, UiS6FirstRun, UiS0MoreBudgetRow.
+  - Reports and the 14-class set: UiS147WhereItWent, UiS146ReportsBars, ReportsUi, UiS4, MotionUi, UiS145ReportsTop, PrivacyUi, ReportAndAliasUi, UiS0Layout, AccessibilityUi, UiS142Activity, GuideUi, UiS6Tips, BottomBarLabelsUi, UiS7Back.
+  - **API 34: 223 of 223** (load 4 to 7). **API 26: 223 of 223** (load 4 to 5).
+- Before the final build:
+  - My first version of the new test compared the two tiles' tops to the pixel and failed by 33 px with the tiles side by side. It now checks that they share a row (overlapping heights, the bills tile to the right).
+  - The run before the tap fix (above) failed only the new UiS147 assertion, on both APIs.
+  - A test chain of mine overlapped another and killed the emulator mid-run (API 26 batch 3 and the pictures had no result). Everything above was rerun clean on the final build.
+- **No frame A/B:** the Budget screen is not in `FrameLogDriveTest`. Home's path gains no work on open: the tile's figure and words come from the same slow-figures result as the sentence.
+- Pictures, in `expenses_builds/redesign_build/148/`:
+  - `after/`: final build, 16 configs with Hide. Shots: the hero; the limits; "Set a limit" opened; the bills dialog; plus 47c for the 147 label.
+  - `before/`: `5bb4304`, 4 configs. Its 48c failed at 150% and 200%: the old toggle was not reached without the new list tag.
+  - `montage/`.
+  - I read light 393 and 360 at 100%, light 360 at 200%, dark 393 at 150%, dark 360 at 200% with Hide, dark 393 with Hide (quick build), and the before set. Under Hide every figure is `₹••••`, the bars are empty with their tick, and the words and chips stay. At 200% the tiles stack, the chips go under the names, and nothing is cut.
+
+**Known and not fixed.**
+- At 200% the hero's top line wraps ("December · 21 days to / go") and the heading "Category limits" wraps beside "| marks today". Both are whole-word wraps, not cuts.
+
+**Decided in the owner's absence (recommended or safest).**
+- The tile wording per decision 12, with the over and no-amount cases worded as above.
+- The a-day tile's words: "a day keeps you on pace" (the board's).
+- The order within one state: the most used first.
+- The no-limit rows say "Set a limit" in place of "No limit": each is the way to set one, as the board's button says.
+- `budget_ring` kept on the hero's bar, so the tests were not renamed.
+
+**NOT verified.** A real phone; TalkBack (the tiles' sentences are asserted, not listened to); the iPhone view (iOS unit only).
