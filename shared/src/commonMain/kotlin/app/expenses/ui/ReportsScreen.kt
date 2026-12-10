@@ -178,7 +178,7 @@ fun ReportsScreen(
                         val list = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == WHERE_ITEM }?.index?.plus(1)
                         if (list != null) scope.launch { if (reduce) listState.scrollToItem(list) else listState.animateScrollToItem(list) }
                     },
-                    sentence = sentence,
+                    sentence = sentence, total = report.spent,
                 )
             }
             // the one list of the page: every row is one stop; the biggest few are shown and the rest are one tap away

@@ -331,7 +331,7 @@ class ReportsUiTest {
         compose.onNodeWithTag("open_reports").performClick()
         waitFor("report_budget_line")
         val figure = Regex("₹\\s*[0-9]")
-        for (tag in listOf("report_spent", "report_comparison", "report_income", "report_net", "report_budget_line", "report_headline", "breakdown_Food", "breakdown_Groceries", "report_row_Food", "trend_average", "trend_read")) {
+        for (tag in listOf("report_spent", "report_comparison", "report_income", "report_net", "report_budget_line", "report_headline", "breakdown_Food", "breakdown_Groceries", "breakdown_label", "report_row_Food", "trend_average", "trend_read")) {
             waitFor(tag)
             assertTrue(!figure.containsMatchIn(textsOf(tag).joinToString(" ")), "$tag shows no figure: ${textsOf(tag)}")
         }

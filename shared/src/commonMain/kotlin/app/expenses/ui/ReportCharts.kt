@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag as semanticsTestTag
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -247,7 +248,7 @@ fun ChartTable(heads: List<String>, lines: List<TableLine>, tag: String, modifie
  * decision 11 first. Hide amounts takes the lengths away (rule 6): the track is drawn empty and the parts are equal stops. "Show as table" lists every part, exact; "All N" opens the rest of the list and goes to it.
  */
 @Composable
-fun StackedBreakdown(slices: List<Slice>, picked: String?, onPick: (String?) -> Unit, groupName: String, allWord: String, allCount: Int, moreHidden: Boolean, onShowAll: () -> Unit, sentence: String) {
+fun StackedBreakdown(slices: List<Slice>, picked: String?, onPick: (String?) -> Unit, groupName: String, allWord: String, allCount: Int, moreHidden: Boolean, onShowAll: () -> Unit, sentence: String, total: String) {
     val shown = slices.filter { it.share > 0 }
     if (shown.isEmpty()) return
     val top = shown.take(5)
@@ -259,6 +260,16 @@ fun StackedBreakdown(slices: List<Slice>, picked: String?, onPick: (String?) -> 
     var table by rememberSaveable { mutableStateOf(false) }
     val gap = 2.dp
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().standardCard().padding(horizontal = 16.dp, vertical = 8.dp).testTag("breakdown")) {
+        // the label over the bar (owner, 147 follow-up): the biggest part and its share on the left, the total on the right; under 200% text the total wraps under it. A screen reader reaches it after the
+        // bar, so the sentence is still heard first (it says the same)
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(top = 8.dp).semantics { traversalIndex = 1f }.testTag("breakdown_label"),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            val first = all.first()
+            Text("${first.name} ${shareText(first.share)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 12.dp).testTag("breakdown_label_top"))
+            WholeText(total, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.testTag("breakdown_label_total"))
+        }
         // a 48 dp band to touch, the 14 dp bar in its middle
         Box(
             Modifier.fillMaxWidth().height(48.dp).testTag("report_headline").semantics {

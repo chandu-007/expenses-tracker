@@ -2966,3 +2966,19 @@ With the final Reports run (44 of 44 on each API) all 14 classes have now run on
 - The notes are in a dialog behind "How … are counted" (rule 5, the survey's "How?").
 
 **NOT verified.** A real phone; TalkBack (the parts and the spoken sentence are asserted, not listened to); the iPhone view (iOS unit tests only).
+
+## Slice 147 follow-up: the label on the bar
+
+From the owner's approval of 147 ("with the label on the bar").
+- **A label line in the bar's card, above the bar** (`breakdown_label`): the biggest part and its share on the left ("Bills 56%", `breakdown_label_top`), the total spent on the right ("₹43,386", whole units; the node says the exact figure, `breakdown_label_total`). The board has no label there, so this is the owner's own line. With Merchant chosen it reads "Rent 50%" and the same total.
+- **Hide amounts:** the share stays and the total is `₹••••`.
+- **Text size:** the label is a flowing row, so at 360 dp and 200% the total moves under the name if it does not fit beside it. In the pictures it fits beside it.
+- **Screen readers:** the label is reached after the bar (`traversalIndex`), so the sentence of decision 11 is still heard first.
+
+**Tests.** `UiS147WhereItWentTest`: the label reads "Food 70%" and "₹1,000.00", and under Hide amounts still "Food 70%" with the total masked. `ReportsUiTest`'s Hide amounts loop also checks `breakdown_label`.
+
+**Ran.**
+- `./gradlew check`: BUILD SUCCESSFUL.
+- UiS147WhereItWent + ReportsUi + UiS4 + PrivacyUi: **API 34 33 of 33**, **API 26 33 of 33** (load 9 to 16).
+- iOS not run (shared code changed; the iPhone was in another worker's use).
+- Pictures, in `expenses_builds/redesign_build/147/followup/` (`shots/` 16 configs with Hide, `montage/`). I read light 393 at 100%, light 360 at 200% with Hide, and dark 360 at 200%. The label fits on one line in each, and under Hide the bar is empty and the share stays.

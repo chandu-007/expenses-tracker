@@ -33,7 +33,7 @@ import kotlin.test.assertTrue
 
 /**
  * Slice 147, "Where it went" (board Reports): one 100% stacked bar in place of the ring. Each part is as long as its share and touching it marks it; Hide amounts takes the lengths away (rule 6);
- * "All N" opens the rest of the list and goes to it, found by the bar's item and not by a fixed place on the page.
+ * "All N" opens the rest of the list and goes to it, found by the bar's item and not by a fixed place on the page. Over the bar, a label: the biggest part with its share, and the total (147 follow-up).
  */
 @RunWith(AndroidJUnit4::class)
 class UiS147WhereItWentTest {
@@ -52,6 +52,7 @@ class UiS147WhereItWentTest {
         has(tag)
     }
     private fun node(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
+    private fun texts(tag: String): List<String> = node(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.map { it.text } ?: emptyList()
     private fun width(tag: String) = node(tag).fetchSemanticsNode().boundsInRoot.width
     private fun spend(vararg parts: Pair<String, Long>) = runBlocking {
         container.write { ok ->
@@ -63,6 +64,8 @@ class UiS147WhereItWentTest {
     @Test
     fun eachPartIsAsLongAsItsShareATouchMarksItAndHideAmountsTakesTheLengthsAway() {
         spend("Food" to 700, "Fun" to 300); openReports(); waitFor("breakdown_Fun"); compose.waitForIdle()
+        assertEquals(listOf("Food 70%"), texts("breakdown_label_top"), "the label over the bar names the biggest part and its share")
+        assertEquals(listOf("₹1,000.00"), texts("breakdown_label_total"), "and the total (drawn in whole rupees, said exactly)")
         val ratio = width("breakdown_Food") / width("breakdown_Fun")
         assertTrue(ratio in 2.0f..2.7f, "70% against 30% (less the 2 dp gap): $ratio")
         node("breakdown_Fun").performTouchInput { click() }
@@ -72,6 +75,8 @@ class UiS147WhereItWentTest {
         runBlocking { container.write { it.templates.putSetting("hide_amounts", "1") } }
         openReports(); waitFor("breakdown_Fun"); compose.waitForIdle()
         assertEquals(width("breakdown_Food"), width("breakdown_Fun"), 1f, "hidden: no part is longer than another")
+        assertEquals(listOf("Food 70%"), texts("breakdown_label_top"), "the share stays under Hide amounts")
+        assertTrue(!Regex("₹\\s*[0-9]").containsMatchIn(texts("breakdown_label_total").joinToString(" ")), "the total is masked: ${texts("breakdown_label_total")}")
         val said = node("report_headline").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
         assertTrue(said.startsWith("Food took") && !Regex("₹\\s*[0-9]").containsMatchIn(said), "the sentence is still said first, masked: $said")
     }
