@@ -28,23 +28,24 @@ class ReportSentenceTest {
         assertEquals("All of what you spent went to Fun.", ReportSentence.headline("category", "Fun", 100, ""))
     }
     private val rupees = { m: Long -> Money(m, Currency.INR).formatted() }
-    @Test fun aComparisonOfAnOpenPeriodSaysSoFarAndHasHomesPercent() {
-        val less = ReportSentence.comparison(4_930_500, 4_979_700, "Oct", true, rupees)!!
-        assertEquals("▼ ₹492.00 less than Oct so far (<1%)", less.text); assertEquals(false, less.more)
-        val more = ReportSentence.comparison(50_000, 30_000, "Oct", true, rupees)!!
-        assertEquals("▲ ₹200.00 more than Oct so far (+66%)", more.text); assertEquals(true, more.more)
-        assertEquals("▼ ₹300.00 less than Oct so far (−30%)", ReportSentence.comparison(70_000, 100_000, "Oct", true, rupees)!!.text)
+    // owner decision 9 (Slice 145): Home's words, "by today" while the period is open, no percent; the chip draws the arrow
+    @Test fun aComparisonOfAnOpenPeriodSaysByTodayAsHomeDoes() {
+        val less = ReportSentence.comparison(4_930_500, 4_979_700, "October", true, rupees)!!
+        assertEquals("₹492.00 less than October by today", less.text); assertEquals(false, less.more)
+        assertEquals(PeriodCompare.byToday(4_930_500, 4_979_700, "October", rupees), less.text, "the same sentence as Home's card")
+        val more = ReportSentence.comparison(50_000, 30_000, "October", true, rupees)!!
+        assertEquals("₹200.00 more than October by today", more.text); assertEquals(true, more.more)
     }
-    @Test fun aFinishedPeriodIsComparedWithoutSoFar() {
-        assertEquals("▲ ₹200.00 more than 2025 (+66%)", ReportSentence.comparison(50_000, 30_000, "2025", false, rupees)!!.text)
+    @Test fun aFinishedPeriodIsComparedWithoutByToday() {
+        assertEquals("₹200.00 more than 2025", ReportSentence.comparison(50_000, 30_000, "2025", false, rupees)!!.text)
     }
-    @Test fun refundsThatTakeTheTotalBelowNothingAreCappedAtAHundredPercent() {
-        assertEquals("▼ ₹600.00 less than Oct so far (−100%)", ReportSentence.comparison(-30_000, 30_000, "Oct", true, rupees)!!.text)
+    @Test fun refundsThatTakeTheTotalBelowNothingSayTheWholeDifference() {
+        assertEquals("₹600.00 less than October by today", ReportSentence.comparison(-30_000, 30_000, "October", true, rupees)!!.text)
     }
     @Test fun theSameOrNothingToCompareWith() {
-        val same = ReportSentence.comparison(100, 100, "Oct", true, rupees)!!
-        assertEquals("Same as Oct so far", same.text); assertEquals(null, same.more)
-        assertEquals("Same as Oct", ReportSentence.comparison(100, 100, "Oct", false, rupees)!!.text)
+        val same = ReportSentence.comparison(100, 100, "October", true, rupees)!!
+        assertEquals("Same as October by today", same.text); assertEquals(null, same.more)
+        assertEquals("Same as October", ReportSentence.comparison(100, 100, "October", false, rupees)!!.text)
         assertEquals(null, ReportSentence.comparison(100, 0, "Oct", true, rupees))
         assertEquals(null, ReportSentence.comparison(100, -5, "Oct", false, rupees))
     }

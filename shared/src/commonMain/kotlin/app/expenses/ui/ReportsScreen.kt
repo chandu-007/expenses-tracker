@@ -1,5 +1,12 @@
 package app.expenses.ui
 
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -67,7 +74,6 @@ import app.expenses.core.storage.DrillTarget
 fun ReportsScreen(
     tabBar: @Composable () -> Unit = {},
     report: ReportUi?,
-    onBack: () -> Unit,
     onMode: (ReportMode) -> Unit,
     onStep: (Int) -> Unit,
     onDrill: (DrillTarget, startDay: Long?, endDay: Long?, label: String?) -> Unit,
@@ -114,7 +120,8 @@ fun ReportsScreen(
             dismissButton = { TextButton(onClick = { pickingRange = null }) { Text("Cancel") } },
         ) { DatePicker(state = state) }
     }
-    Scaffold(bottomBar = { tabBar() }, topBar = { ScreenHeader("Reports", onBack, "reports_back") }) { padding ->
+    // a tab (board Reports, Slice 145): the title and the "Month ▾" menu, no back arrow (the phone's Back still leaves, AppRoot's handler)
+    Scaffold(bottomBar = { tabBar() }, topBar = { TabHeader("Reports", "reports_title") { report?.let { ModeMenu(it, onMode) } } }) { padding ->
         // a screen reader hears "Reports loaded" only when the wait was long (over a second): a page that comes at once needs no announcement
         var waitedLong by remember { mutableStateOf(false) }
         androidx.compose.runtime.LaunchedEffect(report == null) { if (report == null) { kotlinx.coroutines.delay(ANNOUNCE_AFTER_MS); waitedLong = true } }
@@ -126,27 +133,23 @@ fun ReportsScreen(
         val colors = rememberChartColors(report)
         LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("report_list"), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "tip") { TipSlot("reports") }
-            // the mode row: one short row ("Month | Year | FY | Dates"); from 140% text a single menu button, so the figure is on the first screen
-            item(key = "mode") {
-                if (LocalDensity.current.fontScale >= 1.4f) ModeMenu(report, onMode) else SegmentedChoice(
-                    listOf(Segment(ReportMode.PERIOD, report.periodModeLabel, "mode_period"), Segment(ReportMode.YEAR, "Year", "mode_year"), Segment(ReportMode.FINANCIAL_YEAR, "FY", "mode_fy"), Segment(ReportMode.CUSTOM, "Dates", "mode_custom")),
-                    report.mode, onMode, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                // the two date buttons wrap onto their own lines at large text (side by side the second was squeezed to one letter a line)
-                if (report.mode == ReportMode.CUSTOM) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickingRange = "from" }, modifier = Modifier.testTag("custom_from")) { Text("From ${dayLabel(report.customStartDay)}") }
-                    OutlinedButton(onClick = { pickingRange = "to" }, modifier = Modifier.testTag("custom_to")) { Text("To ${dayLabel(report.customEndDay - 1)}") }
+            // the period and its arrows stay at the top while the page scrolls, so a long list never takes the way to another period out of reach (board: the title centred, "So far · day 23 of 30" under it)
+            stickyHeader(key = "period") {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val arrows = report.mode != ReportMode.CUSTOM
+                    if (arrows) IconButton(onClick = { onStep(-1) }, modifier = Modifier.testTag("report_prev")) { Icon(androidx.compose.material.icons.Icons.Outlined.ChevronLeft, contentDescription = "Earlier") }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(report.title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.semantics { heading() }.testTag("report_title"), maxLines = 2)
+                        if (report.open) Text("So far · day ${report.openDay} of ${report.periodDays}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("report_open_note"), maxLines = 2)
+                    }
+                    if (arrows) IconButton(onClick = { onStep(1) }, enabled = report.canGoNext, modifier = Modifier.testTag("report_next")) { Icon(androidx.compose.material.icons.Icons.Outlined.ChevronRight, contentDescription = "Later") }
                 }
             }
-            // the period and its arrows stay at the top while the page scrolls, so a long list never takes the way to another period out of reach
-            stickyHeader(key = "period") {
-                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (report.mode != ReportMode.CUSTOM) TextButton(onClick = { onStep(-1) }, modifier = Modifier.testTag("report_prev").semantics { contentDescription = "Earlier" }) { Text("‹", style = MaterialTheme.typography.headlineSmall) }
-                    Column(Modifier.weight(1f)) {
-                        Text(report.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }.testTag("report_title"), maxLines = 1)
-                        if (report.open) Text("so far · day ${report.openDay} of ${report.periodDays}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("report_open_note"), maxLines = 2)
-                    }
-                    if (report.mode != ReportMode.CUSTOM) TextButton(onClick = { onStep(1) }, enabled = report.canGoNext, modifier = Modifier.testTag("report_next").semantics { contentDescription = "Later" }) { Text("›", style = MaterialTheme.typography.headlineSmall) }
+            // any dates: the two days, under the period (the mode itself is the header's menu); the buttons wrap onto their own lines at large text. Kept as one item so the list's place (RANKED_LIST_ITEM) holds
+            item(key = "dates") {
+                if (report.mode == ReportMode.CUSTOM) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    OutlinedButton(onClick = { pickingRange = "from" }, modifier = Modifier.heightIn(min = 48.dp).testTag("custom_from")) { Text("From ${dayLabel(report.customStartDay)}") }
+                    OutlinedButton(onClick = { pickingRange = "to" }, modifier = Modifier.heightIn(min = 48.dp).testTag("custom_to")) { Text("To ${dayLabel(report.customEndDay - 1)}") }
                 }
             }
             item { ReportSummary(report, onSpent = { onDrill(DrillTarget.All, null, null, null) }, onIncome = { onDrill(DrillTarget.Income, null, null, null) }, onBudget = onBudget) }
@@ -232,16 +235,33 @@ fun ReportsScreen(
     }
 }
 
-/** From 140% text the four segments no longer fit one row: the mode is one button that opens a menu of the same four, with the same tags. */
+/**
+ * The header's "Month ▾" (board Reports, Slice 145): the one control for what the report covers, at every text size (it was four segments under 140% text). A pill with the short name of the mode; its menu
+ * names them in full, with the same tags (`mode_period`, `mode_year`, `mode_fy`, `mode_custom`).
+ */
 @Composable
 private fun ModeMenu(report: ReportUi, onMode: (ReportMode) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val items = listOf(ReportMode.PERIOD to (report.periodModeLabel to "mode_period"), ReportMode.YEAR to ("Year" to "mode_year"), ReportMode.FINANCIAL_YEAR to ("Financial year" to "mode_fy"), ReportMode.CUSTOM to ("Any dates" to "mode_custom"))
     val current = items.first { it.first == report.mode }.second.first
-    Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.testTag("mode_menu").semantics { contentDescription = "Report by: $current. Change"; stateDescription = if (open) "Expanded" else "Collapsed" }) { Text("$current ▾", modifier = Modifier.clearAndSetSemantics {}) }
+    val short = when (report.mode) { ReportMode.FINANCIAL_YEAR -> "FY"; ReportMode.CUSTOM -> "Dates"; else -> current }
+    Box {
+        OutlinedButton(
+            onClick = { open = true }, shape = Radius.Full, contentPadding = PaddingValues(start = 16.dp, end = 10.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(containerColor = standardCardColor(), contentColor = MaterialTheme.colorScheme.onSurface),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("mode_menu").semantics { contentDescription = "Report by: $current. Change"; stateDescription = if (open) "Expanded" else "Collapsed" },
+        ) {
+            Text(short, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+            Icon(androidx.compose.material.icons.Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            items.forEach { (mode, named) -> DropdownMenuItem(text = { Text(named.first) }, onClick = { open = false; onMode(mode) }, modifier = Modifier.testTag(named.second)) }
+            items.forEach { (mode, named) ->
+                DropdownMenuItem(
+                    text = { Text(named.first) }, onClick = { open = false; onMode(mode) }, modifier = Modifier.testTag(named.second),
+                    trailingIcon = if (mode == report.mode) ({ Icon(androidx.compose.material.icons.Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+                )
+            }
         }
     }
 }

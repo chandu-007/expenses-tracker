@@ -41,9 +41,8 @@ internal fun ReportsSkeleton(padding: PaddingValues) {
     val block = MaterialTheme.colorScheme.surfaceVariant
     fun Modifier.block(h: Dp, w: Dp? = null, corner: Dp = 8.dp) = (if (w == null) fillMaxWidth() else width(w)).height(h).clip(RoundedCornerShape(corner)).background(block)
     Column(Modifier.fillMaxSize().padding(padding).graphicsLayer { alpha = shown.value }.clearAndSetSemantics { testTag = "reports_skeleton" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // the mode row of the real screen: a full-width pill track, 3 dp frame + 42 dp segment = 48 dp, with the same outer padding
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(48.dp).clip(Radius.Full).background(block.copy(alpha = 0.6f)))
-        Box(Modifier.padding(horizontal = 16.dp)) { Box(Modifier.block(24.dp, 180.dp)) }
+        // the period row of the real screen (Slice 145: the mode is the header's menu, so no row of segments): its title, centred
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { Box(Modifier.block(24.dp, 160.dp)) }
         Box(Modifier.padding(horizontal = 16.dp)) { Box(Modifier.block(148.dp, corner = 24.dp)) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             listOf(0.4f, 0.65f, 0.5f, 0.8f, 0.55f, 1f).forEach { f -> Box(Modifier.weight(1f).height(72.dp * f).clip(Radius.XS).background(block)) }

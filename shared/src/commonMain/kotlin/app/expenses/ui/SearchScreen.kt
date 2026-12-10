@@ -307,7 +307,7 @@ fun SearchScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
             )
-            else ActivityHeader(onBack)
+            else TabHeader("Activity", "search_title", onBack, "search_back") // a tab has no back arrow; opened from an account, a trip or an entry's "See all" it has one
         }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             TipSlot("search")
@@ -539,23 +539,6 @@ private fun SearchEmpty(filters: Boolean, words: Boolean, onClearFilters: () -> 
     }
 }
 
-/**
- * Activity's title (board Activity): "Activity" in the headline font. A tab has no back arrow; opened from an account, a trip or an entry's "See all" ([onBack] set) it has one, which goes back to
- * where it was opened from. Like every header its text stops growing at [HEADER_TEXT_SCALE].
- */
-@Composable
-private fun ActivityHeader(onBack: (() -> Unit)?) {
-    CappedFontScale(HEADER_TEXT_SCALE) {
-        Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
-                .padding(start = if (onBack != null) 4.dp else 20.dp, end = 20.dp, top = if (onBack != null) 4.dp else 24.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.testTag("search_back")) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-            Text("Activity", style = MaterialTheme.typography.headlineMedium, maxLines = 1, modifier = Modifier.semantics { heading() }.testTag("search_title"))
-        }
-    }
-}
 
 /**
  * The search box (board Activity): 48 dp high at normal text, the card colour with the hairline (the accent's line while typing), a magnifier, "Merchant or note" while empty, and a cross that

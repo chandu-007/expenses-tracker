@@ -91,7 +91,8 @@ class FrameLogDriveTest {
             // the bar's tabs, one after the other and back (Search is left out here: it raises the keyboard, which is measured by its own scroll below)
             measure("tab switch: Home to Reports") { node("open_reports").performClick(); waitFor("report_list") }
             measure("Reports mode switches") {
-                for (tag in listOf("mode_year", "mode_period")) { node(tag).performClick(); compose.waitForIdle(); Thread.sleep(250) }
+                // the mode is the header's menu since Slice 145 (it was a row of segments): open it, when there is one, before each choice
+                for (tag in listOf("mode_year", "mode_period")) { if (has("mode_menu") && !has(tag)) { node("mode_menu").performClick(); waitFor(tag) }; node(tag).performClick(); compose.waitForIdle(); Thread.sleep(250) }
             }
             // the grouping sits above the ring, below the bars: scroll to it first (not measured; the scroll of the page has its own row below)
             node("report_list").performScrollToNode(hasTestTag("group_ACCOUNT")); compose.waitForIdle()

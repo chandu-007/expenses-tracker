@@ -50,7 +50,7 @@ class GuideUiTest {
     /** A tag that only the real screen a stop is about has. */
     private fun screenTag(t: GuideTarget?) = when (t) {
         null -> "month_spend" // home: the month card (the Add button is in the bar, which the More page has too)
-        GuideTarget.ADD -> "amount"; GuideTarget.SEARCH -> "search_title"; GuideTarget.REPORTS -> "reports_back"; GuideTarget.CALENDAR -> "calendar_back" // Activity: its title (a tab, no back arrow since Slice 142)
+        GuideTarget.ADD -> "amount"; GuideTarget.SEARCH -> "search_title"; GuideTarget.REPORTS -> "reports_title"; GuideTarget.CALENDAR -> "calendar_back" // Activity: its title (a tab, no back arrow since Slice 142)
         GuideTarget.CAPTURE -> "capture_back"; GuideTarget.INBOX -> "inbox_back"; GuideTarget.BILLS -> "bills_back"; GuideTarget.ACCOUNTS -> "back"
         GuideTarget.CATEGORIES -> "categories_back"; GuideTarget.BUDGET -> "budget_back"; GuideTarget.RECURRING -> "recurring_back"; GuideTarget.LOANS -> "loans_back"
         GuideTarget.NOTIFICATIONS -> "notif_back"; GuideTarget.PRIVACY -> "privacy_back"; GuideTarget.DATA -> "data_back"

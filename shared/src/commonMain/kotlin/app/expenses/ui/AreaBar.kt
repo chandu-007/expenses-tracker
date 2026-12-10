@@ -13,6 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 
 /**
  * The five areas of the More page. The redesign has no multi-colour section tiles: every area is drawn in the accent (one colour for the rows that open its screens, so the page reads calm), and the
@@ -46,3 +52,24 @@ fun ScreenHeader(title: String, onBack: () -> Unit, backTag: String, backLabel: 
 
 /** The largest text scale the header draws at (the phone's setting still applies to everything below it). */
 const val HEADER_TEXT_SCALE = 1.3f
+
+/**
+ * THE header of a tab (Slice 145; board Activity and Reports): the title in the headline font at the left, no back arrow, and at most one control at the right (Reports' "Month ▾"). A page that is a tab
+ * but was opened from somewhere else (Activity from an account or a trip) passes [onBack] and gets the arrow, with [backTag]. The title carries [titleTag]. Like [ScreenHeader] its text stops growing at
+ * [HEADER_TEXT_SCALE].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TabHeader(title: String, titleTag: String, onBack: (() -> Unit)? = null, backTag: String = "", actions: @Composable RowScope.() -> Unit = {}) {
+    CappedFontScale(HEADER_TEXT_SCALE) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                .padding(start = if (onBack != null) 4.dp else 20.dp, end = 16.dp, top = if (onBack != null) 4.dp else 24.dp, bottom = 12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.testTag(backTag)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+            Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, modifier = Modifier.weight(1f).semantics { heading() }.testTag(titleTag))
+            actions()
+        }
+    }
+}

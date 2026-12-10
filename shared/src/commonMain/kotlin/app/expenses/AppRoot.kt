@@ -917,7 +917,6 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                         ReportsScreen(
                             tabBar = { tabBar("Reports") },
                             report = report, working = reportBuilds > 0,
-                            onBack = { reporting = false; viewModel.closeReports() },
                             onMode = viewModel::setReportMode, onStep = viewModel::stepReport,
                             onDrill = { target, start, end, label -> viewModel.drill(target, start, end, label) },
                             onGroup = viewModel::setReportGroup, onRange = viewModel::setReportRange,

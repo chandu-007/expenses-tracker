@@ -4728,7 +4728,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             ReportMode.YEAR -> previous.start.year.toString()
             ReportMode.FINANCIAL_YEAR -> "FY ${previous.start.year}–${(previous.start.year + 1) % 100}"
             ReportMode.CUSTOM -> "the same length of time before"
-            ReportMode.PERIOD -> if (budgetPeriod is BudgetPeriod.Monthly && budgetPeriod.startDay == 1) DatePattern("MMM").format(previous.start)
+            ReportMode.PERIOD -> if (budgetPeriod is BudgetPeriod.Monthly && budgetPeriod.startDay == 1) DatePattern("MMMM").format(previous.start) // "October", as Home's card says it (decision 9)
                 else PeriodCompare.lastName(budgetPeriod)?.let { if (stepped) "the " + it.removePrefix("the ").removePrefix("last ") + " before" else it } ?: "the year before"
         }
         // a range that has not begun has nothing to be compared yet

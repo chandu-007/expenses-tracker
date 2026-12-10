@@ -81,10 +81,10 @@ class UiS0ReportsSkeletonTest {
 
     @Test
     fun beforeTheFirstReportIsReadyTheChromeAndASkeletonAreShownNotTheWordLoading() {
-        compose.setContent { ReportsScreen(report = null, onBack = {}, onMode = {}, onStep = {}, onDrill = { _, _, _, _ -> }, onCloseDrill = {}, onOpenEntry = {}) }
+        compose.setContent { ReportsScreen(report = null, onMode = {}, onStep = {}, onDrill = { _, _, _, _ -> }, onCloseDrill = {}, onOpenEntry = {}) }
         compose.onNodeWithTag("reports_skeleton", useUnmergedTree = true).assertExists()
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("Loading", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "no 'Loading…' text")
-        compose.onNodeWithTag("reports_back", useUnmergedTree = true).assertExists() // the page's own bar is there
+        compose.onNodeWithTag("reports_title", useUnmergedTree = true).assertExists() // the page's own header is there (a tab: its title, no back arrow since Slice 145)
         assertTrue(compose.onAllNodes(hasTestTag("report_list"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
 }

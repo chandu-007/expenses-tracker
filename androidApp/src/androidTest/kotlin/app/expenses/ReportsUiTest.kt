@@ -193,7 +193,7 @@ class ReportsUiTest {
         spend("in", 500, "Food", noonOf(fy.start)); spend("before", 700, "Food", noonOf(fy.start) - 5 * 86_400_000L)
         val lastMonth = ReportMath.periodAt(BudgetPeriod.Monthly(1), today, -1)
         openReports()
-        compose.onNodeWithTag("mode_fy").performClick()
+        compose.onNodeWithTag("mode_menu").performClick(); waitFor("mode_fy"); compose.onNodeWithTag("mode_fy").performClick() // the header's menu (Slice 145)
         waitText("report_title", "FY ${fy.start.year}–${(fy.start.year + 1) % 100}")
         waitText("report_spent", "₹500.00")
         compose.onNodeWithTag("report_next").assertIsNotEnabled()                   // this financial year is the latest
@@ -235,8 +235,8 @@ class ReportsUiTest {
         spend("before", 300, "Fun", at = previousPeriodNoon())
         openReports()
         compose.onNodeWithTag("report_next").assertIsNotEnabled()
-        // the period is still going on: the 500 so far is set against the same days of the period before (its 300 is on its first day), the words say so, and the percent is Home's
-        waitText("report_comparison", "₹200.00 more than ${DatePattern("MMM").format(ReportMath.periodAt(BudgetPeriod.Monthly(1), today, -1).start)} so far (+66%)") // the node says the words, not the arrow
+        // the period is still going on: the 500 so far is set against the same days of the period before (its 300 is on its first day), in Home's words (owner decision 9, Slice 145)
+        waitText("report_comparison", "₹200.00 more than ${DatePattern("MMMM").format(ReportMath.periodAt(BudgetPeriod.Monthly(1), today, -1).start)} by today") // the node says the words; the chip draws the arrow
         compose.waitUntil(10_000) { textsOf("report_spent_card").contains("Spent so far") }
         waitFor("report_open_note")
         compose.onNodeWithTag("report_prev").performClick()
@@ -256,10 +256,10 @@ class ReportsUiTest {
         openReports()
         compose.onNodeWithTag("report_prev").performClick()
         waitText("report_spent", "₹300.00")
-        val older = DatePattern("MMM").format(ReportMath.periodAt(BudgetPeriod.Monthly(1), today, -2).start)
-        waitText("report_comparison", "₹600.00 less than $older (−66%)")
+        val older = DatePattern("MMMM").format(ReportMath.periodAt(BudgetPeriod.Monthly(1), today, -2).start)
+        waitText("report_comparison", "₹600.00 less than $older") // Home's words, no percent (Slice 145)
         assertTrue(compose.onAllNodes(hasTestTag("report_open_note"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "a period that is over has no 'so far' note")
-        assertTrue(compose.onAllNodes(hasTestTag("report_comparison") and hasText("so far", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "and the comparison does not say so far")
+        assertTrue(compose.onAllNodes(hasTestTag("report_comparison") and hasText("by today", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "and the comparison does not say by today")
     }
 
     @Test
@@ -285,7 +285,7 @@ class ReportsUiTest {
         compose.onNodeWithTag("open_reports").performClick()
         waitFor("report_spent")
         compose.onNodeWithTag("report_net", useUnmergedTree = true).assertTextEquals("₹4,400.00")
-        compose.waitUntil(10_000) { textsOf("report_income_card").any { it == "(88%)" } } // 4,400 of 5,000, rounded down
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText(" · 88%"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } // 4,400 of 5,000, rounded down; beside the saved figure since Slice 145 (it was "(88%)")
         waitFor("report_budget_line")
         val line = textsOf("report_budget_line").joinToString(" ")
         assertTrue(line.contains("₹1,400.00 left of ₹2,000.00"), "the exact amounts are what the node says: $line")
@@ -332,7 +332,7 @@ class ReportsUiTest {
             assertTrue(!figure.containsMatchIn(textsOf(tag).joinToString(" ")), "$tag shows no figure: ${textsOf(tag)}")
         }
         waitFor("report_comparison") // the page is a lazy list and the loop above has scrolled down: the chip at the top is brought back first
-        assertTrue(textsOf("report_comparison").joinToString(" ").contains("%"), "the percent is not an amount and stays")
+        assertTrue(textsOf("report_comparison").joinToString(" ").contains("than"), "the words are not an amount and stay") // no percent since Slice 145 (decision 9)
     }
 
     @Test
@@ -340,7 +340,7 @@ class ReportsUiTest {
         val jan2 = noonOf(LocalDate(today.year, 1, 2))
         spend("now", 500, "Food"); spend("jan", 700, "Fun", at = jan2)
         openReports()
-        compose.onNodeWithTag("mode_year").performClick()
+        compose.onNodeWithTag("mode_menu").performClick(); waitFor("mode_year"); compose.onNodeWithTag("mode_year").performClick() // the header's menu (Slice 145)
         waitText("report_title", today.year.toString())
         waitText("report_spent", "₹1,200.00")
         compose.onNodeWithTag("trend_bar_0").performClick() // January
@@ -376,7 +376,8 @@ class ReportsUiTest {
         waitFor("drill_back")
         compose.onNodeWithTag("drill_back").performClick()
         waitFor("report_spent")
-        compose.onNodeWithTag("reports_back").performClick()
+        // a tab with no back arrow (Slice 145): the phone's Back leaves it
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitGone("report_spent")
         waitFor("add")
     }

@@ -44,7 +44,7 @@ class UiS6TipsTest {
     private fun launch() { compose.waitForIdle(); scenario?.close(); scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java)); waitFor("add") }
     private fun unseenAll() = put(Tips.SETTING, "")
     private fun openReports() { tap("open_reports"); waitFor("report_list") }
-    private fun backFromReports() { tap("reports_back"); waitFor("add") }
+    private fun backFromReports() { tap("nav_home"); waitFor("add") } // Reports is a tab with no back arrow (Slice 145)
 
     @Test
     fun theReportsTipShowsOnceAndGotItRemovesItForGood() {
@@ -101,7 +101,7 @@ class UiS6TipsTest {
     fun atTwoHundredPercentTheScreensOwnFirstControlIsStillReachableAndTheTipFitsTheWidth() {
         unseenAll(); shell("settings put system font_scale 2.0"); launch(); openReports()
         waitFor("tip_reports"); node("tip_reports").assertIsDisplayed(); node("tip_gotit_reports").assertIsDisplayed()
-        waitFor("mode_menu"); node("mode_menu").performScrollTo(); node("mode_menu").assertIsDisplayed() // from 140% text the mode row is one menu button
+        waitFor("mode_menu"); node("mode_menu").assertIsDisplayed() // the mode is the header's menu at every size (Slice 145)
         val card = node("tip_reports").fetchSemanticsNode().boundsInRoot
         val button = node("tip_gotit_reports").fetchSemanticsNode().boundsInRoot
         assertTrue(card.left >= 0f && card.right <= node("report_list").fetchSemanticsNode().boundsInRoot.right + 1f, "the card stays inside the screen")

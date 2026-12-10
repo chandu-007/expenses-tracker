@@ -2776,3 +2776,57 @@ From the review of the 142 pictures (owner: go with the recommendations).
 
 **Decided in the owner's absence (owner: take the recommended option).** The card shows only while nothing is typed (typing shows the results, so they are never under the card); the start page lost its saved and recent lists (one place for them); the sheet's "Saved as" line.
 **NOT verified.** A real phone; TalkBack (the card's headings and the chips' actions are asserted, not listened to); the iPhone view of the card (iOS unit tests only); a hardware keyboard's Tab order into the card.
+
+## Slice 145: redesign 0.18, P8 the top of Reports (branch `redesign-0.18`; tab header, "Month ▾", period row, summary card)
+
+**Built.** Board `Reports.dc.html`, picture `07_Reports.png`; `docs/REDESIGN.md` §2 row 7; decisions 8 and 9.
+- **One tab header for Activity and Reports** (`TabHeader` in `AreaBar.kt`): the title in the headline font, no back arrow, at most one control at the right. Activity uses it (it had its own copy; `search_title`, and `search_back` when opened from an account, a trip or an entry). Reports: "Reports" (`reports_title`, new); `reports_back` is gone, and the phone's Back still leaves (AppRoot's handler). `ReportsScreen` lost its `onBack`.
+- **"Month ▾"** (`mode_menu`): the pill at the right of the header is the one mode control at every text size (it was four segments under 140% text and this menu above). It shows the short name (Month, Year, FY, Dates); its menu names them in full with a tick, with the same tags (`mode_period`, `mode_year`, `mode_fy`, `mode_custom`). For any dates, the From/To buttons sit under the period row (`custom_from`, `custom_to`), in the item the mode row had, so the place of the ranked list ("All N" scrolls there) is unchanged.
+- **Period row:** the title centred, "So far · day 23 of 30" under it (capital S, as the board), the arrows as 48 dp icon buttons (`report_prev`, `report_next`, read "Earlier" and "Later"). It still stays at the top while the page scrolls.
+- **Summary card** (board): the card colour with the hairline, 20 dp radius as every card of the app.
+  - "Spent so far" (kept while the period is open; "Spent" after) and the figure at 42 sp in the figure font, which stops growing at 150% (63 sp) as Home's does.
+  - **Decision 9:** the comparison is a chip with an arrow and Home's words: "₹492 less than October by today" while the period is open, "₹200 more than 2025" when it is over. There is no percent and no ▲/▼ in the text any more. The month is named in full. The accent is used for less and the watch colour for more (it was red), as on Home. `ReportSentence.comparison` gives the same sentence as `PeriodCompare.byToday`, and a host test asserts it.
+  - Income and Saved are two columns (the saved figure in the accent with "· 40%", "Over by" in red); from 150% text they sit one under the other.
+  - **Decision 8:** the budget line stays under them, after a hairline, and opens the Budget.
+- The loading placeholder (`ReportsSkeleton`) lost its row of segments; it shows a centred title block.
+
+**Tests (moved, not deleted).** Old → new:
+- `reports_back` → `nav_home` (PrivacyUiTest, UiS6TipsTest `backFromReports`), → the phone's Back via the dispatcher (ReportsUiTest `anEmptyPeriod…`), → `reports_title` (UiS0Test skeleton, GuideUiTest's mark for Reports).
+- `mode_fy` and `mode_year` tapped as segments → `mode_menu` first (ReportsUiTest ×2, FrameLogDriveTest, which opens the menu only when there is one, so a base build without it still runs the same steps).
+- `mode_menu` at 200%: the `performScrollTo` went (it is in the header) (UiS6TipsTest).
+- Comparison words: "₹200.00 more than Nov so far (+66%)" → "₹200.00 more than November by today"; "₹600.00 less than Oct (−66%)" → "₹600.00 less than October"; "does not say so far" → "does not say by today"; under Hide amounts "the percent stays" → "the words stay" (ReportsUiTest).
+- `ReportSentenceTest` (core): the four comparison tests move to the new words, with one assertion that they equal Home's.
+- New `UiS145ReportsTopTest` (3): the tab header has no back arrow and the menu is the only mode control (Month → Year), Back leaves; "So far · day N" and Income/Saved side by side; at 200% they stack, and the menu stays beside the title at 48 dp.
+
+**Ran.**
+- `./gradlew check`: BUILD SUCCESSFUL (`ReportSentenceTest` included).
+- iOS unit (`tools/ios_build.sh unit`): 43 of 43, TEST SUCCEEDED.
+- UI, 16 classes on both APIs: UiS145ReportsTop, ReportsUi, UiS4, UiS0 (file: its classes are `UiS0ReportsSkeletonTest` and others; the file name gave an initialisation error and the skeleton class was run by name after), UiS0Layout, UiS6Tips, GuideUi, PrivacyUi, ReportAndAliasUi, MotionUi, BottomBarLabelsUi, UiS7Back, UiS142Activity, SearchUi, UiS144SearchSuggestions, AccessibilityUi.
+  - **API 34** (load 7 to 22): 132 of 135. **API 26** (load 6 to 9): 131 of 135.
+  - Failures:
+    - `ReportsUiTest.theHeroSaysWhatWasKept…` on both: it waited for "(88%)", which is now " · 88%" beside the saved figure. Moved.
+    - `PrivacyUiTest.reportsAndTheCalendarHideTheirAmountsToo` on both: my first move of its `reports_back` tap went to Home, then my second move commented out the line's own Calendar step. Fixed; see the rerun below.
+    - `UiS0Test` initialisation error: a file name, not a class.
+    - On API 26 only, `UiS0LayoutTest.theKeyboardGoesDownWithTheAddFormNotAfterIt` (the Add form, untouched): it passes alone on the new build and on the base `b0c423a`. A flake.
+  - After the moves: ReportsUiTest + PrivacyUiTest + UiS0ReportsSkeletonTest + UiS145ReportsTopTest: API 34 21 of 22 and API 26 21 of 22, the one being PrivacyUiTest's own mistake above. PrivacyUiTest alone after its fix: 4 of 4 on API 34 and 4 of 4 on API 26.
+- Pictures, in `expenses_builds/redesign_build/145/`:
+  - `after/`: 16 configs, with Hide amounts. Shots: the top of the month; the "Month ▾" menu open; last month (no "so far", "₹2,808 less than October"); the year.
+  - `before/`: `b0c423a`, the top and the scrolled page, 4 configs.
+  - `montage/`.
+  - I read light 393 at 100%, light 360 at 200%, dark 393 at 100% with Hide, and the before set. At 200% the chip's sentence takes two lines, Income and Saved stack, the figure stays at 150%, and nothing is cut.
+- No Search A/B or frame A/B: no query, the search path untouched.
+
+**Seen, not changed (later slices or the owner).**
+- The period's title is the app's "1 Dec – 31 Dec", not the board's "November 2026".
+- In the year view at 100% text, "· 33%" drops under "₹1,63,225" (it wraps rather than being cut).
+- Under Hide amounts the bars still have their lengths; that belongs to the bars (Slice 146).
+- The comparison chip under Hide shows "₹•••• more than November by today", not Home's "Compared with November: hidden".
+
+**Decided in the owner's absence (owner: take the recommended or safest option).**
+- "Spent so far" kept while the period is open (Slice 128's rule; the board says "Spent").
+- The pill shows the short name (Month, Year, FY, Dates) and the menu the full one.
+- The watch colour, not red, for "more", as on Home.
+- The budget line under its own hairline.
+- The year's comparison keeps no percent, like the month's.
+
+**NOT verified.** A real phone; TalkBack on the header pill and the chip (labels asserted, not listened to); the iPhone view (iOS unit tests only); a frame A/B of Reports (not run: layout of the top card only, no query).

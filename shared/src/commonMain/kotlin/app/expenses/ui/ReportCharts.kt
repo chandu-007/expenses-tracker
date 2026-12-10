@@ -1,5 +1,7 @@
 package app.expenses.ui
 
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -137,51 +139,59 @@ fun WholeText(
 }
 
 /**
- * The top of the page: ONE card that answers three questions in a glance (UI redesign R6): how much was spent (large, "so far" while the period is still going on) with the comparison against the same point of
- * the period before; how much came in and how much of it was kept; and, for the budget period being lived, where the spending stands against the budget (a thin bar, a tick for how much of the period has gone,
- * and the pace in words; it opens the Budget). Amounts are drawn in whole units and the nodes say the exact ones. The tappable areas open the entries behind each figure; the tint of the pill only repeats its words.
+ * The top of the page (board Reports, Slice 145): ONE card that answers three questions in a glance: how much was spent (large, "so far" while the period is still going on) with the comparison against the same
+ * point of the period before in Home's words ("₹492 less than October by today", owner decision 9) on a chip with an arrow; how much came in and how much of it was kept, as two columns (one under the other
+ * from 150% text); and, for the budget period being lived, where the spending stands against the budget (owner decision 8: the board has no such line; it opens the Budget). Amounts are drawn in whole
+ * units and the nodes say the exact ones. The tappable areas open the entries behind each figure; the colour of the chip only repeats its words.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ReportSummary(report: ReportUi, onSpent: () -> Unit, onIncome: () -> Unit, onBudget: () -> Unit = {}) {
     val ink = MaterialTheme.colorScheme.onSurface
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(Radius.M).background(MaterialTheme.colorScheme.surfaceContainerLow).border(androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), Radius.M).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.fillMaxWidth().clickable(onClick = onSpent).testTag("report_spent_card")) {
-            Text(if (report.open) "Spent so far" else "Spent", style = MaterialTheme.typography.labelLarge, color = quiet)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().standardCard().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().clip(Radius.XS).clickable(onClick = onSpent).testTag("report_spent_card"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (report.open) "Spent so far" else "Spent", style = MaterialTheme.typography.bodyMedium, color = quiet)
             // drawn in whole rupees like every other amount of the page; the node says the exact amount (what a screen reader and the tests read)
             val exactSpent = privately(report.spent)
-            MoneyText(report.spent.wholeAmounts(), style = NumberStyle.Hero.copy(fontSize = 32.sp, lineHeight = 38.sp), color = ink, maxLines = 1, minFontSize = 12.sp, rolling = true, modifier = Modifier.testTag("report_spent").clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(exactSpent) })
+            // the big figure stops growing at 150% (63 sp), as Home's does: larger it no longer fits a phone's width
+            CappedFontScale(1.5f) { MoneyText(report.spent.wholeAmounts(), style = NumberStyle.Hero.copy(fontSize = 42.sp, lineHeight = 48.sp), color = ink, maxLines = 1, minFontSize = 12.sp, rolling = true, modifier = Modifier.testTag("report_spent").clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(exactSpent) }) }
             report.comparison?.let { c ->
-                // the words say "more" or "less"; the tint only repeats that, so it is never the sole signal
-                val tint = when (report.comparisonMore) { true -> MaterialTheme.colorScheme.error; false -> MaterialTheme.colorScheme.primary; null -> quiet }
-                WholeText(
-                    c, spoken = c.removePrefix("▲ ").removePrefix("▼ "), style = MaterialTheme.typography.labelMedium, color = ink,
-                    modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(tint.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp).testTag("report_comparison"),
-                )
+                // the words say "more" or "less"; the arrow and the colour only repeat that, so neither is the sole signal (Home's colours: the accent for less, the watch colour for more)
+                val tint = when (report.comparisonMore) { true -> Signal.watch; false -> MaterialTheme.colorScheme.primary; null -> quiet }
+                Row(
+                    Modifier.padding(top = 6.dp).clip(Radius.Full).background(tint.copy(alpha = 0.12f)).padding(start = 10.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    report.comparisonMore?.let { more -> androidx.compose.material3.Icon(if (more) androidx.compose.material.icons.Icons.Outlined.ArrowUpward else androidx.compose.material.icons.Icons.Outlined.ArrowDownward, contentDescription = null, tint = tint, modifier = Modifier.padding(end = 6.dp).size(14.dp)) }
+                    WholeText(c, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = tint, modifier = Modifier.testTag("report_comparison"))
+                }
             }
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        // "Income ₹82,000   Saved ₹32,695 (40%)": two groups that wrap by whole words (a group's own words too), so at 200% text each is its own line and no amount breaks in the middle
-        androidx.compose.foundation.layout.FlowRow(
-            Modifier.fillMaxWidth().clickable(onClick = onIncome).testTag("report_income_card"),
-            horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Income | Saved (board: two columns, the saved figure in the accent with "· 40%"); from 150% text one under the other, so no amount is cut or squeezed
+        val cells: @Composable (Modifier) -> Unit = { m ->
+            Column(m.clip(Radius.XS).clickable(onClick = onIncome).testTag("report_income_card"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Income", style = MaterialTheme.typography.bodyMedium, color = quiet)
-                WholeText(report.income, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, autoSize = amountFit(14), modifier = Modifier.testTag("report_income"))
+                WholeText(report.income, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, autoSize = amountFit(22), modifier = Modifier.testTag("report_income"))
             }
-            if (report.hasIncome) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (report.hasIncome) Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(if (report.netPositive) "Saved" else "Over by", style = MaterialTheme.typography.bodyMedium, color = quiet)
-                WholeText(if (report.netPositive) report.net else report.shortBy, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = if (report.netPositive) ink else MaterialTheme.colorScheme.error, maxLines = 1, autoSize = amountFit(14), modifier = Modifier.testTag("report_net"))
-                report.savedPercent?.let { Text("(${shareText(it)})", style = MaterialTheme.typography.bodyMedium, color = quiet) }
+                androidx.compose.foundation.layout.FlowRow(itemVerticalAlignment = Alignment.Bottom) {
+                    WholeText(if (report.netPositive) report.net else report.shortBy, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = if (report.netPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, maxLines = 1, autoSize = amountFit(22), modifier = Modifier.testTag("report_net"))
+                    report.savedPercent?.let { Text(" · ${shareText(it)}", style = MaterialTheme.typography.bodyMedium, color = quiet, modifier = Modifier.padding(bottom = 2.dp)) }
+                }
             }
         }
+        if (isLargeText()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { cells(Modifier.fillMaxWidth()) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { cells(Modifier.weight(1f)) }
         report.budget?.let { b ->
             // only for the budget period being lived: "On pace · ₹25,695 left of ₹75,000 ›", the bar under it with a tick for today
             // the exact text is built here and drawn whole by [WholeText]: "Over by ₹1,300.00 · limit ₹2,000.00" is spoken with its paise, never pre-rounded
             val line = if (b.pace == app.expenses.core.domain.PaceLevel.OVER) app.expenses.core.domain.PaceMath.statusWord(b.pace, false, b.note.removeSuffix(" over")) + " · limit " + b.limit
                 else app.expenses.core.domain.PaceMath.statusWord(b.pace, app.expenses.core.domain.PaceMath.isWellUnder(b.percent / 100f, report.budgetElapsed)) + " · " + b.note + " of " + b.limit
-            Column(Modifier.fillMaxWidth().clickable(onClick = onBudget).testTag("report_budget_line"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(Modifier.fillMaxWidth().clip(Radius.XS).clickable(onClick = onBudget).testTag("report_budget_line"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     WholeText(line, style = MaterialTheme.typography.labelLarge, color = ink, modifier = Modifier.weight(1f))
                     Text("›", style = MaterialTheme.typography.titleMedium, color = quiet, modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics {})

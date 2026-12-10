@@ -24,21 +24,19 @@ object ReportSentence {
         }
     }
 
-    /** The comparison under the figure: [text] with its arrow and the percent, and which way it went ([more] null: the same). */
+    /** The comparison under the figure: [text] in words, and which way it went ([more] null: the same). The chip draws the arrow. */
     class Comparison(val text: String, val more: Boolean?)
 
     /**
-     * "▼ ₹492 less than Oct so far (<1%)" or, for a finished period, "▲ ₹200 more than Oct (+66%)". [previous] must already be like for like (see `ReportMath.samePointWindow`); [open] adds
-     * "so far". [previousName] names the earlier period ("Oct", "2025"). Null when there is nothing to compare with. The percent is [PeriodCompare.pill]'s, so Home and Reports say the same.
+     * Owner decision 9 (Slice 145): the words of Home's card, "₹492 less than October by today" while the period is being lived, "₹200 more than 2025" once it is over. [previous] must already be like
+     * for like (see `ReportMath.samePointWindow`); [open] adds "by today". [previousName] names the earlier period ("October", "2025"). Null when there is nothing to compare with.
      */
     fun comparison(current: Long, previous: Long, previousName: String, open: Boolean, format: (Long) -> String): Comparison? {
         if (previous <= 0) return null
         val diff = current - previous
-        val soFar = if (open) " so far" else ""
-        if (diff == 0L) return Comparison("Same as $previousName$soFar", null)
-        // refunds can take the period below nothing: "less" is then the whole of what the other had, never more than 100%
-        val percent = if (diff < 0 && -diff > previous) "−100%" else PeriodCompare.pill(current, previous)?.drop(2).orEmpty()
-        return if (diff > 0) Comparison("▲ ${format(diff)} more than $previousName$soFar ($percent)", true) else Comparison("▼ ${format(-diff)} less than $previousName$soFar ($percent)", false)
+        val byToday = if (open) " by today" else ""
+        if (diff == 0L) return Comparison("Same as $previousName$byToday", null)
+        return if (diff > 0) Comparison("${format(diff)} more than $previousName$byToday", true) else Comparison("${format(-diff)} less than $previousName$byToday", false)
     }
 
     /** What a screen reader says for a trend bar: "November: ₹34,780. ₹22,350 more than October." */

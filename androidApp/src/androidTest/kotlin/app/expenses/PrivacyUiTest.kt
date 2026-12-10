@@ -90,7 +90,8 @@ class PrivacyUiTest {
         seed(); launch(); toggle(); compose.waitUntil(10_000) { hidden() == "1" }
         tap("open_reports"); waitFor("report_spent"); text("report_spent").assertTextEquals("₹••••")
         assertTrue(!anyText("1,234.56"))
-        tap("reports_back"); waitFor("add"); compose.openMore(); tap("open_calendar"); waitFor("cal_month")
+        // Reports is a tab with no back arrow (Slice 145): the phone's Back leaves it, as the arrow did
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }; waitFor("add"); compose.openMore(); tap("open_calendar"); waitFor("cal_month")
         val day = java.time.LocalDate.now().dayOfMonth
         text("cal_amount_$day").assertTextEquals("₹••••")
         text("cal_total").assertTextEquals("Spent ₹••••")
