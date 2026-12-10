@@ -108,25 +108,28 @@ class ReportsUiTest {
     private fun previousPeriodNoon() = noonOf(ReportMath.periodAt(BudgetPeriod.Monthly(1), today, -1).start)
 
     @Test
-    fun theRingNamesTheBiggestSlicesWithTheirSharesGroupsTheRestAndEachSliceOpensItsEntries() {
-        // seven categories: the ring shows the five biggest and "Others"; shares are of the 2,100 spent (1,000 + 400 + 300 + 200 + 100 + 60 + 40), rounded down
+    fun theStackedBarNamesTheBiggestPartsWithTheirSharesGroupsTheRestAndEachRowOpensItsEntries() {
+        // seven categories: the bar shows the five biggest and "Others"; shares are of the 2,100 spent (1,000 + 400 + 300 + 200 + 100 + 60 + 40), rounded down
         listOf("Food" to 1000L, "Groceries" to 400L, "Transport" to 300L, "Bills" to 200L, "Shopping" to 100L, "Health" to 60L, "Fun" to 40L).forEachIndexed { i, (c, r) -> spend("r$i", r, c) }
         openReports()
         waitFor("breakdown_Food")
-        fun hasShare(tag: String, text: String) = compose.onAllNodes(hasText(text) and androidx.compose.ui.test.hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-        assertTrue(hasShare("breakdown_Food", "47%"), "1000 of 2100, rounded down like every share")
-        assertTrue(hasShare("breakdown_Groceries", "19%") && hasShare("breakdown_Transport", "14%"), "the key names the three biggest")
-        assertTrue(compose.onAllNodes(hasTestTag("breakdown_Bills"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "and only those: the rest are in the ring and the list")
-        assertTrue(compose.onAllNodes(hasTestTag("breakdown_Fun"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "the smallest are inside Others, not slices of their own")
+        fun said(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+        assertEquals("Food 47%", said("breakdown_Food"), "1000 of 2100, rounded down like every share; each part of the bar is its own stop")
+        assertEquals("Groceries 19%", said("breakdown_Groceries")); assertEquals("Transport 14%", said("breakdown_Transport"))
+        assertEquals("Bills 9%", said("breakdown_Bills")); assertEquals("Shopping 4%", said("breakdown_Shopping"))
+        assertTrue(compose.onAllNodes(hasTestTag("breakdown_Fun"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "the smallest are inside Others, not parts of their own")
+        assertEquals("Others 7%", said("breakdown_others"), "what the five biggest (47 + 19 + 14 + 9 + 4) leave of 100")
         waitFor("breakdown_all"); assertTrue(textsOf("breakdown_all").any { it.startsWith("All 7 categories") }, "the link names how many: ${textsOf("breakdown_all")}")
         waitFor("report_row_Bills")
-        assertTrue(compose.onAllNodes(hasTestTag("report_row_Fun"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "the list shows the six biggest; the seventh is behind Show all")
+        assertTrue(compose.onAllNodes(hasTestTag("report_row_Fun"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "the list shows the six biggest; the seventh is behind All 7")
         compose.onNodeWithTag("breakdown_all", useUnmergedTree = true).performClick()
         waitFor("report_row_Fun")
+        assertTrue(compose.onAllNodes(hasTestTag("breakdown_all"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "once the whole list is open the link has nothing left to open")
         compose.onNodeWithTag("ring_table_toggle", useUnmergedTree = true).performScrollTo().performClick(); waitFor("ring_table")
-        assertTrue(hasShare("ring_table_row_5", "7%"), "what the five biggest (47 + 19 + 14 + 9 + 4) leave of 100, in the table of the ring")
-        waitFor("breakdown_Food"); clearTheStickyHeader("breakdown_Food")
-        compose.onNodeWithTag("breakdown_Food", useUnmergedTree = true).performClick()
+        fun hasShare(tag: String, text: String) = compose.onAllNodes(hasText(text) and androidx.compose.ui.test.hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        assertTrue(hasShare("ring_table_row_5", "7%"), "the same Others in the table of the bar")
+        waitFor("report_row_Food"); clearTheStickyHeader("report_row_Food")
+        compose.onNodeWithTag("report_row_Food", useUnmergedTree = true).performClick()
         waitFor("drill_total")
         compose.onNodeWithTag("drill_total", useUnmergedTree = true).assertTextEquals("₹1,000.00")
     }
@@ -173,7 +176,7 @@ class ReportsUiTest {
             }
         }
         openReports()
-        waitFor("group_ACCOUNT") // the grouping sits above the ring, below the bars: the page is scrolled to it
+        waitFor("group_ACCOUNT") // the grouping sits above the stacked bar, below the bars: the page is scrolled to it
         compose.onNodeWithTag("group_ACCOUNT").performClick()
         waitFor("report_group_row_bank"); waitFor("report_group_row_cash")
         compose.onNodeWithTag("report_group_row_bank").performClick(); waitFor("drill_total")

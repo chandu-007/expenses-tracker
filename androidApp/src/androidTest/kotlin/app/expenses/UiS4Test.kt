@@ -185,7 +185,7 @@ class UiS4Test {
     }
 
     @Test
-    fun theRingLegendHasATableWithTheSameNumbersAndOthersAddsUpTheRest() {
+    fun theStackedBarHasATableWithTheSameNumbersAndOthersAddsUpTheRest() {
         listOf("Food" to 1000L, "Groceries" to 400L, "Transport" to 300L, "Bills" to 200L, "Shopping" to 100L, "Health" to 60L, "Fun" to 40L).forEachIndexed { i, (c, r) -> spend("r$i", r, c) }
         openReports(); waitFor("ring_table_toggle")
         compose.onNodeWithTag("ring_table_toggle", useUnmergedTree = true).performScrollTo().performClick()

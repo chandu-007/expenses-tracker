@@ -2907,3 +2907,62 @@ From the review of the 145 pictures (owner).
 - **API 34:** 79 of 80 (load 9 to 12). The failure, `ReportAndAliasUiTest.anUnlistedSendersMessageCanBePastedSeenRedactedAndCopiedAndNothingIsStored` (pasting a bank text, not Reports), passed alone twice on `03a9c1d` and twice on the base `58a3802`: a flake, not this slice.
 - **API 26:** 80 of 80 (load 10).
 With the final Reports run (44 of 44 on each API) all 14 classes have now run on the final build.
+
+## Slice 147: redesign 0.18, P8 "Where it went" (branch `redesign-0.18`; the 100% stacked bar in place of the ring)
+
+**Built.** Board `Reports.dc.html` ("Where it went"), `docs/REDESIGN.md` §2 row 7, rule 5, rule 6; owner decision 11; the survey's R3 (`p018_survey_b.md`).
+- **One 100% stacked bar** (`StackedBreakdown`, replacing `BreakdownRing`): 14 dp, pill ends, 2 dp gaps, the five biggest parts and "Others" in the colours of the list (`rememberChartColors`), in a card. The ring, its sweep and the per-slice lift and fade animations are gone.
+  - Each part is its own stop for a screen reader ("Food 47%", tag `breakdown_<key>`, `breakdown_others`), selected when touched. The bar is a 48 dp band to touch; a touch marks the part and its row of the list (touch again to clear).
+  - **Decision 11:** the bar's node carries `report_headline`; a screen reader hears the sentence first ("Bills took ₹24,558, 56% of what you spent."), then "Share of spending by category".
+  - **Hide amounts (rule 6):** the bar loses its lengths. The track is drawn empty and the parts become equal stops (their shares are still said, as the list's are).
+  - "Show as table" (`ring_table_toggle`, `ring_table`, tags kept) under the bar, and **"All N categories ›"** (`breakdown_all`) when the list hides some (more than six). It opens the whole list and goes to it.
+- **`RANKED_LIST_ITEM` made robust** (the survey: "key it instead"). The fixed index is gone: "All N" finds the bar's own item by its key (`where`) among the items on screen (the link is inside it) and goes to the next one, the list. Adding or removing an item above no longer breaks it.
+- **The list is the bar's key** (board rows): a 10 dp swatch in the part's colour (`Radius.XS`), the name, the share, then the amount; at least 48 dp; no glyph tile and no per-row bar (these were lengths under Hide amounts too). From 140% text the name has its own line and the share and amount sit under it, as before. Subcategory chevrons, "Show all" and the drill on a row are unchanged.
+- **The grouping in the board's order:** Category, Merchant, Account, Tag (tags `group_*` unchanged).
+- **The account, tag and merchant notes behind a link (rule 5):** "How accounts are counted" (and tags, merchants) opens a dialog with the same words (`report_group_how`; `report_account_note` kept on the account words).
+- **The skeleton** mirrors the page: a 14 dp bar and swatch rows in place of the ring and its key.
+
+**Tests (moved, not deleted), old → new.**
+- `ReportsUiTest.theRingNamesTheBiggestSlicesWithTheirSharesGroupsTheRestAndEachSliceOpensItsEntries` → `theStackedBarNamesTheBiggestPartsWithTheirSharesGroupsTheRestAndEachRowOpensItsEntries`:
+  - "the key names the three biggest" (`breakdown_Food` 47%, `breakdown_Bills` absent) → each of the five biggest is a part with its share said ("Food 47%" … "Shopping 4%"), Fun is inside "Others 7%" (`breakdown_others`);
+  - "All 7 categories" and the seventh row behind it: kept, plus the link is gone once the list is open;
+  - `ring_table_row_5` 7%: kept;
+  - a key row opens the drill (`breakdown_Food` click) → a row of the list opens it (`report_row_Food`, ₹1,000.00).
+- `UiS4Test.theRingLegendHasATableWithTheSameNumbersAndOthersAddsUpTheRest` → `theStackedBarHasATableWithTheSameNumbersAndOthersAddsUpTheRest` (same asserts, same tags).
+- The sentence tests (`UiS4Test` ×2, `ReportsUiTest` Hide loop) read `report_headline`, now on the bar: unchanged.
+- **New** `UiS147WhereItWentTest`: each part is as long as its share (70/30) and a touch selects one part at a time; under Hide amounts every part is the same length and the sentence is still said first, masked. "All N" opens the whole list and the page goes down to it (the first row in the top half of the page).
+
+**Ran.**
+- `./gradlew check`: the first run failed one host test I caused: `UiConventionsTest.noScreenDrawsACornerRadiusOfItsOwn`, my swatches' `RoundedCornerShape(3.dp)`. The swatch is now `Radius.XS` (so at 10 dp it is nearly round, not the board's 3 dp corner) and the bar `Radius.Full`. Rerun: BUILD SUCCESSFUL. iOS unit: 43 of 43, TEST SUCCEEDED (final tree).
+- UI, **final build**, 16 classes: UiS147WhereItWent, UiS146ReportsBars, ReportsUi, UiS4, UiS0ReportsSkeleton, UiS0Layout, AccessibilityUi; then MotionUi, UiS145ReportsTop, PrivacyUi, ReportAndAliasUi, UiS142Activity, GuideUi, UiS6Tips, BottomBarLabelsUi, UiS7Back.
+  - **API 34: 127 of 127** (63 + 64; load 6 to 12). **API 26: 127 of 127** (load 4 to 16).
+- The build before the corner fix ran the same 16 classes: API 34 127 of 127. API 26 126 of 127, the failure `ReportAndAliasUiTest.anUnlistedSendersMessageCanBePastedSeenRedactedAndCopiedAndNothingIsStored` (pasting a bank text), the same flake as in Slice 146. Alone on API 26 it passed twice on the final build and twice on the base `5cb4e5d`, and it passed in the final build's full run.
+- **Frame A/B** (`FrameLogDriveTest`, API 34, cold boot per run, 8 runs each alternating, base `5cb4e5d` against the final build; host load 6 to 15, a quiet host). Frames; p50 / p90 / p99 ms; frames over 100 ms (per run):
+
+  | Interaction | Base | 147 |
+  |---|---|---|
+  | Reports scroll | 5539; 17.1 / 20.9 / 37.5; 2 (0, 0, 0, 0, 0, 0, 2, 0) | 5522; 17.1 / 18.1 / 37.7; 5 (0, 4, 1, 0, 0, 0, 0, 0) |
+  | Reports grouping switches | 3695; 17.1 / 17.7 / 33.8; 2 (0, 0, 0, 0, 0, 0, 2, 0) | 3693; 17.1 / 17.6 / 28.8; 0 |
+  | Reports mode switches | 3633; 17.1 / 17.6 / 33.7; 1 | 3655; 17.1 / 17.8 / 34.1; 1 |
+  | Home to Reports | 254; 17.1 / 17.9 / 59.9; 3 | 260; 17.1 / 18.1 / 68.2; 3 |
+  | Reports to Home | 309; 17.1 / 19.6 / 158.7; 10 | 291; 17.0 / 17.4 / 109.0; 6 |
+
+  Reports scroll and the grouping switches are no worse: medians equal, p90 18.1 against 20.9 ms on scroll and p99 28.8 against 33.8 ms on the switches. The scroll's five slow frames are in two runs (4 and 1); the base had 2 in one run.
+- Pictures, in `expenses_builds/redesign_build/147/`:
+  - `after/`: the final build, 16 configs (393 and 360 dp; 100, 150 and 200% text; light and dark; Hide amounts at 393 100% and 360 200%, light and dark). Shots: the bar; the list; a part touched (Food marked); Merchant; and, where the link was on screen, the "How merchants are counted" dialog.
+  - `before/`: `5cb4e5d`, 4 configs.
+  - `montage/`.
+  - I read light 393 at 100% and 150%, light 360 at 200%, dark 360 at 100%, dark 393 at 150%, dark 360 at 200% with Hide, dark 393 with Hide (from the build before the corner fix), and the before set. Under Hide the bar is an empty track and the rows keep their shares with masked amounts. At 200% the rows stack with nothing cut.
+
+**Known and not fixed.**
+- At 360 dp and 100% text the grouping is three segments over one ("Tag" alone on the second row). It was so before this slice too ("Merchant" alone; the 146 pictures). It comes from `SegmentedChoice`'s wrapping and is not part of this slice.
+- The list is not inside the bar's card as on the board: it stays a lazy list under the card, because a merchant list can run to thousands of rows.
+
+**Decided in the owner's absence (recommended or safest).**
+- The list stays outside the card (above).
+- "All N" shows only when the list hides some (more than six), since the list under the bar is now the key. It was shown from four parts when the key had three.
+- A touch on the bar marks its part and row; it does not open entries (rows do, as before). The parts are not 48 dp targets, so they are not buttons.
+- The `ring_table*` tags are kept on the bar's table, so the tests were not renamed.
+- The notes are in a dialog behind "How … are counted" (rule 5, the survey's "How?").
+
+**NOT verified.** A real phone; TalkBack (the parts and the spoken sentence are asserted, not listened to); the iPhone view (iOS unit tests only).

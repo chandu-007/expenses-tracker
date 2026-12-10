@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -90,7 +89,7 @@ fun ReportsScreen(
 ) {
     var pickingRange by rememberSaveable { mutableStateOf<String?>(null) }
     var slow by remember { mutableStateOf(false) }
-    // the ranked list shows the biggest few; "Show all" opens it. The ring and the list share the slice being looked at, and a category's subcategories are collapsed until asked for
+    // the ranked list shows the biggest few; "Show all" opens it. The bar and the list share the part being looked at, and a category's subcategories are collapsed until asked for
     var showAll by rememberSaveable(report?.group) { mutableStateOf(false) }
     var picked by remember(report?.group, report?.title) { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
@@ -147,7 +146,7 @@ fun ReportsScreen(
                     if (arrows) IconButton(onClick = { onStep(1) }, enabled = report.canGoNext, modifier = Modifier.testTag("report_next")) { Icon(androidx.compose.material.icons.Icons.Outlined.ChevronRight, contentDescription = "Later") }
                 }
             }
-            // any dates: the two days, under the period (the mode itself is the header's menu); the buttons wrap onto their own lines at large text. Kept as one item so the list's place (RANKED_LIST_ITEM) holds
+            // any dates: the two days, under the period (the mode itself is the header's menu); the buttons wrap onto their own lines at large text
             item(key = "dates") {
                 if (report.mode == ReportMode.CUSTOM) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     OutlinedButton(onClick = { pickingRange = "from" }, modifier = Modifier.heightIn(min = 48.dp).testTag("custom_from")) { Text("From ${dayLabel(report.customStartDay)}") }
@@ -156,38 +155,51 @@ fun ReportsScreen(
             }
             item { ReportSummary(report, onSpent = { onDrill(DrillTarget.All, null, null, null) }, onIncome = { onDrill(DrillTarget.Income, null, null, null) }, onBudget = onBudget) }
             item { TrendChart(report, onSeeEntries = onSeeEntries) }
-            // the grouping changes only what is below it (the ring and the list), so it sits here and not at the top of the page
+            // the grouping changes only what is below it (the bar and the list), so it sits here and not at the top of the page; the board's order (Slice 147)
             item(key = "groups") {
                 Text("Where it went", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).semantics { heading() }.testTag("report_group_title"))
                 SegmentedChoice(
-                    listOf(ReportGroup.CATEGORY to "Category", ReportGroup.ACCOUNT to "Account", ReportGroup.TAG to "Tag", ReportGroup.MERCHANT to "Merchant").map { (g, label) -> Segment(g, label, "group_${g.name}") },
+                    listOf(ReportGroup.CATEGORY to "Category", ReportGroup.MERCHANT to "Merchant", ReportGroup.ACCOUNT to "Account", ReportGroup.TAG to "Tag").map { (g, label) -> Segment(g, label, "group_${g.name}") },
                     report.group, onGroup, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            item(key = "ring") {
-                val slices = if (report.group == ReportGroup.CATEGORY) report.rows.filter { !it.negative }.map { r ->
-                    Slice(r.categoryId ?: "none", r.name, r.share, colors[r.categoryId], r.amount, r.minor) { onDrill(if (r.categoryId == null) DrillTarget.Uncategorised else DrillTarget.InCategory(r.categoryId), null, null, null) }
-                } else report.groupRows.filter { !it.negative }.map { r ->
-                    Slice(r.key ?: "none", r.name, r.share, colors[r.key], r.amount, r.minor) {
-                        onDrill(when (report.group) { ReportGroup.ACCOUNT -> DrillTarget.InAccount(r.key!!); ReportGroup.TAG -> r.key?.let { DrillTarget.WithTag(it) } ?: DrillTarget.Untagged; else -> DrillTarget.AtMerchant(r.key.orEmpty()) }, null, null, r.name)
-                    }
-                }
-                // the sentence that says the point of the list (UI S4) is spoken with the chart, no longer drawn (owner decision 11, Slice 146)
+            item(key = WHERE_ITEM) {
+                val slices = if (report.group == ReportGroup.CATEGORY) report.rows.filter { !it.negative }.map { r -> Slice(r.categoryId ?: "none", r.name, r.share, colors[r.categoryId], r.amount, r.minor) }
+                else report.groupRows.filter { !it.negative }.map { r -> Slice(r.key ?: "none", r.name, r.share, colors[r.key], r.amount, r.minor) }
+                // the sentence that says the point of the list (UI S4) is spoken with the bar, not drawn (owner decision 11)
                 val top = if (report.group == ReportGroup.CATEGORY) report.rows.firstOrNull { !it.negative }?.let { Triple(it.name, it.share, it.amount) } else report.groupRows.firstOrNull { !it.negative }?.let { Triple(it.name, it.share, it.amount) }
                 val sentence = top?.let { ReportSentence.headline(report.group.name.lowercase(), it.first, it.second, it.third) }.orEmpty()
-                BreakdownRing(
-                    slices, report.spent, "Spent", picked, { picked = it }, allWord, if (report.group == ReportGroup.CATEGORY) report.rows.size else report.groupRows.size,
-                    onShowAll = { showAll = true; scope.launch { if (reduce) listState.scrollToItem(RANKED_LIST_ITEM) else listState.animateScrollToItem(RANKED_LIST_ITEM) } },
+                val count = if (report.group == ReportGroup.CATEGORY) report.rows.size else report.groupRows.size
+                StackedBreakdown(
+                    slices, picked, { picked = it }, report.group.name.lowercase(), allWord, count, moreHidden = count > RANKED_SHOWN && !showAll,
+                    onShowAll = {
+                        showAll = true
+                        // the list is the item after this one, found by its key: the link is in this item, so it is on screen (a fixed index broke silently whenever an item above was added or taken away)
+                        val list = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == WHERE_ITEM }?.index?.plus(1)
+                        if (list != null) scope.launch { if (reduce) listState.scrollToItem(list) else listState.animateScrollToItem(list) }
+                    },
                     sentence = sentence,
                 )
             }
             // the one list of the page: every row is one stop; the biggest few are shown and the rest are one tap away
             item(key = "ranked") {
                 Column {
-                    if (report.group == ReportGroup.ACCOUNT) Text("Your share of each expense, filed under the account it was paid from. A shared expense shows only what you consumed, so this is not the amount that left the account.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("report_account_note"))
-                    if (report.group == ReportGroup.TAG) Text("An entry with several tags counts under each, so these can add up to more than the total.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                    if (report.group == ReportGroup.MERCHANT) Text("Merchants are grouped by the name as typed, ignoring capitals. Names you counted as one shop (More, Capture, Category rules) are added together.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                    HorizontalDivider(Modifier.padding(top = 8.dp))
+                    // how an account, a tag or a merchant is counted: one link, the words in a dialog (rule 5: the page carries no paragraphs)
+                    val note = when (report.group) {
+                        ReportGroup.ACCOUNT -> "Your share of each expense, filed under the account it was paid from. A shared expense shows only what you consumed, so this is not the amount that left the account."
+                        ReportGroup.TAG -> "An entry with several tags counts under each, so these can add up to more than the total."
+                        ReportGroup.MERCHANT -> "Merchants are grouped by the name as typed, ignoring capitals. Names you counted as one shop (More, Capture, Category rules) are added together."
+                        else -> null
+                    }
+                    var how by remember(report.group) { mutableStateOf(false) }
+                    if (note != null) TextButton(onClick = { how = true }, modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp).testTag("report_group_how")) { Text("How ${allWord} are counted") }
+                    if (how && note != null) androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { how = false },
+                        confirmButton = { TextButton(onClick = { how = false }, modifier = Modifier.testTag("report_group_how_ok")) { Text("OK") } },
+                        title = { Text("How ${allWord} are counted") },
+                        text = { Text(note, modifier = if (report.group == ReportGroup.ACCOUNT) Modifier.testTag("report_account_note") else Modifier) },
+                    )
+                    HorizontalDivider(Modifier.padding(top = 4.dp))
                     if (if (report.group == ReportGroup.CATEGORY) report.rows.isEmpty() else report.groupRows.isEmpty()) {
                         Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) { EmptyArt(EmptyKind.REPORTS) }
                         Text("Nothing spent in this period. Pick another period above.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp).testTag("report_empty"))
@@ -198,7 +210,7 @@ fun ReportsScreen(
                 val key = row.key ?: "none"
                 RankedRow(
                     name = row.name, amount = row.amount, share = row.share, negative = row.negative, color = colors[row.key], marked = picked == key,
-                    tag = "report_group_row_${row.key ?: "none"}", children = emptyList(), expanded = false, onToggle = {}, indent = false, monogram = true, onClick = {
+                    tag = "report_group_row_${row.key ?: "none"}", children = emptyList(), expanded = false, onToggle = {}, indent = false, onClick = {
                         val target = when (report.group) {
                             ReportGroup.ACCOUNT -> DrillTarget.InAccount(row.key!!)
                             ReportGroup.TAG -> row.key?.let { DrillTarget.WithTag(it) } ?: DrillTarget.Untagged
@@ -269,40 +281,41 @@ private fun ModeMenu(report: ReportUi, onMode: (ReportMode) -> Unit) {
 private const val WORKING_SHOWS_AFTER_MS = 250L
 private const val ANNOUNCE_AFTER_MS = 1_000L
 
-/** How many rows of the ranked list show before "Show all", and where the list begins among the page's items (the ring's "All N" scrolls there). */
+/** How many rows of the ranked list show before "Show all". */
 private const val RANKED_SHOWN = 6
-private const val RANKED_LIST_ITEM = 7 // the tip, the period, the dates, the summary, the bars, the grouping, the ring (the sentence's own item went in Slice 146)
+/** The key of the stacked bar's item: the ranked list is the item after it ("All N" scrolls there). */
+private const val WHERE_ITEM = "where"
 
 /**
- * One row of the ranked list (UI redesign R5): the tile in the colour of its slice of the ring, the name, the amount and share, and a bar in the same colour. The row opens its entries; a category with
- * subcategories has a chevron that shows or hides them (read out as expanded or collapsed). [marked] is the slice being looked at in the ring.
+ * One row of the ranked list (board Reports, Slice 147): a swatch in the colour of its part of the stacked bar, the name, the share and the amount, at least 48 dp. The row opens its entries; a category with
+ * subcategories has a chevron that shows or hides them (read out as expanded or collapsed). [marked] is the part touched on the bar.
  */
 @Composable
 private fun RankedRow(
     name: String, amount: String, share: Int, negative: Boolean, color: Color, marked: Boolean, tag: String,
-    children: List<ReportRowUi>, expanded: Boolean, onToggle: () -> Unit, indent: Boolean, monogram: Boolean = false, onClick: () -> Unit,
+    children: List<ReportRowUi>, expanded: Boolean, onToggle: () -> Unit, indent: Boolean, onClick: () -> Unit,
 ) {
     val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.4f
     Row(Modifier.fillMaxWidth().background(if (marked) color.copy(alpha = 0.10f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).clickable(onClick = onClick).padding(start = if (indent) 44.dp else 16.dp, end = if (children.isEmpty()) 16.dp else 0.dp, top = rowPadding(10.dp), bottom = rowPadding(10.dp)).testTag(tag),
+            Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = onClick).padding(start = if (indent) 42.dp else 16.dp, end = if (children.isEmpty()) 16.dp else 0.dp, top = rowPadding(8.dp), bottom = rowPadding(8.dp)).testTag(tag),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // the tile is decoration (the name is the row): not read out as a letter before every row
-            Box(Modifier.clearAndSetSemantics {}) { CategoryAvatar(name, name, size = if (indent) 28.dp else 36.dp, tint = color, monogram = monogram) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // the board's 10 dp swatch in the colour of its part of the bar above (the list is the bar's key); decoration, the name is the row
+            Box(Modifier.size(10.dp).clip(Radius.XS).background(color).clearAndSetSemantics {})
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val amountText: @Composable () -> Unit = { WholeText(amount, style = MaterialTheme.typography.bodyLarge, color = if (negative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, maxLines = 1) }
                 val shareLabel: @Composable () -> Unit = { Text(shareText(share), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
                 // from 140% text the name has the line to itself and the figures sit under it (side by side the name was left about 68 dp at 360 dp wide, and broke in the middle of a word)
                 if (stacked) {
                     Text(name, style = if (indent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { amountText(); shareLabel() }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { shareLabel(); amountText() }
                 } else Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, style = if (indent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Box(Modifier.padding(start = 8.dp)) { amountText() }
-                    Box(Modifier.padding(start = 12.dp).widthIn(min = 40.dp)) { shareLabel() }
+                    // the board's columns: the share, then the amount
+                    Box(Modifier.padding(start = 8.dp).widthIn(min = 40.dp), contentAlignment = Alignment.CenterEnd) { shareLabel() }
+                    Box(Modifier.padding(start = 12.dp)) { amountText() }
                 }
-                LinearProgressIndicator(progress = { share / 100f }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)), color = color, trackColor = color.copy(alpha = 0.15f), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {})
             }
         }
         if (children.isNotEmpty()) Box(

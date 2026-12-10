@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -47,15 +46,12 @@ internal fun ReportsSkeleton(padding: PaddingValues) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             listOf(0.4f, 0.65f, 0.5f, 0.8f, 0.55f, 1f).forEach { f -> Box(Modifier.weight(1f).height(72.dp * f).clip(Radius.XS).background(block)) }
         }
-        // the grouping row sits above the ring, where it takes effect
+        // the grouping row sits above the stacked bar, where it takes effect (Slice 147: the bar, then the list it is the key of)
         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(48.dp).clip(Radius.Full).background(block.copy(alpha = 0.6f)))
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(132.dp).clip(CircleShape).background(block))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { repeat(3) { Box(Modifier.block(14.dp)) } }
-        }
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Box(Modifier.block(14.dp, corner = 7.dp)) }
         repeat(4) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).clip(Radius.S).background(block))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(Radius.XS).background(block))
                 Box(Modifier.weight(1f)) { Box(Modifier.block(14.dp)) }
                 Box(Modifier.block(14.dp, 64.dp))
             }

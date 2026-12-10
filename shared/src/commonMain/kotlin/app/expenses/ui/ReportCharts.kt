@@ -4,15 +4,12 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,13 +82,8 @@ import app.expenses.core.domain.formatted
 import app.expenses.core.domain.wholeAmounts
 import app.expenses.core.domain.ReportSentence
 import app.expenses.core.storage.ReportGroup
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** What is left over when more than five things share a ring: grey, so it never competes with a colour of its own. */
 
@@ -114,8 +106,8 @@ fun rememberChartColors(report: ReportUi): ChartColors { val others = MaterialTh
     }
 } }
 
-/** One slice of the breakdown ring. [share] is a whole percent; [onClick] is null for the "others" slice. */
-data class Slice(val key: String, val name: String, val share: Int, val color: Color, val amount: String, val minor: Long, val onClick: (() -> Unit)?)
+/** One part of the stacked bar of where it went. [share] is a whole percent. */
+data class Slice(val key: String, val name: String, val share: Int, val color: Color, val amount: String, val minor: Long)
 
 private fun money(minor: Long): String = Money(minor, BaseCurrency.current).formatted()
 
@@ -247,126 +239,58 @@ fun ChartTable(heads: List<String>, lines: List<TableLine>, tag: String, modifie
     }
 }
 
-// ---- the ring ----
+// ---- where it went: the stacked bar ----
 
 /**
- * The ring of "Where it went" (UI redesign R5): a small ring on the left (about 132 dp; 112 dp above its key from 140% text) and its key on the right: the three biggest slices, each with its share and amount, and a
- * link to all of them. The ranked list below it is the one list of the page. The ring shows the five biggest and "Others"; touching a slice (or a key row) lifts it and the same row of the list is marked ([picked]
- * is the page's, so the list can mark it too). "Show as table" lists every slice, exact, and the ring is also one description for a screen reader. The middle says the total once, in whole units.
+ * "Where it went" (board Reports, Slice 147): one 100% stacked bar, 14 dp, pill ends and 2 dp gaps, the five biggest parts and "Others" in the list's colours, in a card. The ranked list under it is the key: a part
+ * touched on the bar marks its row ([picked] is the page's). Each part is its own stop for a screen reader ("Food 47%", tag `breakdown_<key>`); the bar's own node (`report_headline`) says the sentence of owner
+ * decision 11 first. Hide amounts takes the lengths away (rule 6): the track is drawn empty and the parts are equal stops. "Show as table" lists every part, exact; "All N" opens the rest of the list and goes to it.
  */
 @Composable
-fun BreakdownRing(slices: List<Slice>, totalText: String, label: String, picked: String?, onPick: (String?) -> Unit, allWord: String, allCount: Int, onShowAll: () -> Unit, sentence: String = "") {
+fun StackedBreakdown(slices: List<Slice>, picked: String?, onPick: (String?) -> Unit, groupName: String, allWord: String, allCount: Int, moreHidden: Boolean, onShowAll: () -> Unit, sentence: String) {
     val shown = slices.filter { it.share > 0 }
     if (shown.isEmpty()) return
     val top = shown.take(5)
-    // shares are whole percents rounded down, so the rest is what the five biggest leave of 100 (never less than the rest's own sum): the key adds up
+    // shares are whole percents rounded down, so the rest is what the five biggest leave of 100 (never less than the rest's own sum): the parts add up
     val rest = if (shown.size > 5) maxOf(shown.drop(5).sumOf { it.share }, 100 - top.sumOf { it.share }) else 0
     val restMinor = shown.drop(5).sumOf { it.minor }
-    val all = top + if (rest > 0) listOf(Slice("others", "Others", rest, MaterialTheme.colorScheme.outline, money(restMinor), restMinor, null)) else emptyList()
-    val reduce = LocalReduceMotion.current
-    val sweep = remember(all) { Animatable(if (reduce) 1f else 0f) }
-    LaunchedEffect(all, reduce) { if (reduce) sweep.snapTo(1f) else sweep.animateTo(1f, tween(Motion.CHART)) }
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val pulls = all.map { s -> animateFloatAsState(if (picked == s.key) 1f else 0f, Motion.tweenOrSnap(reduce, Motion.CHIP, Motion.EaseOut), label = "pull") }
-    val fades = all.map { s -> animateFloatAsState(if (picked != null && picked != s.key) 0.45f else 1f, Motion.tweenOrSnap(reduce, Motion.CHIP, Motion.EaseOut), label = "dim") }
-    fun toggle(key: String) { onPick(if (picked == key) null else key) }
+    val all = top + if (rest > 0) listOf(Slice("others", "Others", rest, MaterialTheme.colorScheme.outline, money(restMinor), restMinor)) else emptyList()
+    val hide = LocalHideAmounts.current
     var table by rememberSaveable { mutableStateOf(false) }
-    val stacked = LocalDensity.current.fontScale >= 1.4f
-    val ringSize = if (stacked) 112.dp else 132.dp
-    val hideRing = LocalHideAmounts.current
-    val ring: @Composable () -> Unit = {
+    val gap = 2.dp
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().standardCard().padding(horizontal = 16.dp, vertical = 8.dp).testTag("breakdown")) {
+        // a 48 dp band to touch, the 14 dp bar in its middle
         Box(
-            // owner decision 11 (Slice 146): the sentence that names the biggest part ("Bills took ₹24,558, 50% of what you spent.") is no longer drawn; a screen reader hears it first here
-            Modifier.size(ringSize).testTag("report_headline").semantics { contentDescription = privatelyPlain(if (sentence.isEmpty()) "" else "$sentence ", hideRing) + (if (stacked) privatelyPlain("$label $totalText. ", hideRing) else "") + "Breakdown: " + all.joinToString(", ") { "${it.name} ${if (it.share < 1) "less than 1%" else "${it.share}%"}" } }.pointerInput(all) {
-                detectTapGestures { tap ->
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val dx = tap.x - cx
-                    val dy = tap.y - cy
-                    val dist = sqrt(dx * dx + dy * dy)
-                    if (dist < cx * 0.45f || dist > cx) { onPick(null); return@detectTapGestures }
-                    var deg = (atan2(dx.toDouble(), -dy.toDouble()) * 180.0 / PI).toFloat()
-                    if (deg < 0f) deg += 360f
-                    val total = all.sumOf { it.share }.coerceAtLeast(1)
+            Modifier.fillMaxWidth().height(48.dp).testTag("report_headline").semantics {
+                contentDescription = privatelyPlain(if (sentence.isEmpty()) "" else "$sentence ", hide) + "Share of spending by $groupName"
+            }.pointerInput(all, hide) {
+                detectTapGestures { o ->
+                    // the part under the finger: by its share, or one of equal parts when the lengths are hidden
+                    val total = if (hide) all.size.toFloat() else all.sumOf { it.share }.toFloat()
                     var acc = 0f
                     for (s in all) {
-                        acc += 360f * s.share / total
-                        if (deg <= acc) { toggle(s.key); break }
+                        acc += (if (hide) 1f else s.share.toFloat()) / total * size.width
+                        if (o.x <= acc) { onPick(if (picked == s.key) null else s.key); break }
                     }
                 }
             },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.size(ringSize)) {
-                val stroke = size.width * 0.105f
-                val pull = size.width * 0.04f
-                val inset = stroke / 2 + pull
-                val arc = Size(size.width - 2 * inset, size.height - 2 * inset)
-                val radius = arc.width / 2f
-                drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
-                val total = all.sumOf { it.share }.coerceAtLeast(1)
-                // a round cap reaches half a stroke beyond the end of its arc: the arc is shortened by that at both ends and by a 3 dp gap, so the visible gap between two slices is that gap
-                val capDeg = (stroke / 2f / radius) * 180f / PI.toFloat()
-                val gapDeg = (3.dp.toPx() / radius) * 180f / PI.toFloat()
-                var start = -90f
-                all.forEachIndexed { i, s ->
-                    val full = 360f * s.share / total
-                    val mid = ((start + full / 2f).toDouble() * PI / 180.0)
-                    val out = pull * pulls[i].value
-                    val shift = Offset((cos(mid) * out).toFloat(), (sin(mid) * out).toFloat())
-                    if (all.size == 1) {
-                        drawArc(s.color, start, 360f * sweep.value, false, Offset(inset, inset) + shift, arc, style = Stroke(stroke))
-                    } else {
-                        val visible = full * sweep.value - gapDeg - 2 * capDeg
-                        // a slice too thin for its caps is a dot once the sweep is complete
-                        val drawn = if (visible > 0f) visible else if (sweep.value >= 0.999f) 0.01f else 0f
-                        if (drawn > 0f) drawArc(s.color.copy(alpha = fades[i].value), start + gapDeg / 2f + capDeg, drawn, false, Offset(inset, inset) + shift, arc, style = Stroke(stroke, cap = StrokeCap.Round))
+            Row(Modifier.fillMaxWidth().height(14.dp).clip(Radius.Full).background(if (hide) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent), horizontalArrangement = Arrangement.spacedBy(if (hide) 0.dp else gap)) {
+                all.forEach { s ->
+                    val fill = when {
+                        hide -> Color.Transparent
+                        picked != null && picked != s.key -> s.color.copy(alpha = 0.45f)
+                        else -> s.color
                     }
-                    start += full
+                    Box(Modifier.weight(if (hide) 1f else s.share.toFloat()).fillMaxHeight().background(fill).testTag("breakdown_${s.key}").semantics { contentDescription = "${s.name} ${if (s.share < 1) "less than 1%" else "${s.share}%"}"; selected = picked == s.key })
                 }
             }
-            // the middle is drawn in whole units ("₹27,167", not "₹27,167.00"): the screen reader and the table still have the exact amount
-            val hideAmounts = LocalHideAmounts.current
-            val exact = privatelyPlain("$label $totalText", hideAmounts)
-            // from 140% text the hole of the 112 dp ring cannot hold a figure at that size (it was cut): the total is in the card above, so the middle is left empty and the screen reader still hears it
-            if (stacked) Box(Modifier.clearAndSetSemantics { contentDescription = exact })
-            else Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 14.dp).clearAndSetSemantics { contentDescription = exact }) {
-                Text(label, style = NumberStyle.Chart, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(totalText.wholeAmounts(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, autoSize = amountFit(16))
-            }
         }
-    }
-    val key: @Composable (Modifier) -> Unit = { mod ->
-        Column(mod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            all.take(3).forEach { s ->
-                val source = remember { MutableInteractionSource() }
-                val pressed by source.collectIsPressedAsState()
-                LaunchedEffect(pressed) { if (pressed) toggle(s.key) }
-                val base = Modifier.fillMaxWidth().clip(Radius.S).background(if (picked == s.key) s.color.copy(alpha = 0.10f) else Color.Transparent)
-                val tappable = s.onClick?.let { base.clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), onClick = it) }
-                    ?: base.pointerInput(s.key) { detectTapGestures(onPress = { toggle(s.key) }) }
-                Row(tappable.padding(vertical = 6.dp, horizontal = 4.dp).testTag("breakdown_${s.key}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(10.dp).background(s.color, CircleShape))
-                    if (stacked) Column(Modifier.weight(1f)) {
-                        Text(s.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(shareText(s.share), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            WholeText(s.amount, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    } else {
-                        Text(s.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(shareText(s.share), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        WholeText(s.amount, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, maxLines = 1)
-                    }
-                }
-            }
-            if (allCount > 3) TextButton(onClick = onShowAll, modifier = Modifier.testTag("breakdown_all")) { Text("All $allCount $allWord ›") }
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center) {
+            TableToggle(table, { table = !table }, "ring_table_toggle")
+            if (moreHidden) TextButton(onClick = onShowAll, modifier = Modifier.heightIn(min = 48.dp).testTag("breakdown_all")) { Text("All $allCount $allWord ›") }
         }
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("breakdown")) {
-        if (stacked) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { ring(); key(Modifier.fillMaxWidth()) }
-        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) { ring(); key(Modifier.weight(1f)) }
-        TableToggle(table, { table = !table }, "ring_table_toggle", Modifier.align(Alignment.Start))
         if (table) ChartTable(
             listOf("Name", "Share", "Amount"),
             all.map { TableLine(listOf(it.name, shareText(it.share), it.amount), "${it.name}: ${it.amount}, ${if (it.share < 1) "less than 1%" else "${it.share}%"} of the total") },
