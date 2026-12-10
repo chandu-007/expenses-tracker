@@ -2902,3 +2902,8 @@ From the review of the 145 pictures (owner).
 - The sentence of decision 11 is spoken on the ring until Slice 147 brings the stacked bar.
 
 **NOT verified.** A real phone; TalkBack (the read line is a polite live region and the bars' actions are "Read …"; asserted, not listened to); the iPhone view (iOS unit only); the A/B on a quiet host.
+
+**Slice 146, the other nine classes on `03a9c1d`** (PrivacyUi, ReportAndAliasUi, UiS0Layout, AccessibilityUi, UiS142Activity, GuideUi, UiS6Tips, BottomBarLabelsUi, UiS7Back; one batch, cold boot):
+- **API 34:** 79 of 80 (load 9 to 12). The failure, `ReportAndAliasUiTest.anUnlistedSendersMessageCanBePastedSeenRedactedAndCopiedAndNothingIsStored` (pasting a bank text, not Reports), passed alone twice on `03a9c1d` and twice on the base `58a3802`: a flake, not this slice.
+- **API 26:** 80 of 80 (load 10).
+With the final Reports run (44 of 44 on each API) all 14 classes have now run on the final build.
