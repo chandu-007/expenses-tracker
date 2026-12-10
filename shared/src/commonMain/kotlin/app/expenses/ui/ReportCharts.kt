@@ -176,11 +176,12 @@ fun ReportSummary(report: ReportUi, onSpent: () -> Unit, onIncome: () -> Unit, o
                 WholeText(report.income, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, autoSize = amountFit(22), modifier = Modifier.testTag("report_income"))
             }
             if (report.hasIncome) Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (report.netPositive) "Saved" else "Over by", style = MaterialTheme.typography.bodyMedium, color = quiet)
-                androidx.compose.foundation.layout.FlowRow(itemVerticalAlignment = Alignment.Bottom) {
-                    WholeText(if (report.netPositive) report.net else report.shortBy, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = if (report.netPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, maxLines = 1, autoSize = amountFit(22), modifier = Modifier.testTag("report_net"))
-                    report.savedPercent?.let { Text(" · ${shareText(it)}", style = MaterialTheme.typography.bodyMedium, color = quiet, modifier = Modifier.padding(bottom = 2.dp)) }
+                // the share rides with the label ("Saved · 33%"), so it never wraps alone under a long figure ("₹1,63,225" of a year at 393 dp left it on a line of its own: Slice 145 follow-up)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (report.netPositive) "Saved" else "Over by", style = MaterialTheme.typography.bodyMedium, color = quiet)
+                    report.savedPercent?.let { Text(" · ${shareText(it)}", style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = 1) }
                 }
+                WholeText(if (report.netPositive) report.net else report.shortBy, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = if (report.netPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, maxLines = 1, autoSize = amountFit(22), modifier = Modifier.testTag("report_net"))
             }
         }
         if (isLargeText()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { cells(Modifier.fillMaxWidth()) }

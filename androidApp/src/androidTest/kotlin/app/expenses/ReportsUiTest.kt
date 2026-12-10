@@ -371,7 +371,7 @@ class ReportsUiTest {
         openReports()
         waitFor("report_empty")
         compose.onNodeWithTag("report_spent", useUnmergedTree = true).assertTextEquals("₹0.00")
-        waitText("report_title", "–")
+        waitText("report_title", DatePattern("MMMM yyyy").format(today)) // a whole month is named ("December 2026"; it was "1 Dec – 31 Dec" until the Slice 145 follow-up)
         compose.onNodeWithTag("report_spent_card").performClick()
         waitFor("drill_back")
         compose.onNodeWithTag("drill_back").performClick()

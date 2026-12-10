@@ -2830,3 +2830,17 @@ From the review of the 142 pictures (owner: go with the recommendations).
 - The year's comparison keeps no percent, like the month's.
 
 **NOT verified.** A real phone; TalkBack on the header pill and the chip (labels asserted, not listened to); the iPhone view (iOS unit tests only); a frame A/B of Reports (not run: layout of the top card only, no query).
+
+## Slice 145 follow-up: whole periods named, Saved's share kept with its label
+
+From the review of the 145 pictures (owner).
+- **The period title names a whole period:** a whole calendar month "December 2026" (the Calendar's own words, `DatePattern("MMMM yyyy")`), a year "2026", the financial year "FY 2026–27" (these two were already so). A budget period that is not a calendar month (a cycle from the 25th, a week) and any dates keep their days. The entry list opened from the whole period uses the same title.
+- **Saved's share no longer wraps alone.** "· 33%" moved from after the figure ("₹1,63,225 · 33%", where at 393 dp the share dropped onto its own line in the year view) to the label: "Saved · 33%", with the figure alone under it. "Over by" has no share, as before.
+
+**Tests.** `ReportsUiTest.anEmptyPeriodSaysSoAndABackStepOutOfTheListGoesToTheReport`: the title had "–", and now it is the month's name ("December 2026"). The " · 88%" share is still its own text node (ReportsUiTest unchanged there).
+
+**Ran.**
+- `./gradlew check`: BUILD SUCCESSFUL (`ReportSentenceTest` 11 of 11 on the JVM and the Android host).
+- ReportsUiTest + UiS145ReportsTopTest + PrivacyUiTest: **API 34 21 of 21**, **API 26 21 of 21**.
+- iOS unit (`tools/ios_build.sh unit`): 43 of 43, TEST SUCCEEDED.
+- Pictures: `expenses_builds/redesign_build/145/followup/` (16 configs, with Hide: the top of the month and of the year; `montage/`). I read light 393 at 100%, 150% and 200%, light 360 at 100% and 200%, and dark 393 with Hide, for both the month and the year. "December 2026" and "2026" fit in every config, and "Saved · 33%" never splits from its figure.

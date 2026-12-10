@@ -4690,6 +4690,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         val title = if (r.mode == ReportMode.YEAR) period.start.year.toString()
         else if (r.mode == ReportMode.FINANCIAL_YEAR) "FY ${period.start.year}–${(period.start.year + 1) % 100}"
         else if (r.mode == ReportMode.CUSTOM) DatePattern("d MMM yyyy").let { f -> f.format(period.start) + " – " + f.format(period.endExclusive.minusDays(1)) }
+        // a whole calendar month is named as the Calendar names it ("December 2026", Slice 145 follow-up); a budget period that is not a calendar month keeps its days
+        else if (period.start.dayOfMonth == 1 && period.endExclusive == period.start.plus(1, kotlinx.datetime.DateTimeUnit.MONTH)) DatePattern("MMMM yyyy").format(period.start)
         else rangeFmt.format(period.start) + " – " + rangeFmt.format(period.endExclusive.minusDays(1)) + if (period.start.year != period.endExclusive.minus(1, kotlinx.datetime.DateTimeUnit.DAY).year) " ${period.endExclusive.year}" else ""
 
         val reports = ok.reports
