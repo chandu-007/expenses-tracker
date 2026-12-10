@@ -2844,3 +2844,61 @@ From the review of the 145 pictures (owner).
 - ReportsUiTest + UiS145ReportsTopTest + PrivacyUiTest: **API 34 21 of 21**, **API 26 21 of 21**.
 - iOS unit (`tools/ios_build.sh unit`): 43 of 43, TEST SUCCEEDED.
 - Pictures: `expenses_builds/redesign_build/145/followup/` (16 configs, with Hide: the top of the month and of the year; `montage/`). I read light 393 at 100%, 150% and 200%, light 360 at 100% and 200%, and dark 393 with Hide, for both the month and the year. "December 2026" and "2026" fit in every config, and "Saved · 33%" never splits from its figure.
+
+## Slice 146: redesign 0.18, P8 the bars of Reports (branch `redesign-0.18`; the line read above the bars, a tap selects, "See entries", Hide amounts)
+
+**Built.** Board `Reports.dc.html` (the "Last 6 months" card), `docs/REDESIGN.md` §2 row 7, rule 6; owner decisions 10 and 11.
+- **A card** (the card colour with the hairline) titled "Last 6 months" for months ("Last six periods" for other budget periods, "Spending by month" for a year or dates), with the dashed average key beside it as before.
+- **The line read above the bars** (`trend_read`, a polite live region): "December · ₹43,386" (`trend_read_title`; the period named in full, new `TrendBarUi.name`) and under it (`trend_read_sub`):
+  - "So far · heading for about ₹1.3L at this pace" for the period being lived (what is spent so far, over the days gone, times the period's days);
+  - "₹5,715 more than August" for a finished period;
+  - "A whole month" for the first bar, which has nothing before it.
+  - Amounts are drawn in whole rupees and spoken exact.
+  - It reads the bar being touched while a finger slides, then the chosen one.
+- **Decision 10:** a tap SELECTS a bar (it opened the period's entries in Reports' own list). The chosen bar is drawn full and outlined, its month label bold, and read as selected. **"See entries"** (`trend_read_open`, 48 dp) opens Activity on that period (its first and last day, as if chosen; the dates chip says "September"). A bar's screen-reader action is "Read September" (it was "Open the entries of …"). The drag-to-read bubble stays (`trend_bubble`).
+- **Decision 11:** the sentence "Bills took ₹24,558, 50% of what you spent." is no longer drawn. A screen reader hears it first on the chart of where it went (the ring until Slice 147 makes it the stacked bar), whose node carries the tag `report_headline`. The ranked list's place moved up by one item (`RANKED_LIST_ITEM` 7).
+- **Hide amounts (rule 6):** every bar is drawn at one height (half the chart), the figures on the bars and the dashed average line are left out, and the read line is masked ("December · ₹••••").
+- The hint under the bars: "Touch a bar, or slide along them, to read each one."
+
+**Tests (moved, not deleted).** Old → new:
+- A tap on a bar opened `drill_total` → the tap selects it; `trend_read_title` has its total and `trend_read_sub` its change; "See entries" opens Activity with that period's total in `search_count` ("₹300.00 out"). UiS4Test `aTapOnABarStillOpensThatPeriodsEntries` → `aTapOnABarSelectsItTheLineAboveReadsItAndSeeEntriesOpensActivityOnThatPeriod`; ReportsUiTest `steppingBack…TheTrendBarOpensItsEntries` and `theYearView…OffersItsMonths` (January's entries through Activity).
+- UiS4Test `eachBarIsItsOwnStop…AndOpensItsPeriod…` → `…AndIsSelectedByATap…` (role Button and selected, as before).
+- The sentence's text → its spoken description on `report_headline`, and not on the screen (UiS4Test ×2, the Hide test asserting it is masked).
+- ReportsUiTest's Hide loop also checks `trend_read` and the spoken sentence.
+- ReportsUiTest `anEmptyPeriod…`: the spent card is scrolled back into view before its tap; the bars' card made the page longer.
+- New `UiS146ReportsBarsTest` (2): the line reads this period ("So far"), the bar is selected, and "See entries" opens Activity on this month with the entry listed; under Hide amounts no bar carries a figure and the line is masked.
+- From 150% text "See entries" sits under the line; beside it "December" broke in the middle at 360 dp and 200% (seen in this slice's first pictures).
+
+**Ran.**
+- `./gradlew check`: BUILD SUCCESSFUL. iOS unit (`tools/ios_build.sh unit`): 43 of 43, TEST SUCCEEDED (rerun on the final tree).
+- UI, first build, 14 classes: UiS146ReportsBars, ReportsUi, UiS4, MotionUi, UiS145ReportsTop, PrivacyUi, ReportAndAliasUi, UiS0Layout, AccessibilityUi, UiS142Activity, GuideUi, UiS6Tips, BottomBarLabelsUi, UiS7Back.
+  - **API 34** (load 13): 122 of 124. **API 26** (load 7 to 12): 122 of 124.
+  - Both failures were mine:
+    - My new test read the dates chip's text twice ("December December": the chip's own text and its label).
+    - `anEmptyPeriod…` tapped the spent card while it sat under the period row; the bars' card made the page longer. It now scrolls back to the top first.
+- Final build (after those two moves, the whole-rupee change line and the large-text layout): UiS146ReportsBars + ReportsUi + UiS4 + MotionUi + UiS145ReportsTop, **API 34 44 of 44**, **API 26 44 of 44** (load 10 to 16).
+- **Frame A/B, Reports** (`FrameLogDriveTest`, cold boot per run, alternating, API 34; base `58a3802` against this slice; the base ran 6 times and this slice 5: its sixth run timed out waiting for idle under a host load of 60, with no figures). Frames; p50/p90/p99 ms; frames over 100 ms per run:
+
+  | Interaction | Base | 146 |
+  |---|---|---|
+  | Reports scroll | 2451; 67.4/174.9/259.6; 107, 115, 0, 126, 136, 93 | 2383; 59.2/163.3/235.5; 128, 105, 0, 3, 141 |
+  | Reports grouping switches | 1833; 31.4/121.0/237.1; 32, 52, 1, 44, 44, 38 | 1845; 29.6/108.6/191.2; 44, 42, 0, 0, 58 |
+  | Reports mode switches | 2284; 26.2/89.0/206.2; 34, 39, 0, 33, 40, 32 | 2094; 24.7/79.6/217.8; 40, 32, 0, 0, 39 |
+  | Home to Reports | 461; 21.2/46.5/418.1; 3, 5, 0, 6, 3, 3 | 276; 23.9/45.1/392.8; 4, 5, 1, 0, 6 |
+  | Reports to Home | 484; 25.8/52.1/577.8; 4, 3, 0, 7, 7, 5 | 349; 19.1/36.9/486.2; 3, 3, 1, 0, 4 |
+
+  Host load 6 to 22. The same quiet run (the third of each) is near zero for both. Reports scroll is no worse (p50 67 against 59 ms, p99 260 against 236 ms); no row is worse outside the run-to-run spread.
+- Pictures, in `expenses_builds/redesign_build/146/`:
+  - `after/`: 16 configs, with Hide amounts. Shots: the bars with this month read; September chosen; the page at "Where it went", without the sentence.
+  - `before/`: `58a3802`, 4 configs.
+  - `montage/`.
+  - I read light 393 at 100%, light 360 at 200%, dark 393 at 150%, dark 393 at 100% with Hide, and the before set. Under Hide the bars are one height, with no figures and no average line.
+
+**Decided in the owner's absence (recommended or safest).**
+- "See entries" opens Activity as a tab (Reports is left, as for any tab; Back from Activity goes Home), on the bar's first and last day.
+- The drag-to-read bubble is kept beside the read line.
+- The first bar, which has nothing before it, says "A whole month".
+- The projection uses the app's short amounts ("₹1.3L").
+- The sentence of decision 11 is spoken on the ring until Slice 147 brings the stacked bar.
+
+**NOT verified.** A real phone; TalkBack (the read line is a polite live region and the bars' actions are "Read …"; asserted, not listened to); the iPhone view (iOS unit only); the A/B on a quiet host.

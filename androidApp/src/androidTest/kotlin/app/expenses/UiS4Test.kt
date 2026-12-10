@@ -106,12 +106,17 @@ class UiS4Test {
     }
 
     @Test
-    fun aTapOnABarStillOpensThatPeriodsEntries() {
+    fun aTapOnABarSelectsItTheLineAboveReadsItAndSeeEntriesOpensActivityOnThatPeriod() {
+        // owner decision 10 (Slice 146): a tap selects the bar (it opened the period's entries); the line above the bars reads it and "See entries" opens Activity on that period
         threeMonths(); openReports(); waitFor("trend_bar_4")
         compose.onNodeWithTag("trend_bar_4", useUnmergedTree = true).performScrollTo().performClick()
-        waitFor("drill_total")
-        compose.onNodeWithTag("drill_total", useUnmergedTree = true).assertTextEquals("₹300.00")
+        compose.waitUntil(5_000) { texts("trend_read_title").joinToString(" ").contains("₹300.00") }
+        assertEquals(true, compose.onNodeWithTag("trend_bar_4", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected), "the tapped bar is the selected one")
+        assertTrue(texts("trend_read_sub").joinToString(" ").contains("less than"), "a finished period says its change: ${texts("trend_read_sub")}")
         assertTrue(!has("trend_bubble"), "a tap is not a scrub")
+        compose.onNodeWithTag("trend_read_open", useUnmergedTree = true).performClick()
+        compose.waitUntil(10_000) { has("search_text") && has("search_count") }
+        assertTrue(texts("search_count").joinToString(" ").contains("₹300.00 out"), "Activity on that period: ${texts("search_count")}")
     }
 
     @Test
@@ -134,7 +139,7 @@ class UiS4Test {
     }
 
     @Test
-    fun eachBarIsItsOwnStopWithItsAmountSpokenAndOpensItsPeriodAndTheChartHasASummary() {
+    fun eachBarIsItsOwnStopWithItsAmountSpokenAndIsSelectedByATapAndTheChartHasASummary() {
         threeMonths(); openReports(); waitFor("trend_bar_5")
         val d5 = descriptionOf("trend_bar_5")
         assertTrue(d5.contains("₹500.00") && d5.contains("so far") && !d5.contains("than"), "an open period is spoken as so far, with no change from a finished one: $d5")
@@ -150,7 +155,9 @@ class UiS4Test {
     @Test
     fun theSentenceNamesTheBiggestCategoryItsShareAndTheAmounts() {
         spend("a", 700, "Food"); spend("b", 300, "Fun"); openReports(); waitFor("report_headline")
-        compose.onNodeWithTag("report_headline", useUnmergedTree = true).assertTextEquals("Food took ₹700.00, 70% of what you spent.")
+        // owner decision 11 (Slice 146): the sentence is no longer drawn; a screen reader hears it first on the chart of where it went
+        assertTrue(descriptionOf("report_headline").startsWith("Food took ₹700.00, 70% of what you spent."), descriptionOf("report_headline"))
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("Food took", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "and it is not on the screen")
     }
 
     @Test
@@ -204,7 +211,7 @@ class UiS4Test {
     fun hideAmountsMasksTheBubbleTheTableTheSentenceAndTheSpokenBars() {
         threeMonths(); runBlocking { container.write { it.templates.putSetting("hide_amounts", "1") } }
         openReports(); waitFor("report_headline")
-        assertTrue(!texts("report_headline").joinToString().contains("₹5"), "the sentence has no figure: ${texts("report_headline")}")
+        assertTrue(!descriptionOf("report_headline").contains("₹5"), "the sentence has no figure: ${descriptionOf("report_headline")}")
         assertTrue(!descriptionOf("trend_bar_5").contains("500"), "a bar is spoken without its amount: ${descriptionOf("trend_bar_5")}")
         assertTrue(!descriptionOf("trend_chart").contains("500"), "and so is the summary: ${descriptionOf("trend_chart")}")
         compose.onNodeWithTag("trend_table_toggle", useUnmergedTree = true).performScrollTo().performClick(); waitFor("trend_table")

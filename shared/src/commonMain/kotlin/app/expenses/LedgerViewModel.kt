@@ -657,7 +657,7 @@ data class GroupRowUi(val key: String?, val name: String, val amount: String, va
 data class ReportRowUi(val categoryId: String?, val name: String, val amount: String, val share: Int, val colorArgb: Long?, val negative: Boolean, val children: List<ReportRowUi> = emptyList(), val minor: Long = 0L)
 
 /** One bar of the trend. [fraction] is its height relative to the tallest bar (0 to 1). Tapping it opens the entries of that period. */
-data class TrendBarUi(val label: String, val amount: String, val fraction: Float, val isSelected: Boolean, val startDay: Long, val endDay: Long, /** The total in minor units: the chart's average line, the bubble's change from the bar before, the table. */ val minor: Long = 0L, /** The period is still going on (today is inside it): its bar is "so far", not a finished total, and it is left out of the average. */ val open: Boolean = false, /** The bar covers only part of a calendar month (the ends of a custom range): it is left out of the average and of the change from the bar before. */ val partial: Boolean = false)
+data class TrendBarUi(val label: String, val amount: String, val fraction: Float, val isSelected: Boolean, val startDay: Long, val endDay: Long, /** The total in minor units: the chart's average line, the bubble's change from the bar before, the table. */ val minor: Long = 0L, /** The period is still going on (today is inside it): its bar is "so far", not a finished total, and it is left out of the average. */ val open: Boolean = false, /** The bar covers only part of a calendar month (the ends of a custom range): it is left out of the average and of the change from the bar before. */ val partial: Boolean = false, /** Its name in full, for the line read above the bars ("November", "1 Nov": Slice 146); [label] is the short one under the bar. */ val name: String = label)
 
 data class DrillLineUi(val entryId: String, val date: String, val title: String, val category: String, val amount: String, val negative: Boolean)
 
@@ -4716,6 +4716,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             TrendBarUi(
                 label, totals[i].formatted(), (totals[i].minorUnits.coerceAtLeast(0).toFloat() / tallest), p == period, p.start.toEpochDays(), p.endExclusive.toEpochDays(), totals[i].minorUnits, ReportMath.isOpen(p, today, custom),
                 partial = custom && (p.start.dayOfMonth != 1 || p.endExclusive != kotlinx.datetime.LocalDate(p.start.year, p.start.monthNumber, 1).plus(1, kotlinx.datetime.DateTimeUnit.MONTH)),
+                name = DatePattern(if (p.days >= 28) "MMMM" else "d MMM").format(p.start),
             )
         }
 

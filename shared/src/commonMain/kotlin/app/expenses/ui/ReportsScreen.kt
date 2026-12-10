@@ -83,6 +83,8 @@ fun ReportsScreen(
     onRange: (startDay: Long, endDay: Long) -> Unit = { _, _ -> },
     /** The budget line of the hero opens the Budget. */
     onBudget: () -> Unit = {},
+    /** "See entries" under the bars (owner decision 10, Slice 146): Activity on that period, its first day and the day after its last. */
+    onSeeEntries: (startDay: Long, endDay: Long) -> Unit = { _, _ -> },
     /** A new report is being worked out (over a big ledger it takes a moment): a thin bar shows after a short wait, while the old figures stay. */
     working: Boolean = false,
 ) {
@@ -153,7 +155,7 @@ fun ReportsScreen(
                 }
             }
             item { ReportSummary(report, onSpent = { onDrill(DrillTarget.All, null, null, null) }, onIncome = { onDrill(DrillTarget.Income, null, null, null) }, onBudget = onBudget) }
-            item { TrendChart(report) { start, end -> onDrill(DrillTarget.All, start, end, null) } }
+            item { TrendChart(report, onSeeEntries = onSeeEntries) }
             // the grouping changes only what is below it (the ring and the list), so it sits here and not at the top of the page
             item(key = "groups") {
                 Text("Where it went", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).semantics { heading() }.testTag("report_group_title"))
@@ -161,12 +163,6 @@ fun ReportsScreen(
                     listOf(ReportGroup.CATEGORY to "Category", ReportGroup.ACCOUNT to "Account", ReportGroup.TAG to "Tag", ReportGroup.MERCHANT to "Merchant").map { (g, label) -> Segment(g, label, "group_${g.name}") },
                     report.group, onGroup, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
-            }
-            // one sentence that says the point of the list (UI S4), under the grouping it is about
-            item(key = "headline") {
-                val top = if (report.group == ReportGroup.CATEGORY) report.rows.firstOrNull { !it.negative }?.let { Triple(it.name, it.share, it.amount) } else report.groupRows.firstOrNull { !it.negative }?.let { Triple(it.name, it.share, it.amount) }
-                val sentence = top?.let { ReportSentence.headline(report.group.name.lowercase(), it.first, it.second, it.third) }.orEmpty()
-                if (sentence.isNotEmpty()) WholeText(sentence, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("report_headline"))
             }
             item(key = "ring") {
                 val slices = if (report.group == ReportGroup.CATEGORY) report.rows.filter { !it.negative }.map { r ->
@@ -176,9 +172,13 @@ fun ReportsScreen(
                         onDrill(when (report.group) { ReportGroup.ACCOUNT -> DrillTarget.InAccount(r.key!!); ReportGroup.TAG -> r.key?.let { DrillTarget.WithTag(it) } ?: DrillTarget.Untagged; else -> DrillTarget.AtMerchant(r.key.orEmpty()) }, null, null, r.name)
                     }
                 }
+                // the sentence that says the point of the list (UI S4) is spoken with the chart, no longer drawn (owner decision 11, Slice 146)
+                val top = if (report.group == ReportGroup.CATEGORY) report.rows.firstOrNull { !it.negative }?.let { Triple(it.name, it.share, it.amount) } else report.groupRows.firstOrNull { !it.negative }?.let { Triple(it.name, it.share, it.amount) }
+                val sentence = top?.let { ReportSentence.headline(report.group.name.lowercase(), it.first, it.second, it.third) }.orEmpty()
                 BreakdownRing(
                     slices, report.spent, "Spent", picked, { picked = it }, allWord, if (report.group == ReportGroup.CATEGORY) report.rows.size else report.groupRows.size,
                     onShowAll = { showAll = true; scope.launch { if (reduce) listState.scrollToItem(RANKED_LIST_ITEM) else listState.animateScrollToItem(RANKED_LIST_ITEM) } },
+                    sentence = sentence,
                 )
             }
             // the one list of the page: every row is one stop; the biggest few are shown and the rest are one tap away
@@ -271,7 +271,7 @@ private const val ANNOUNCE_AFTER_MS = 1_000L
 
 /** How many rows of the ranked list show before "Show all", and where the list begins among the page's items (the ring's "All N" scrolls there). */
 private const val RANKED_SHOWN = 6
-private const val RANKED_LIST_ITEM = 8
+private const val RANKED_LIST_ITEM = 7 // the tip, the period, the dates, the summary, the bars, the grouping, the ring (the sentence's own item went in Slice 146)
 
 /**
  * One row of the ranked list (UI redesign R5): the tile in the colour of its slice of the ring, the name, the amount and share, and a bar in the same colour. The row opens its entries; a category with

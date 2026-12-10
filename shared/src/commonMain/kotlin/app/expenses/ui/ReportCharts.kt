@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -254,7 +255,7 @@ fun ChartTable(heads: List<String>, lines: List<TableLine>, tag: String, modifie
  * is the page's, so the list can mark it too). "Show as table" lists every slice, exact, and the ring is also one description for a screen reader. The middle says the total once, in whole units.
  */
 @Composable
-fun BreakdownRing(slices: List<Slice>, totalText: String, label: String, picked: String?, onPick: (String?) -> Unit, allWord: String, allCount: Int, onShowAll: () -> Unit) {
+fun BreakdownRing(slices: List<Slice>, totalText: String, label: String, picked: String?, onPick: (String?) -> Unit, allWord: String, allCount: Int, onShowAll: () -> Unit, sentence: String = "") {
     val shown = slices.filter { it.share > 0 }
     if (shown.isEmpty()) return
     val top = shown.take(5)
@@ -275,7 +276,8 @@ fun BreakdownRing(slices: List<Slice>, totalText: String, label: String, picked:
     val hideRing = LocalHideAmounts.current
     val ring: @Composable () -> Unit = {
         Box(
-            Modifier.size(ringSize).semantics { contentDescription = (if (stacked) privatelyPlain("$label $totalText. ", hideRing) else "") + "Breakdown: " + all.joinToString(", ") { "${it.name} ${if (it.share < 1) "less than 1%" else "${it.share}%"}" } }.pointerInput(all) {
+            // owner decision 11 (Slice 146): the sentence that names the biggest part ("Bills took ₹24,558, 50% of what you spent.") is no longer drawn; a screen reader hears it first here
+            Modifier.size(ringSize).testTag("report_headline").semantics { contentDescription = privatelyPlain(if (sentence.isEmpty()) "" else "$sentence ", hideRing) + (if (stacked) privatelyPlain("$label $totalText. ", hideRing) else "") + "Breakdown: " + all.joinToString(", ") { "${it.name} ${if (it.share < 1) "less than 1%" else "${it.share}%"}" } }.pointerInput(all) {
                 detectTapGestures { tap ->
                     val cx = size.width / 2f
                     val cy = size.height / 2f
@@ -378,16 +380,19 @@ fun BreakdownRing(slices: List<Slice>, totalText: String, label: String, picked:
 /** The room above the tallest bar for the scrub bubble at the normal text size (it grows with the text up to 200%, since the bubble is two lines of text). */
 private val BUBBLE_ROOM = 44.dp
 private val BARS_HEIGHT = 96.dp
+/** Under Hide amounts every bar is drawn at this share of the height (redesign rule 6: the bars lose their lengths). */
+private const val HIDDEN_BAR = 0.5f
 
 /**
  * The bars over time (UI S4): drawn on one canvas with round ends, one accent (the period being read at full strength, the others at a strength that stays readable on light and dark: 3 to 1 against the
  * page), a dashed line at the average of the FINISHED periods, and a scrubber: a finger dragged along them shows a bubble with that bar's total and its change from the bar before, with a tick for each
- * bar passed; a tap on a bar still opens that period's entries. A period still going on is drawn as a dashed outline ("so far"): it is not a finished total, so it is left out of the average and has no
+ * bar passed. Slice 146 (board Reports, owner decision 10): a tap SELECTS a bar, and the line above the bars reads it ("November · ₹49,305", "So far · heading for about ₹64K at this pace" or
+ * "₹213 more than September") with "See entries", which opens Activity on that period. Under Hide amounts every bar loses its length (redesign rule 6). A period still going on is drawn as a dashed outline ("so far"): it is not a finished total, so it is left out of the average and has no
  * change from the bar before. The selected bar and the tallest carry their figure (short, cut never rounded up) without a touch. Nothing animates in the drag, and the bars grow in once, from one animation
  * read only while drawing (at once under Reduce motion). Each bar is also its own stop for a screen reader, with its amount and change spoken, and "Show as table" lists them.
  */
 @Composable
-fun TrendChart(report: ReportUi, onBar: (Long, Long) -> Unit) {
+fun TrendChart(report: ReportUi, onSeeEntries: (Long, Long) -> Unit) {
     val bars = report.trend
     val n = bars.size
     if (n == 0) return
@@ -403,6 +408,8 @@ fun TrendChart(report: ReportUi, onBar: (Long, Long) -> Unit) {
     // read once, when the bars have finished growing: the figures on the bars then appear (reading the animation itself here would recompose the chart on every frame)
     val grown by remember { androidx.compose.runtime.derivedStateOf { grow.value >= 0.999f } }
     var scrub by remember { mutableIntStateOf(-1) }
+    // the bar being read: the report's own period until another is touched
+    var chosen by remember(report.mode, report.title, n) { mutableIntStateOf(bars.indexOfFirst { it.isSelected }.takeIf { it >= 0 } ?: (n - 1)) }
     var table by rememberSaveable { mutableStateOf(false) }
     // the average is of finished periods: a month half lived would pull it down
     // a bar that is only part of a period (the one going on, the ends of a custom range) is not a full period either
@@ -411,21 +418,24 @@ fun TrendChart(report: ReportUi, onBar: (Long, Long) -> Unit) {
     val averageFraction = if (average > 0) withData.map { it.fraction }.average().toFloat() else 0f
     /** "so far" for the open bar, plain for the rest. */
     fun nameOf(b: TrendBarUi) = if (b.open) "${b.label} so far" else b.label
+    // under Hide amounts every bar is drawn at one height: the lengths would tell the amounts
+    fun heightOf(b: TrendBarUi) = if (hide) HIDDEN_BAR else b.fraction
     // a bar's change from the bar before; none for an open bar (a part against a whole), nor for the bar after it
     fun changeOf(i: Int): String? {
         val prev = bars.getOrNull(i - 1) ?: return null
         if (bars[i].open || prev.open || bars[i].partial || prev.partial) return null
         val d = bars[i].minor - prev.minor
-        return ReportSentence.change(money(abs(d)), d.compareTo(0L), prev.label)
+        return ReportSentence.change(money(abs(d)), d.compareTo(0L), prev.name)
     }
     val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
     val room = BUBBLE_ROOM * fontScale
-    val title = if (report.mode == ReportMode.PERIOD) "Last six periods" else "Spending by month"
+    val title = if (report.mode != ReportMode.PERIOD) "Spending by month" else if (report.periodModeLabel == "Month") "Last 6 months" else "Last six periods"
     val unitWord = if (report.mode != ReportMode.PERIOD || report.periodModeLabel == "Month") "months" else "periods"
     val highest = bars.maxByOrNull { it.minor }
     val tallest = bars.indexOf(highest)
-    val summary = title + ", bar chart. " + (highest?.takeIf { it.minor > 0 }?.let { "Highest: ${nameOf(it)}, ${it.amount}. " } ?: "") + (if (average > 0) "Average ${money(average)}" + (if (bars.any { it.open || it.partial }) " of the full periods" else "") + ". " else "") + "Each bar opens its period's entries; the table lists them."
-    Column(Modifier.fillMaxWidth().padding(16.dp).testTag("trend")) {
+    val summary = title + ", bar chart. " + (highest?.takeIf { it.minor > 0 }?.let { "Highest: ${nameOf(it)}, ${it.amount}. " } ?: "") + (if (average > 0) "Average ${money(average)}" + (if (bars.any { it.open || it.partial }) " of the full periods" else "") + ". " else "") + "Each bar is read above the chart when chosen; the table lists them."
+    // a card, as the board draws it
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().standardCard().padding(16.dp).testTag("trend")) {
         val stacked = LocalDensity.current.fontScale >= 1.4f
         val titleText: @Composable (Modifier) -> Unit = { m -> Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = m.semantics { heading() }) }
         // the average is named beside the title, not on the chart, where its label ran into the first bar
@@ -441,9 +451,28 @@ fun TrendChart(report: ReportUi, onBar: (Long, Long) -> Unit) {
         }
         if (stacked) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { titleText(Modifier); averageKey() }
         else Row(verticalAlignment = Alignment.CenterVertically) { titleText(Modifier.weight(1f)); averageKey() }
+        // the line read above the bars (board): the bar being read (or slid over), its total, and what to make of it; "See entries" opens Activity on its period
+        val readIndex = if (scrub in 0 until n) scrub else chosen.coerceIn(0, n - 1)
+        val read = bars[readIndex]
+        val readSub = when {
+            read.open && read.isSelected && report.open && report.openDay > 0 && read.minor > 0 ->
+                "So far · heading for about ${Money(read.minor * report.periodDays / report.openDay, BaseCurrency.current).compact()} at this pace"
+            read.open -> "So far"
+            else -> changeOf(readIndex) ?: if (read.partial) "Part of a month" else if (report.mode == ReportMode.PERIOD && report.periodModeLabel != "Month") "A whole period" else "A whole month"
+        }
+        val readText: @Composable (Modifier) -> Unit = { m ->
+            Column(m.semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.testTag("trend_read")) {
+                WholeText("${read.name} · ${read.amount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = ink, modifier = Modifier.testTag("trend_read_title"))
+                WholeText(readSub, style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.testTag("trend_read_sub")) // whole rupees drawn, as on the bars; the exact amount spoken
+            }
+        }
+        val seeEntries: @Composable () -> Unit = { androidx.compose.material3.TextButton(onClick = { onSeeEntries(read.startDay, read.endDay) }, modifier = Modifier.heightIn(min = 48.dp).testTag("trend_read_open")) { Text("See entries") } }
+        // from 150% text the link goes under the line: beside it, "December" broke in the middle at 360 dp and 200%
+        if (isLargeText()) Column(Modifier.fillMaxWidth().padding(top = 10.dp)) { readText(Modifier.fillMaxWidth()); seeEntries() }
+        else Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) { readText(Modifier.weight(1f)); seeEntries() }
         Box(
             Modifier.fillMaxWidth().padding(top = 8.dp).height(room + BARS_HEIGHT).testTag("trend_chart")
-                .chartScrub(n, onScrub = { i -> scrub = i; feel(Feel.STEP) }, onEnd = { scrub = -1 }, onTap = { i -> bars.getOrNull(i)?.let { onBar(it.startDay, it.endDay) } })
+                .chartScrub(n, onScrub = { i -> scrub = i; feel(Feel.STEP) }, onEnd = { scrub = -1 }, onTap = { i -> if (i in 0 until n) { chosen = i; feel(Feel.STEP) } })
                 .semantics { contentDescription = privatelyPlain(summary, hide) },
         ) {
             Canvas(Modifier.fillMaxSize()) {
@@ -454,10 +483,10 @@ fun TrendChart(report: ReportUi, onBar: (Long, Long) -> Unit) {
                 val r = minOf(barW / 2f, 8.dp.toPx())
                 val focus = scrub
                 bars.forEachIndexed { i, b ->
-                    val h = (maxH * b.fraction * grow.value).coerceAtLeast(if (b.fraction > 0f) 4.dp.toPx() else 2.dp.toPx())
+                    val h = (maxH * heightOf(b) * grow.value).coerceAtLeast(if (b.fraction > 0f) 4.dp.toPx() else 2.dp.toPx())
                     val topLeft = Offset(slot * i + (slot - barW) / 2f, baseY - h)
                     // every bar is drawn at [Appearances.IDLE_BAR_ALPHA] or more (3 to 1 against the page in light, dark and black, for every accent); the one being read, or touched, is marked by an outline, not by being fainter than the rest
-                    val marked = if (focus >= 0) i == focus else b.isSelected
+                    val marked = if (focus >= 0) i == focus else i == chosen
                     if (b.open) {
                         // so far: a light fill and a dashed outline, never the solid bar of a finished total
                         drawRoundRect(accent.copy(alpha = 0.18f), topLeft, Size(barW, h), CornerRadius(r, r))
@@ -467,7 +496,7 @@ fun TrendChart(report: ReportUi, onBar: (Long, Long) -> Unit) {
                         if (marked) drawRoundRect(ink, topLeft, Size(barW, h), CornerRadius(r, r), style = Stroke(2.dp.toPx()))
                     }
                 }
-                if (averageFraction > 0f && grow.value >= 0.999f) {
+                if (averageFraction > 0f && grow.value >= 0.999f && !hide) {
                     val y = baseY - maxH * averageFraction
                     drawLine(quiet.copy(alpha = 0.75f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
                 }
@@ -479,16 +508,16 @@ fun TrendChart(report: ReportUi, onBar: (Long, Long) -> Unit) {
                         Modifier.weight(1f).fillMaxHeight().testTag("trend_bar_$i").semantics {
                             contentDescription = privatelyPlain(ReportSentence.trendBar(nameOf(b), b.amount, changeOf(i)?.let { "$it." }), hide)
                             role = Role.Button
-                            selected = b.isSelected
-                            onClick(label = "Open the entries of ${b.label}") { onBar(b.startDay, b.endDay); true }
+                            selected = i == chosen
+                            onClick(label = "Read ${b.name}") { chosen = i; true }
                         },
                     ) {
                         // the figure on the selected bar and on the tallest (one label when they are the same), short and cut never rounded up; hidden while a finger scrubs, when the bubble speaks
-                        if (grown && scrub < 0 && b.minor > 0 && (b.isSelected || i == tallest)) Text(
+                        if (grown && scrub < 0 && b.minor > 0 && !hide && (i == chosen || i == tallest)) Text(
                             Money(b.minor, BaseCurrency.current).compact(), style = NumberStyle.Chart, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.align(Alignment.TopCenter).wrapContentWidth(Alignment.CenterHorizontally, unbounded = true)
-                                .offset(y = room + BARS_HEIGHT * (1f - b.fraction) - 16.dp * fontScale)
+                                .offset(y = room + BARS_HEIGHT * (1f - heightOf(b)) - 16.dp * fontScale)
                                 // on the page colour, so the dashed average line never runs through the figure
                                 .background(MaterialTheme.colorScheme.background, Radius.XS).padding(horizontal = 2.dp).clearAndSetSemantics { semanticsTestTag = "trend_value_$i" }, // the bar says it all to a screen reader
                         )
@@ -516,15 +545,15 @@ fun TrendChart(report: ReportUi, onBar: (Long, Long) -> Unit) {
         }
         // the bar labels: a tick on the axis each, at the size of a label (11 sp); the stops above carry the words for a screen reader
         Row(Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {}) {
-            bars.forEach { b ->
-                Text(b.label, style = NumberStyle.Chart, maxLines = 1, textAlign = TextAlign.Center, fontWeight = if (b.isSelected) FontWeight.Bold else null, color = if (b.isSelected) accent else quiet, modifier = Modifier.weight(1f))
+            bars.forEachIndexed { i, b ->
+                val on = i == chosen
+                Text(b.label, style = NumberStyle.Chart, maxLines = 1, textAlign = TextAlign.Center, fontWeight = if (on) FontWeight.Bold else null, color = if (on) ink else quiet, modifier = Modifier.weight(1f))
             }
         }
         // with nothing spent in any of the periods there is nothing to read, scrub or list: only the empty bars and their labels stay
         val any = highest != null && highest.minor > 0
-        val selected = bars.firstOrNull { it.isSelected }
         if (any) Text(
-            (selected?.let { "${nameOf(it)}: ${it.amount}. " } ?: "") + "Slide along the bars to read each one; touch one to open it.",
+            "Touch a bar, or slide along them, to read each one.",
             style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.padding(top = 8.dp).testTag("trend_hint"),
         )
         if (any) TableToggle(table, { table = !table }, "trend_table_toggle", Modifier.align(Alignment.Start))

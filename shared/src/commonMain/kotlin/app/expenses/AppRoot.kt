@@ -921,6 +921,8 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onDrill = { target, start, end, label -> viewModel.drill(target, start, end, label) },
                             onGroup = viewModel::setReportGroup, onRange = viewModel::setReportRange,
                             onBudget = { reporting = false; viewModel.closeReports(); budgeting = true },
+                            // a bar's "See entries" (Slice 146): Activity on that period, as the tab shows it (Reports is left, as for any other tab)
+                            onSeeEntries = { start, end -> reporting = false; viewModel.closeReports(); searchAccount = null; searchTag = null; searchSeed = null; searchFrom = start; searchTo = end - 1; searching = true },
                             onCloseDrill = viewModel::closeDrill,
                             onOpenEntry = viewModel::openEditor,
                         )

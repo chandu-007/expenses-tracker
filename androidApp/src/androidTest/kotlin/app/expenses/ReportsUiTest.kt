@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -244,10 +245,10 @@ class ReportsUiTest {
         compose.onNodeWithTag("report_next").assertIsEnabled()
         compose.onNodeWithTag("report_next").performClick()
         waitText("report_spent", "₹500.00")
-        // the bar for the period before opens that period's entries, whichever period is selected
+        // the bar for the period before is chosen with a tap, and "See entries" opens Activity on that period (owner decision 10, Slice 146; the bar opened the entries itself)
         compose.onNodeWithTag("trend_bar_4").performClick()
-        waitFor("drill_total")
-        compose.onNodeWithTag("drill_total", useUnmergedTree = true).assertTextEquals("₹300.00")
+        waitFor("trend_read_open"); compose.onNodeWithTag("trend_read_open", useUnmergedTree = true).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("search_count") and hasText("₹300.00 out", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -327,10 +328,14 @@ class ReportsUiTest {
         compose.onNodeWithTag("open_reports").performClick()
         waitFor("report_budget_line")
         val figure = Regex("₹\\s*[0-9]")
-        for (tag in listOf("report_spent", "report_comparison", "report_income", "report_net", "report_budget_line", "report_headline", "breakdown_Food", "breakdown_Groceries", "report_row_Food", "trend_average")) {
+        for (tag in listOf("report_spent", "report_comparison", "report_income", "report_net", "report_budget_line", "report_headline", "breakdown_Food", "breakdown_Groceries", "report_row_Food", "trend_average", "trend_read")) {
             waitFor(tag)
             assertTrue(!figure.containsMatchIn(textsOf(tag).joinToString(" ")), "$tag shows no figure: ${textsOf(tag)}")
         }
+        // the sentence is spoken, not drawn, since Slice 146 (decision 11): masked there too
+        waitFor("report_headline")
+        val spoken = compose.onNodeWithTag("report_headline", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+        assertTrue(!figure.containsMatchIn(spoken), "the spoken sentence has no figure: $spoken")
         waitFor("report_comparison") // the page is a lazy list and the loop above has scrolled down: the chip at the top is brought back first
         assertTrue(textsOf("report_comparison").joinToString(" ").contains("than"), "the words are not an amount and stay") // no percent since Slice 145 (decision 9)
     }
@@ -343,9 +348,10 @@ class ReportsUiTest {
         compose.onNodeWithTag("mode_menu").performClick(); waitFor("mode_year"); compose.onNodeWithTag("mode_year").performClick() // the header's menu (Slice 145)
         waitText("report_title", today.year.toString())
         waitText("report_spent", "₹1,200.00")
-        compose.onNodeWithTag("trend_bar_0").performClick() // January
-        waitFor("drill_total")
-        compose.onNodeWithTag("drill_total", useUnmergedTree = true).assertTextEquals(if (today.monthNumber == 1) "₹1,200.00" else "₹700.00")
+        compose.onNodeWithTag("trend_bar_0").performClick() // January: chosen, then its entries in Activity (Slice 146)
+        waitFor("trend_read_open"); compose.onNodeWithTag("trend_read_open", useUnmergedTree = true).performClick()
+        val january = if (today.monthNumber == 1) "₹1,200.00 out" else "₹700.00 out"
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("search_count") and hasText(january, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -372,6 +378,8 @@ class ReportsUiTest {
         waitFor("report_empty")
         compose.onNodeWithTag("report_spent", useUnmergedTree = true).assertTextEquals("₹0.00")
         waitText("report_title", DatePattern("MMMM yyyy").format(today)) // a whole month is named ("December 2026"; it was "1 Dec – 31 Dec" until the Slice 145 follow-up)
+        compose.onNodeWithTag("report_list", useUnmergedTree = true).performScrollToIndex(0) // back to the top: the bars' card (Slice 146) made the page longer, and the empty note is further down
+        waitFor("report_spent_card")
         compose.onNodeWithTag("report_spent_card").performClick()
         waitFor("drill_back")
         compose.onNodeWithTag("drill_back").performClick()
