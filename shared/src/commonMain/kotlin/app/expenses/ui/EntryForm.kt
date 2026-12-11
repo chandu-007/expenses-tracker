@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -434,7 +435,12 @@ fun EntryFormScreen(
                     fieldModifier = Modifier.focusRequester(focus).onFocusChanged { if (it.isFocused) { platform.trace("add: amount focused"); padOn = false } }.tourSpot("amount").testTag("amount"),
                 )
                 if (maths is AmountMath.Outcome.Value && maths.complete && amount != null && !hide && hasOp) CappedFontScale(LARGE_TEXT_SCALE) {
-                    MoneyText(amount.formatted(), style = NumberStyle.Hero.copy(fontSize = (48f - 8f * fit).sp, lineHeight = (54f - 9f * fit).sp), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("amount_result"))
+                    // the answer takes one font size of height and is drawn centred over it: the display face (Slice 139) is 1.11 em from top to bottom where the system face was 1.03, so
+                    // the answer came out 11 px taller and the grid went down 16 px when it appeared (0.18.0 gate). The face's extra is empty space above and below the digits.
+                    val answerSize = (48f - 8f * fit).sp
+                    Box(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { answerSize.toDp() }), contentAlignment = Alignment.Center) {
+                        MoneyText(amount.formatted(), style = NumberStyle.Hero.copy(fontSize = answerSize, lineHeight = (54f - 9f * fit).sp), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.wrapContentHeight(unbounded = true).testTag("amount_result"))
+                    }
                 }
                 if (maths == AmountMath.Outcome.Error) Text("This cannot be worked out", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 4.dp).testTag("amount_problem"))
                 else if (draft.amountText.isNotEmpty() && amount == null) Text("Enter an amount with at most ${currency.minorUnitDigits} decimals", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 4.dp).testTag("amount_problem"))
@@ -505,10 +511,10 @@ fun EntryFormScreen(
                 Box {
                     AssistChip(
                         onClick = { accountMenu = true }, label = { Text(if (draft.kind == DraftKind.TRANSFER) "From $accountName" else accountName, maxLines = 1) },
-                        leadingIcon = { Icon(accountTypeIcon(chosenAccount?.type.orEmpty()), contentDescription = null, modifier = Modifier.size(18.dp)) },
                         trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$fromLabel $accountName. Double tap to choose another account." }.testTag("account_menu"),
                     )
+                    // no icon of the account's kind on this chip: with it the day, trip, account and Details chips no longer fit one row at 393 dp (0.18.0 gate); the menu shows it
                     // the menu has a title (what the choice is for) and, on each account, the icon of its kind and its digits where they are known
                     DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
                         Text("Choose the account", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() }.testTag("account_menu_title"))

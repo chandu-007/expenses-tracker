@@ -82,7 +82,7 @@ class SuggestedCategoriesUiTest {
     }
 
     @Test
-    fun theAllCategoriesListGroupsSubcategoriesUnderTheirParentUntilSomethingIsTyped() {
+    fun theAllCategoriesGridNamesASubcategoryInFullAndTypingNarrowsIt() { // was theAllCategoriesListGroupsSubcategoriesUnderTheirParentUntilSomethingIsTyped (Slice 141: the list of lines became a grid of tiles)
         runBlocking { container.write { ok ->
             val food = ok.categories.list().first { it.name == "Food" }
             ok.categories.create("Restaurants", food.id)
@@ -101,14 +101,14 @@ class SuggestedCategoriesUiTest {
         }
         val restaurants = cats().first { it.name == "Restaurants" }
         val food = cats().first { it.name == "Food" }
-        // grouped: the child is listed by its own name, straight after its parent
-        val texts = compose.onAllNodes(hasTestTag("category_list"), useUnmergedTree = true).fetchSemanticsNodes().single()
+        // a tile carries the full name, "Food › Restaurants", whether or not anything is typed (Slice 141: the grouped list of lines is gone)
         assertTrue(has("category_option_${restaurants.id}") && has("category_option_${food.id}"))
-        fun textOf(id: String) = compose.onNodeWithTag("category_option_$id", useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
-        assertEquals("Restaurants", textOf(restaurants.id), "no \"Food › \" prefix while grouped")
-        // searching gives the flat, fully named list
+        fun textOf(id: String) = compose.onNodeWithTag("category_option_$id").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
+        assertEquals("Food › Restaurants", textOf(restaurants.id))
+        // typing narrows the tiles to the ones that match
         compose.onNodeWithTag("category_search", useUnmergedTree = true).performClick()
         compose.onNodeWithTag("category_search", useUnmergedTree = true).performTextInput("restaur")
-        compose.waitUntil(10_000) { runCatching { textOf(restaurants.id) }.getOrNull() == "Food › Restaurants" }
+        compose.waitUntil(10_000) { !has("category_option_${food.id}") }
+        assertEquals("Food › Restaurants", textOf(restaurants.id))
     }
 }
