@@ -55,7 +55,8 @@ class MoreRow(val tag: String, val icon: ImageVector, val title: String, val sub
 class MoreSection(val heading: String, val rows: List<MoreRow>)
 
 /**
- * One of the two waiting cards at the top of More (owner decision 13): To review (the accent's soft colour) and No category (amber's), always drawn, with the count big. At 0 the line says "All caught up".
+ * One of the two waiting cards at the top of More (owner decision 13): To review (the accent's soft colour) and No category (amber's) while something waits, always drawn, with the count big. At 0 the
+ * line says "All caught up" and the card is the plain card.
  * [tag] is the way in it replaces (`open_inbox`, `open_categorise`), which is no longer a row.
  */
 class MoreCard(val tag: String, val title: String, val line: String, val count: Int, val amber: Boolean, val onClick: () -> Unit)
@@ -141,11 +142,13 @@ private fun RowView(r: MoreRow) {
 /** A waiting card: the count big (the app's figure face), the title, one line; the soft accent or amber, no gradient (rule 1). One stop for a screen reader, a button. */
 @Composable
 private fun WaitingCard(c: MoreCard, modifier: Modifier) {
-    val fill = if (c.amber) Signal.watchSoft else MaterialTheme.colorScheme.primaryContainer
-    val ink = if (c.amber) Signal.watch else MaterialTheme.colorScheme.primary
-    val words = if (c.amber) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer
+    // the colour says something waits: at 0 ("All caught up") the card is the plain card, never the amber of a warning nor the accent (owner, Slice 149 follow-up)
+    val waiting = c.count > 0
+    val ink = when { !waiting -> MaterialTheme.colorScheme.onSurface; c.amber -> Signal.watch; else -> MaterialTheme.colorScheme.primary }
+    val words = when { !waiting -> MaterialTheme.colorScheme.onSurfaceVariant; c.amber -> MaterialTheme.colorScheme.onSurface; else -> MaterialTheme.colorScheme.onPrimaryContainer }
+    val surface = if (!waiting) Modifier.standardCard() else Modifier.clip(Radius.M).background(if (c.amber) Signal.watchSoft else MaterialTheme.colorScheme.primaryContainer)
     Column(
-        modifier.fillMaxWidth().clip(Radius.M).background(fill).clickable(onClick = c.onClick).semantics(mergeDescendants = true) { role = Role.Button }.padding(14.dp).testTag(c.tag),
+        modifier.fillMaxWidth().then(surface).clickable(onClick = c.onClick).semantics(mergeDescendants = true) { role = Role.Button }.padding(14.dp).testTag(c.tag),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(c.count.toString(), style = MaterialTheme.typography.headlineMedium, color = ink, maxLines = 1)

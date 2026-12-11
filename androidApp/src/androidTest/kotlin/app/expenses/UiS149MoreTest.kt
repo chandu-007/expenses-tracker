@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -90,5 +92,21 @@ class UiS149MoreTest {
         runBlocking { container.write { it.budgets.setLimit(null, Money(5_000_000, Currency.INR)); it.templates.putSetting("hide_amounts", "1") } }
         launch(); compose.openMore(); waitFor("open_budget"); waitFor("manage_accounts")
         for (tag in listOf("open_budget", "manage_accounts")) assertFalse(Regex("₹\\s*[0-9]").containsMatchIn(texts(tag).joinToString(" ")), "$tag: ${texts(tag)}")
+    }
+
+    @Test
+    fun theNoCategoryCardIsPlainAtZeroAndAmberOnlyWhileSomethingWaits() {
+        // owner, Slice 149 follow-up: "All caught up" is not a warning, so it is not drawn in amber; a fill is sampled at the right of the card, away from its words
+        fun fill(): IntArray = node("open_categorise").captureToImage().toPixelMap().let { m -> val c = m[(m.width * 0.85f).toInt(), m.height / 2]; intArrayOf((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()) }
+        launch(); compose.openMore(); waitFor("open_categorise"); compose.waitForIdle()
+        assertTrue(texts("open_categorise").contains("All caught up"), texts("open_categorise").toString())
+        val plain = fill()
+        assertTrue(kotlin.math.abs(plain[0] - plain[2]) <= 16 && kotlin.math.abs(plain[0] - plain[1]) <= 16, "a neutral fill at 0: ${plain.toList()}")
+        entries(3) // expenses with no category: the card counts them from three (UncategorisedNudge.MIN_COUNT), as Home's card does
+        launch(); compose.openMore(); waitFor("open_categorise")
+        compose.waitUntil(15_000) { texts("open_categorise").any { it.contains("to file") } }
+        compose.waitForIdle()
+        val amber = fill()
+        assertTrue(amber[0] - amber[2] > 30, "amber once one waits: ${amber.toList()}")
     }
 }
