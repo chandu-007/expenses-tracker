@@ -116,6 +116,10 @@ final class ExpensesUITests: XCTestCase {
         tap(app, "open_search")
         XCTAssertTrue(appears(app, "search_text"), app.debugDescription)
         type(app, "search_text", "Tea")
+        // Select all is in the bar of a selection since Slice 142: holding a result starts one
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'result_'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15), app.debugDescription)
+        row.press(forDuration: 1.0)
         XCTAssertTrue(appears(app, "search_select_all"), app.debugDescription)
         tap(app, "search_select_all")
         XCTAssertTrue(appears(app, "bulk_bar"), app.debugDescription)

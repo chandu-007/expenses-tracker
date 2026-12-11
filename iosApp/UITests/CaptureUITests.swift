@@ -106,7 +106,7 @@ final class CaptureUITests: XCTestCase {
         let app = launch([(hdfc, debit)])
         openInbox(app)
         XCTAssertTrue(appears(app, "inbox_count"), app.debugDescription)
-        XCTAssertEqual(el(app, "inbox_count").label, "1 to review")
+        XCTAssertEqual(el(app, "inbox_count").label, "1 entry to check") // was "1 to review" (Slice 140: the board's headline)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "450.00")).count > 0, "the amount is on the row\n" + app.debugDescription)
         shot("capture-to-review")
         // and it is nowhere near the ledger until the person adds it
@@ -135,7 +135,7 @@ final class CaptureUITests: XCTestCase {
         let app = launch([(hdfc, debit), (hdfc, debit)])
         openInbox(app)
         XCTAssertTrue(appears(app, "inbox_count"), app.debugDescription)
-        XCTAssertEqual(el(app, "inbox_count").label, "1 to review")
+        XCTAssertEqual(el(app, "inbox_count").label, "1 entry to check") // was "1 to review" (Slice 140)
         tap(app, "inbox_back")
         openHealth(app)
         XCTAssertEqual(count(app, "Found as transactions"), "1")
@@ -153,7 +153,7 @@ final class CaptureUITests: XCTestCase {
         XCTAssertTrue(appears(app, "inbox_paste_result"), app.debugDescription)
         XCTAssertTrue(el(app, "inbox_paste_result").label.hasPrefix("Captured, review it in Expenses"), el(app, "inbox_paste_result").label)
         XCTAssertTrue(appears(app, "inbox_count"), app.debugDescription)
-        XCTAssertEqual(el(app, "inbox_count").label, "1 to review")
+        XCTAssertEqual(el(app, "inbox_count").label, "1 entry to check") // was "1 to review" (Slice 140)
         shot("capture-pasted")
         type(app, "inbox_paste_field", "See you at five, I will bring the tickets")
         tap(app, "inbox_paste_add")
@@ -161,7 +161,7 @@ final class CaptureUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(10)
         while !result.label.hasPrefix("Ignored") && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
         XCTAssertEqual(result.label, "Ignored: not a bank transaction")
-        XCTAssertEqual(el(app, "inbox_count").label, "1 to review")
+        XCTAssertEqual(el(app, "inbox_count").label, "1 entry to check") // was "1 to review" (Slice 140)
     }
 
     // (f) the entry made from a captured text keeps the text and shows it
@@ -197,7 +197,7 @@ final class CaptureUITests: XCTestCase {
         tap(app, "capture_back")
         tap(app, "open_inbox")
         XCTAssertTrue(appears(app, "inbox_count"), "the test text waits in To review\n" + app.debugDescription)
-        XCTAssertEqual(el(app, "inbox_count").label, "1 to review")
+        XCTAssertEqual(el(app, "inbox_count").label, "1 entry to check") // was "1 to review" (Slice 140)
     }
 
     // (e) the Capture from texts screen is the Shortcuts setup guide on iPhone, and has none of the Android switches
