@@ -3119,3 +3119,65 @@ From the owner's approval of 147 ("with the label on the bar").
 - The cards keep their natural heights.
 
 **NOT verified.** A real phone; TalkBack (the cards' merged reading is asserted, not listened to); the iPhone view (iOS unit only).
+
+## Slice 149 follow-up: no amber at "All caught up"
+
+From the owner's approval of 149. The More waiting cards now take their colour only while something waits: To review the accent's soft colour, No category amber's. At 0 ("All caught up") both are the plain card (the card colour with the hairline, the count in the text colour). The board has no success colour for this, so the neutral card is used. `UiS149MoreTest.theNoCategoryCardIsPlainAtZeroAndAmberOnlyWhileSomethingWaits` samples the card's fill: neutral at 0, amber with three expenses that have no category (the card counts from three, `UncategorisedNudge.MIN_COUNT`, as Home's does). Ran with Slice 150 below.
+
+## Slice 150: redesign 0.18, P10 Privacy (branch `redesign-0.18`; D3: Privacy and "Verify it yourself" are one page)
+
+**Built.** Board `Privacy.dc.html`, `docs/REDESIGN.md` §3 row 1 (D3), owner decisions 16, 17 and 18. `PrivacyScreen.kt` (was `VerifyScreen.kt`) is the one page; the Verify route (`verifying`, `verifyFromPrivacy`, screen 33) is gone from `AppRoot.kt`.
+- **Header** "Privacy" with the back arrow.
+- **Intro:** a shield tile, the headline "Nothing leaves this phone." (`privacy_internet`), said only while the installed app has no internet permission (`host.canUseInternet`, read from the manifest; the iPhone build has none). Then "Free, with no account, no sign-in and no ads. Don't take our word for it: every line below can be checked on this phone." (**decision 16**: "Free to use" folded in; `verify_free`), and "How to check it ›" (`privacy_verify`), which brings the checks into view.
+- **Asks for, and why** (`verify_ask`): every permission the build declares, read from the phone on open and again on return from the system's settings, as before. Each row has a dot (accent when on, grey when off), the name, "· on"/"· off" (`privacy_state_<name>`, now "on"/"off" in place of "Allowed"/"Not allowed") and its reason (`privacy_<name>`). The board shows three of them; the page lists them all.
+- **Never asks for** (`verify_not_have`, **decision 18**): on Android the kinds of access the installed app's own manifest lacks (`Platform.declaredPermissions`, the package manager's list; `PermissionClaims`), as ticked chips two to a row (`verify_not_<id>`, read out "Contacts: not requested"). Under them come the summary (`verify_summary`) and "Read from the installed app just now. Android shows the same under Settings › Apps › Expenses › Permissions."
+  - **On the iPhone** there is no such list: the page states the app's facts and points to the App Privacy Report (`verify_privacy_report`). It never claims Camera (the iPhone build asks for it, for receipts, and for Face ID: `Info.plist`).
+- **Check it in a minute** (`verify_airplane`): "1. Turn on airplane mode." "2. Add an entry, open Reports, save a backup." "3. Everything still works: nothing waits for the internet."
+- **The OTP line** (**decision 17**, the board's words, `verify_fraud`): "We never ask for your OTP, PIN or password. If anyone does, stop and call your bank on the number on your card." On the amber wash; no exclamation and no "warning".
+- **Tags kept:**
+  - `verify_screen` is on the page's column.
+  - The one back arrow carries both `privacy_back` and `verify_back` (`ScreenHeader(backAlias)`: a box exactly around the same button).
+  - `open_privacy` is the More row; `privacy_verify` is the link to the checks.
+  - Every `privacy_*` and `verify_*` tag is on the part it named.
+- Docs that named the old screens now say "Privacy and verify it yourself": `PRIVACY_POLICY.md`, `site/privacy.html`, `REAL_DEVICE_CHECKLIST.md`, `RELEASE_READINESS.md`.
+
+**Tests (moved, not deleted), old → new.**
+- `UiS6VerifyTest.moreHasOnePrivacyAndVerifyRow…` → `moreHasOnePrivacyRowWhosePageHoldsTheChecksTooAndBackFromEitherBackTagReturnsToMore`: one page with all five sections; "How to check it" brings the steps into view; `verify_back` and `privacy_back` each return to More.
+- `openVerify()`: `open_privacy` → `privacy_verify` → `verify_screen` became `open_privacy` → `verify_screen` (one page).
+- `theAirplaneMode…`: the free line is the intro (decision 16) and the fraud line the board's words (decision 17); the calm-words checks are unchanged.
+- `atTwiceTheFontSize…`: Back now returns to More.
+- `HealthPrivacyUiTest`: `privacy_internet` "This app has no permission to use the internet." → "Nothing leaves this phone." (the test's first line still asserts the manifest has no internet permission); `privacy_state_*` "Allowed"/"Not allowed" → "on"/"off".
+- `PermissionResumeUiTest`: notification access "Not allowed"/"Allowed" → "off"/"on" (same resume flow).
+- `theListOfPermissionsWeDoNotHave…`, `GuideUiTest` (`privacy_back`): unchanged.
+- **iPhone, found and fixed:** the iPhone page listed only Face ID under "Asks for", though the iPhone build asks for the camera (`NSCameraUsageDescription`, a photo of a bill). The iPhone's `privacyRows()` now adds Camera with its state read from the phone (`AVCaptureDevice.authorizationStatusForMediaType`) and the reason from the build's own text. The iPhone never lists Camera as something it does not ask for: it has no "never" list at all.
+
+**Ran (final build).**
+- `./gradlew check`: BUILD SUCCESSFUL. iOS unit (`tools/ios_build.sh unit`) on the final tree with the Camera row: 43 of 43, TEST SUCCEEDED. The first attempt at the Camera row did not compile for iOS (`platform` there is a property of the class); it now uses imports.
+- **The iPhone page, seen:** `ExpensesUITests.testEveryMoreScreenOpens` (opens every More place on the iPhone 17 simulator and keeps a screenshot of each): 1 of 1, TEST SUCCEEDED, on the final framework. The Privacy page shows Face ID · on and Camera · off under "Asks for", and under "Never asks for" the App Privacy Report text, with no Camera. Screenshots are in `expenses_builds/redesign_build/150/ios/`.
+- **UI, 48 classes in four batches** (the 47 of Slice 149 plus `PermissionResumeUiTest`): **API 34: 410 of 410. API 26: 410 of 410** (load 8 to 13).
+- **Frame A/B Home ↔ More** (`FrameLogDriveTest`, API 34, 4 rounds alternating, base `3bf043b`, load 4 to 8). Frames; p50 / p90 / p99 ms; frames over 100 ms per run:
+
+  | Interaction | Base | 150 |
+  |---|---|---|
+  | Home to More | 549; 26.4 / 110.0 / 268.4; 67 (9, 13, 19, 26) | 511; 26.8 / 136.9 / 341.6; 67 (17, 17, 11, 22) |
+  | More to Home | 449; 27.6 / 122.1 / 286.2; 61 (12, 21, 7, 21) | 407; 35.8 / 140.0 / 248.3; 68 (19, 16, 15, 18) |
+  | Home to Reports | 346; 24.5 / 48.6 / 558.0; 19 | 344; 20.5 / 41.3 / 451.1; 14 |
+
+  The same number of slow frames in both. Both were slower than in 149's runs on this host; the run-to-run spread is larger than the difference. 150 changes only the cards' fill on More. **No Home timing A/B:** nothing on Home or in the view model changed.
+- Pictures, in `expenses_builds/redesign_build/150/`:
+  - `after/`: final build, 16 configs with Hide. Shots: More's top (the cards), the Privacy page's top, middle and end.
+  - `before/`: `3bf043b`, 4 configs.
+  - `montage/`.
+  - `ios/`: the iPhone's Privacy page.
+  - I read light 393 at 100%, light 360 at 100% and 200%, dark 393 at 150%, dark 360 at 200% with Hide, the before set, and the iPhone page.
+  - At 0 the No category card is the plain card, and To review with 2 waiting keeps the accent.
+  - At 200% the chips wrap to two lines inside their pill and "· on" wraps under long names, nothing cut.
+
+**Decided in the owner's absence (recommended or safest).**
+- At 0 both cards are the plain card (the board has no success colour).
+- `privacy_verify` is the intro's "How to check it ›" link, and `verify_back` is the same back arrow (a box around it), so every tag of both screens is kept.
+- "Asks for" lists every permission the build declares (the board shows three).
+- The "never" summary line is kept under the chips (`verify_summary`).
+- On the iPhone the Camera row was added (above).
+
+**NOT verified.** A real phone; TalkBack (the chips' "X: not requested" is asserted, not listened to); the iPhone page below its first screen (the iPhone screenshot shows the top; the iOS unit tests do not draw it).

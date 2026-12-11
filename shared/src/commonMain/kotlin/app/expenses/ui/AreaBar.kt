@@ -37,12 +37,14 @@ enum class Area {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScreenHeader(title: String, onBack: () -> Unit, backTag: String, backLabel: String = "Back", actions: @Composable RowScope.() -> Unit = {}) {
+fun ScreenHeader(title: String, onBack: () -> Unit, backTag: String, backLabel: String = "Back", actions: @Composable RowScope.() -> Unit = {}, backAlias: String? = null) {
     CappedFontScale(HEADER_TEXT_SCALE) {
         TopAppBar(
             title = { Text(title, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = if (title.length > 22) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge) },
             navigationIcon = {
-                IconButton(onClick = onBack, modifier = Modifier.testTag(backTag)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = backLabel) }
+                val button: @Composable () -> Unit = { IconButton(onClick = onBack, modifier = Modifier.testTag(backTag)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = backLabel) } }
+                // a screen made of two keeps the other one's back tag too ([backAlias], on a box exactly around the same button; Privacy since Slice 150)
+                if (backAlias != null) androidx.compose.foundation.layout.Box(Modifier.testTag(backAlias)) { button() } else button()
             },
             actions = actions,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),

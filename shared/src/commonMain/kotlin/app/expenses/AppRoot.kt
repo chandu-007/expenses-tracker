@@ -285,9 +285,6 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
             var searchTo by rememberSaveable { mutableStateOf<Long?>(null) }
             // Travel mode: the trips page (from More) and the summary of one trip (from the page, or from Home's card)
             var tripsOpen by rememberSaveable { mutableStateOf(false) }
-            // "Verify it yourself" (from More, or from the Privacy page, which Back then returns to)
-            var verifying by rememberSaveable { mutableStateOf(false) }
-            var verifyFromPrivacy by rememberSaveable { mutableStateOf(false) }
             var tripSummaryOf by rememberSaveable { mutableStateOf<String?>(null) }
             var securing by rememberSaveable { mutableStateOf(false) }
             val lock = host.lock
@@ -363,7 +360,6 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                     viewModel.watchBills(false); viewModel.watchLoans(false); viewModel.closeSearch(); viewModel.closeCalendar(); viewModel.closeSubscriptions(); viewModel.closeTransferCandidates(); viewModel.closeGoals(); viewModel.closeReports(); viewModel.cancelRestore()
                     viewModel.closeEditor(); viewModel.closeHistory()
                     tripsOpen = false; tripSummaryOf = null; viewModel.closeTrips(); viewModel.closeTripSummary()
-                    verifying = false; verifyFromPrivacy = false
                 }
                 // the guided setup opens at the step the person left it on (the first step when it was never begun or is finished)
                 val openSetup = {
@@ -505,7 +501,6 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                     history != null, false, false, inboxOpen, healthOpen, privacyOpen, rulesOpen, captureOpen, currencyOpen, appearing,
                     customisingHome, managingAccounts, managingCategories, securing, searching, calendaring, reporting, yourData, alerts, repeating, budgeting, adding, loansOpen, billsOpen, subscribing, goaling, transferring, categorising,
                     checkupOpen, setupOpen, earlierOpen, tripSummaryOf != null, tripsOpen,
-                    verifying,
                 )
                 // The entry editor is the pane beside the list on a wide window, but only while Home or Search (the two screens with a list to put it beside) is what is showing: opened from the calendar,
                 // a report or another screen it is a full screen over that screen on a wide window too, and Back returns to that screen.
@@ -667,7 +662,8 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                         ScreenBackHandler { privacyOpen = false }
                         // read again whenever the app returns from the system's settings, so a permission given there shows at once
                         val privacy = app.expenses.ui.rememberResumeState { host.privacyRows() }
-                        PrivacyScreen(privacy.value, host.canUseInternet, onBack = { privacyOpen = false }, onVerify = { privacyOpen = false; verifyFromPrivacy = true; verifying = true })
+                        // one page since Slice 150 (D3): what the app asks for, what it never asks for, and how to check it
+                        PrivacyScreen(privacy.value, host.canUseInternet, onBack = { privacyOpen = false })
                     }
                     k == 6 -> {
                         ScreenBackHandler { rulesOpen = false }
@@ -781,12 +777,6 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onAcceptOffer = { o -> viewModel.tagEarlier(o.tripId, o.days) }, onDismissOffer = viewModel::dismissTripOffer,
                             onUndo = viewModel::undoTripTagging, onUndoGone = viewModel::tripUndoGone,
                         )
-                    }
-                    k == 33 -> {
-                        val closeVerify = { verifying = false; if (verifyFromPrivacy) { verifyFromPrivacy = false; privacyOpen = true } }
-                        ScreenBackHandler { closeVerify() }
-                        val asked = app.expenses.ui.rememberResumeState { host.privacyRows() }
-                        app.expenses.ui.VerifyScreen(asked.value, onBack = closeVerify)
                     }
                     k == 30 -> {
                         ScreenBackHandler { earlierOpen = false }

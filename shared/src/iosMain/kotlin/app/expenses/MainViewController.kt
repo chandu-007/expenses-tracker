@@ -1,5 +1,9 @@
 package app.expenses
 
+import platform.AVFoundation.AVAuthorizationStatusAuthorized
+import platform.AVFoundation.AVCaptureDevice
+import platform.AVFoundation.AVMediaTypeVideo
+import platform.AVFoundation.authorizationStatusForMediaType
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -121,6 +125,12 @@ private class IosRootHost(override val platform: Platform, override val lock: Ap
 
     override fun privacyRows(): List<PermissionRow> = listOf(
         PermissionRow("Face ID", IosAuthentication.availability() == app.expenses.ui.LockAvailability.READY, "Only to unlock the app when you turn on the app lock. The phone checks your face or passcode; the app never sees it."),
+        // the iPhone build asks for the camera (Info.plist), so the Privacy page lists it with the rest of what it asks for, read from the phone now (Slice 150: never claimed as "never asks for")
+        PermissionRow(
+            "Camera",
+            AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo) == AVAuthorizationStatusAuthorized,
+            "Only when you take a photo of a bill to keep with an expense. The photo stays on this iPhone.",
+        ),
     )
 
     override val canUseInternet get() = false

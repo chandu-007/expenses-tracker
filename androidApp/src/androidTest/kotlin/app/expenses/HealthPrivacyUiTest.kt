@@ -46,11 +46,11 @@ class HealthPrivacyUiTest {
         val undescribed = PermissionNotes.declared(context).filter { it !in PermissionNotes.NOTES }
         assertEquals(emptyList(), undescribed, "a permission in the manifest has no description for the privacy screen")
         launch(); compose.openMore(); tap("open_privacy"); waitFor("privacy_internet")
-        assertEquals("This app has no permission to use the internet.", textOf("privacy_internet"))
+        assertEquals("Nothing leaves this phone.", textOf("privacy_internet"), "the board's headline, said only because the manifest above has no internet permission (Slice 150)")
         val sms = PermissionNotes.NOTES.getValue(Manifest.permission.RECEIVE_SMS).first
         waitFor("privacy_$sms")
         val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        assertEquals(if (granted) "Allowed" else "Not allowed", textOf("privacy_state_$sms"), "read from Android now")
+        assertEquals(if (granted) "on" else "off", textOf("privacy_state_$sms"), "read from Android now (the board's on/off since Slice 150)")
     }
 
     @Test

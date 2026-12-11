@@ -297,7 +297,7 @@ For anything that fails: the screen, what you tapped, what you expected, and the
 - [ ] The Home chip "Last bank text seen ...": right time text; amber after five quiet days; tap opens "Why isn't capture working?". iPhone: counts texts that arrived through the Shortcut.
 - [ ] The tick (Save, Paid, All cleared, Backup done): is 280 ms about right, and does the Save/Paid feel (not a new one) land with it? Reduce motion: the tick is simply there.
 - [ ] Notifications: "Occasional milestones" on, then add entries: a calm card appears, with no figure in it and Hide amounts on; "Pause nudges": a week hides the suggestion cards, a due bill still shows; nothing in any notice shows an amount with Hide amounts or App lock on.
-- [ ] Verify it yourself: is the "permissions we do not have" list correct for the build you installed (Play build: no text-message permission)? Airplane-mode steps: the app works with the phone offline.
+- [ ] Privacy (More, Privacy and verify it yourself): is the "Never asks for" list correct for the build you installed (Play build: no text-message permission)? Airplane-mode steps: the app works with the phone offline.
 - [ ] Your data: "Last backup: ..." reads right after a real backup and after a restore.
 - [ ] Text size 200% and 360 dp: the welcome, tips, review cards, Verify page and the Pause/milestone rows stay readable with no word squeezed to a column.
 

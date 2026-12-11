@@ -94,11 +94,11 @@ class PermissionResumeUiTest {
     @Test
     fun notificationAccessShowsOnThePrivacyScreenAfterReturningFromSettings() {
         launch(); compose.openMore(); tap("open_privacy"); waitFor("privacy_state_Notification access")
-        assertEquals("Not allowed", textOf("privacy_state_Notification access"))
+        assertEquals("off", textOf("privacy_state_Notification access")) // "on"/"off" since Slice 150
         awayAnd { setAccess(true) }
-        compose.waitUntil(10_000) { textOf("privacy_state_Notification access") == "Allowed" }
+        compose.waitUntil(10_000) { textOf("privacy_state_Notification access") == "on" }
         awayAnd { setAccess(false) }
-        compose.waitUntil(10_000) { textOf("privacy_state_Notification access") == "Not allowed" }
+        compose.waitUntil(10_000) { textOf("privacy_state_Notification access") == "off" }
     }
 
     @Test

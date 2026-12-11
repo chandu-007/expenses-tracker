@@ -99,7 +99,7 @@ Google's rule: data that is processed only on the device and never sent off it i
 | (If the form still shows them) Is all user data encrypted in transit? | Not applicable: nothing is transmitted | as above |
 | Do you provide a way for users to request that their data is deleted? | Data is only on the device: delete entries, **Start fresh**, or uninstall | `LedgerViewModel.kt:946`; `PRIVACY_POLICY.md:27` |
 | Data shared with third parties | None | as above |
-| Account creation | The app has no accounts | `VerifyScreen.kt:78` |
+| Account creation | The app has no accounts | `PrivacyScreen.kt:114` |
 | **Owner decision: Send feedback / Report a message emails** | Recommended: still **No**. The app opens the person's mail app with a draft (`AndroidPlatform.kt:150-153`); the person's mail app sends what they chose to send, and the app transmits nothing. **Cautious alternative:** declare "Personal info > Email address" and "App info and performance > Other app performance data / Diagnostics (device model, version)" as collected, optional, purpose "Developer communications", not shared, encrypted in transit (by the mail service), deletable on request by email. Either way, disclose it in the policy (P2) | `FeedbackMail.kt:3-27` |
 
 `docs/PLAY_LISTING.md:27-31` already lists the same "No" answers. Keep it, and add the feedback-email note there when the owner decides.

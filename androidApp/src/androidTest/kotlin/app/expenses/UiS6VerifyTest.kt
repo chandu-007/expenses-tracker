@@ -63,19 +63,22 @@ class UiS6VerifyTest {
     }
     private fun textOf(tag: String) = texts(tag).joinToString("")
 
-    private fun openVerify() { launch(); compose.openMore(); tap("open_privacy"); tap("privacy_verify"); waitFor("verify_screen") } // one More row for both since Slice 149
+    private fun openVerify() { launch(); compose.openMore(); tap("open_privacy"); waitFor("verify_screen") } // one page since Slice 150 (D3): the checks are on the privacy page
     private fun openData() { launch(); compose.openMore(); tap("open_data"); waitFor("open_backup") }
     private fun saveOneEntry(id: String) = runBlocking { container.write { ok -> ok.store.save(Expense(EntryId(id), 1_000L, AccountId("cash"), Money(10_000L, Currency.INR)), EntryDetails(merchant = "Cafe $id")) } }
     private fun waitLine(accept: (String) -> Boolean) = compose.waitUntil(15_000) { has("backup_status_line") && accept(textOf("backup_status_line")) }
 
     @Test
-    fun moreHasOnePrivacyAndVerifyRowWhosePageOpensTheChecksAndBackReturnsThereThenToMore() {
-        // Slice 149: "Privacy and verify it yourself" is one row (open_privacy); the checks are a tap away on the privacy page until Slice 150 makes the two one screen
+    fun moreHasOnePrivacyRowWhosePageHoldsTheChecksTooAndBackFromEitherBackTagReturnsToMore() {
+        // Slice 150 (D3): one page; "How to check it" brings the airplane steps into view; both old back tags are the one back arrow
         launch(); compose.openMore(); assertFalse(has("more_verify"), "no second row")
-        tap("open_privacy"); waitFor("privacy_internet"); tap("privacy_verify"); waitFor("verify_screen")
+        tap("open_privacy"); waitFor("privacy_internet"); waitFor("verify_screen")
         for (tag in listOf("verify_not_have", "verify_ask", "verify_airplane", "verify_free", "verify_fraud")) assertTrue(has(tag), "$tag is on the page")
-        tap("verify_back"); waitFor("privacy_internet"); assertFalse(has("verify_screen"))
-        tap("privacy_back"); waitFor("more_page")
+        tap("privacy_verify"); compose.waitForIdle()
+        val steps = node("verify_airplane").fetchSemanticsNode().boundsInRoot; val page = node("verify_screen").fetchSemanticsNode().boundsInRoot
+        assertTrue(steps.top < page.bottom && steps.bottom > page.top, "the link brought the checks into view: $steps in $page")
+        tap("verify_back"); waitFor("more_page"); assertFalse(has("verify_screen"))
+        tap("open_privacy"); waitFor("privacy_back"); tap("privacy_back"); waitFor("more_page")
     }
 
     @Test
@@ -102,10 +105,11 @@ class UiS6VerifyTest {
         openVerify()
         val steps = texts("verify_airplane")
         assertTrue(steps.any { it.startsWith("1.") && it.contains("airplane mode") } && steps.any { it.startsWith("2.") } && steps.any { it.startsWith("3.") }, "three steps: $steps")
-        assertEquals(listOf("Free to use", "Expenses is free. There are no ads, no subscriptions and no in-app purchases, and you do not need an account."), texts("verify_free"))
+        // owner decision 16: "Free to use" is folded into the intro line
+        assertEquals(listOf("Free, with no account, no sign-in and no ads. Don't take our word for it: every line below can be checked on this phone."), texts("verify_free"))
         // the app is free: nothing on the page speaks of paying for it
         for (pay in listOf("paid for", "paid features", "premium", "pro version", "price")) assertFalse(textOf("verify_free").contains(pay, ignoreCase = true), pay)
-        assertTrue(texts("verify_fraud").any { it == "We never ask for your OTP, PIN or password. Neither does your bank by text or call." })
+        assertEquals(listOf("We never ask for your OTP, PIN or password. If anyone does, stop and call your bank on the number on your card."), texts("verify_fraud"), "owner decision 17: the board's words")
         val all = listOf("verify_not_have", "verify_ask", "verify_airplane", "verify_free", "verify_fraud").joinToString(" ") { textOf(it) }
         assertFalse(all.contains("!"), "no exclamation marks")
         for (scare in listOf("danger", "hack", "attack", "scam alert", "warning", "threat")) assertFalse(all.contains(scare, ignoreCase = true), scare)
@@ -121,7 +125,7 @@ class UiS6VerifyTest {
             val size = node(tag).fetchSemanticsNode().size
             assertTrue(size.width <= root.width && size.height > 0, "$tag fits the width at 200%: ${size.width} of ${root.width}")
         }
-        tap("verify_back"); waitFor("privacy_internet") // opened from the privacy page (the one More row since Slice 149), Back returns there
+        tap("verify_back"); waitFor("more_page") // one page since Slice 150: Back returns to More
     }
 
     @Test
