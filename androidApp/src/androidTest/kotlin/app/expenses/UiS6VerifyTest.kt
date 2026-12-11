@@ -63,18 +63,17 @@ class UiS6VerifyTest {
     }
     private fun textOf(tag: String) = texts(tag).joinToString("")
 
-    private fun openVerify() { launch(); compose.openMore(); tap("more_verify"); waitFor("verify_screen") }
+    private fun openVerify() { launch(); compose.openMore(); tap("open_privacy"); tap("privacy_verify"); waitFor("verify_screen") } // one More row for both since Slice 149
     private fun openData() { launch(); compose.openMore(); tap("open_data"); waitFor("open_backup") }
     private fun saveOneEntry(id: String) = runBlocking { container.write { ok -> ok.store.save(Expense(EntryId(id), 1_000L, AccountId("cash"), Money(10_000L, Currency.INR)), EntryDetails(merchant = "Cafe $id")) } }
     private fun waitLine(accept: (String) -> Boolean) = compose.waitUntil(15_000) { has("backup_status_line") && accept(textOf("backup_status_line")) }
 
     @Test
-    fun moreHasAVerifyRowThatOpensThePageAndBackReturnsToMoreAndFromThePrivacyPageBackReturnsThere() {
-        launch(); compose.openMore(); tap("more_verify"); waitFor("verify_screen")
-        for (tag in listOf("verify_not_have", "verify_ask", "verify_airplane", "verify_free", "verify_fraud")) assertTrue(has(tag), "$tag is on the page")
-        tap("verify_back"); waitFor("more_page"); assertFalse(has("verify_screen"))
-        // from the privacy page: the page opens, and Back returns to the privacy page it was opened from
+    fun moreHasOnePrivacyAndVerifyRowWhosePageOpensTheChecksAndBackReturnsThereThenToMore() {
+        // Slice 149: "Privacy and verify it yourself" is one row (open_privacy); the checks are a tap away on the privacy page until Slice 150 makes the two one screen
+        launch(); compose.openMore(); assertFalse(has("more_verify"), "no second row")
         tap("open_privacy"); waitFor("privacy_internet"); tap("privacy_verify"); waitFor("verify_screen")
+        for (tag in listOf("verify_not_have", "verify_ask", "verify_airplane", "verify_free", "verify_fraud")) assertTrue(has(tag), "$tag is on the page")
         tap("verify_back"); waitFor("privacy_internet"); assertFalse(has("verify_screen"))
         tap("privacy_back"); waitFor("more_page")
     }
@@ -122,7 +121,7 @@ class UiS6VerifyTest {
             val size = node(tag).fetchSemanticsNode().size
             assertTrue(size.width <= root.width && size.height > 0, "$tag fits the width at 200%: ${size.width} of ${root.width}")
         }
-        tap("verify_back"); waitFor("more_page")
+        tap("verify_back"); waitFor("privacy_internet") // opened from the privacy page (the one More row since Slice 149), Back returns there
     }
 
     @Test

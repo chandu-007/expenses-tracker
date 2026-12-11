@@ -106,7 +106,7 @@ class UxPolishUiTest {
         tap("nudge_notnow_inbox"); waitFor("categorise_nudge")
         compose.openMore()
         waitFor("open_inbox"); waitFor("open_categorise")
-        assertTrue(hasWords("1 waiting for you"), "a card put off on Home is still on the More page")
+        assertTrue(hasWords("waiting for you"), "a card put off on Home is still on the More page (its count is its own figure since Slice 149)")
     }
 
     // ---- 3. To review: progress and one toggle ----

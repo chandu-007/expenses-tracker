@@ -766,6 +766,8 @@ sealed interface UiState {
         val showExample: Boolean,
         /** True when it is time to remind the user to make a backup. */
         val showBackupNudge: Boolean,
+        /** When the last backup was made (epoch ms), read with the reminder in the slow figures; null when none was made or not read yet. More's backup row says how long ago. */
+        val lastBackupAt: Long? = null,
         val notifications: NotificationPrefs,
         val recurring: List<RecurringUi>,
         val accounts: List<AccountUi>,
@@ -1583,6 +1585,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     @Volatile private var tileUsesRead = false
     private var categoriesOpen = false
     private var nudgeCache = false
+    private var lastBackupCache: Long? = null
     private var categoriseCache = 0
     private val milestoneFigures = MilestoneFigures()
     private var milestoneCache: Milestone? = null
@@ -1611,9 +1614,11 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             var spokenNext: SpokenForUi? = null
             val figures = container.write { ok ->
                 val live = ok.db.schemaQueries.entryCount().executeAsOne()
+                // the time of the last backup is read here for the reminder anyway; More's slim row says how long ago it was (Slice 149), no read of its own
+                val backupAt = ok.templates.setting(DataTransfer.SETTING_BACKUP_AT)?.toLongOrNull()
                 val nudge = BackupNudge.shouldShow(
                     live,
-                    ok.templates.setting(DataTransfer.SETTING_BACKUP_AT)?.toLongOrNull()?.let { at -> LastBackup(at, ok.templates.setting(DataTransfer.SETTING_BACKUP_COUNT)?.toLongOrNull() ?: 0L) },
+                    backupAt?.let { at -> LastBackup(at, ok.templates.setting(DataTransfer.SETTING_BACKUP_COUNT)?.toLongOrNull() ?: 0L) },
                     ok.templates.setting(SETTING_NUDGE_SNOOZED_AT)?.toLongOrNull(), nowMillis(),
                 )
                 // the balances are read once for whatever shows them: the accounts, Home's strip, and the safe-to-spend line (unless the person turned that off)
@@ -1633,21 +1638,21 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
                 } else categorySpendCache
                 milestoneNext = milestoneFigures.next(ok, nowMillis(), systemZone())?.takeIf { m -> m.id != milestoneAcked }
                 spokenNext = spokenForOf(ok, budgetStatusCache)
-                Figures(nudge, rows, usage, monthCompareOf(ok), safe, categoriseNudgeFor(ok), spend)
+                Figures(nudge, rows, usage, monthCompareOf(ok), safe, categoriseNudgeFor(ok), spend, backupAt)
             } ?: return@launch
-            nudgeCache = figures.nudge; categoriseCache = figures.categorise; safeCache = figures.safe; accountRowsCache = figures.rows; categoryUsageCache = figures.usage; categorySpendCache = figures.spend; monthCompareCache = figures.compare; figuresReady = true
+            nudgeCache = figures.nudge; lastBackupCache = figures.backupAt; categoriseCache = figures.categorise; safeCache = figures.safe; accountRowsCache = figures.rows; categoryUsageCache = figures.usage; categorySpendCache = figures.spend; monthCompareCache = figures.compare; figuresReady = true
             milestoneCache = milestoneNext
             spokenCache = spokenNext
             withContext(Dispatchers.Main) { // published on the main thread, like the search result: see search()
                 _state.update { st ->
-                    (st as? UiState.Ready)?.copy(accountRows = figures.rows, safeToSpend = figures.safe, monthCompare = figures.compare, showBackupNudge = figures.nudge, categoriseNudge = figures.categorise, categories = st.categories.map { c -> c.copy(usage = figures.usage[c.id] ?: c.usage, spentMinor = figures.spend[c.id] ?: c.spentMinor) }) ?: st
+                    (st as? UiState.Ready)?.copy(accountRows = figures.rows, safeToSpend = figures.safe, monthCompare = figures.compare, showBackupNudge = figures.nudge, lastBackupAt = figures.backupAt, categoriseNudge = figures.categorise, categories = st.categories.map { c -> c.copy(usage = figures.usage[c.id] ?: c.usage, spentMinor = figures.spend[c.id] ?: c.spentMinor) }) ?: st
                 }
                 _state.update { st -> (st as? UiState.Ready)?.copy(milestone = milestoneNext, spokenFor = spokenNext) ?: st }
             }
         }
     }
 
-    private class Figures(val nudge: Boolean, val rows: List<AccountRowUi>, val usage: Map<String, Long>, val compare: MonthCompareUi, val safe: SafeToSpendUi?, val categorise: Int, val spend: Map<String, Long>)
+    private class Figures(val nudge: Boolean, val rows: List<AccountRowUi>, val usage: Map<String, Long>, val compare: MonthCompareUi, val safe: SafeToSpendUi?, val categorise: Int, val spend: Map<String, Long>, val backupAt: Long?)
 
     /** N-18: the budget status the last refresh worked out (the overall limit's "left" and the period), read by the slow figures; and what they made of it. */
     @Volatile private var budgetStatusCache: app.expenses.core.storage.BudgetStatus? = null
@@ -5187,6 +5192,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             showWelcome = welcome,
             showExample = welcome && ok.templates.setting(SETTING_EXAMPLE_HIDDEN) != "1",
             showBackupNudge = nudgeCache,
+            lastBackupAt = lastBackupCache,
             hiddenOlder = ok.recurring.hiddenOlder(today),
             recurring = recurringUi(ok, today),
             accounts = active.map { AccountUi(it.id, it.name, it.type, digitsOf[it.id].orEmpty()) },

@@ -58,6 +58,6 @@ class ListHeaderTest {
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed() // the page scrolls: each place must be reachable on this screen
         }
-        compose.onNodeWithText("Your data: export and backup").assertIsDisplayed()
+        compose.onNodeWithText("Your data").assertIsDisplayed() // the board's short title (Slice 149)
     }
 }

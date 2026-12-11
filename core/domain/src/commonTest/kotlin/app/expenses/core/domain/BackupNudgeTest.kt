@@ -56,4 +56,13 @@ class BackupNudgeTest {
             if (with) { assertTrue(entries - atCount >= 20); assertTrue(now - backupAt >= 30 * day) }
         }
     }
+
+    @Test fun theRowSaysHowLongAgoInWholeDays() {
+        val day = 86_400_000L; val now = 100 * day
+        kotlin.test.assertEquals("No backup yet", BackupNudge.title(null, now))
+        kotlin.test.assertEquals("Last backup: today", BackupNudge.title(now - day / 2, now))
+        kotlin.test.assertEquals("Last backup: yesterday", BackupNudge.title(now - day - 1, now))
+        kotlin.test.assertEquals("Last backup: 34 days ago", BackupNudge.title(now - 34 * day - 5, now))
+        kotlin.test.assertEquals("Last backup: today", BackupNudge.title(now + day, now), "a clock put back is not a negative age")
+    }
 }

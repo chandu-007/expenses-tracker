@@ -25,4 +25,14 @@ object BackupNudge {
         return if (lastBackup == null) liveEntries >= FIRST_BACKUP_ENTRIES
         else liveEntries - lastBackup.entryCount >= NEW_ENTRIES_SINCE && nowMillis - lastBackup.atMillis >= STALE_DAYS * DAY
     }
+
+    /**
+     * The first line of More's slim backup row (Slice 149, board More): "Last backup: 34 days ago", "… yesterday", "… today", or "No backup yet". Whole days since [lastBackupAtMillis]; a
+     * time in the future (a clock put back) reads as today.
+     */
+    fun title(lastBackupAtMillis: Long?, nowMillis: Long): String {
+        if (lastBackupAtMillis == null) return "No backup yet"
+        val days = ((nowMillis - lastBackupAtMillis) / DAY).coerceAtLeast(0)
+        return "Last backup: " + when (days) { 0L -> "today"; 1L -> "yesterday"; else -> "$days days ago" }
+    }
 }

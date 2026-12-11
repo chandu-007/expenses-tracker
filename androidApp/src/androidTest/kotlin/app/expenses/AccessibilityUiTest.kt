@@ -324,7 +324,7 @@ class AccessibilityUiTest {
             tap("capture_checkup_check"); waitFor("capture_checkup_result")
             check("Capture checkup with a result", "capture_checkup_result")
             tap("capture_checkup_back"); waitFor("more_page")
-            tap("more_capture_setup"); waitFor("setup_screen")
+            tap("open_capture"); tap("open_capture_setup"); waitFor("setup_screen") // inside Capture from texts since Slice 149 (the More row went)
             check("Setup step 1", "setup_screen")
             tap("setup_skip_step"); waitFor("setup_step_banks"); tap("setup_bank_HDFC Bank"); tap("setup_bank_not_listed"); waitFor("setup_not_listed_box")
             check("Setup step 2", "setup_screen")

@@ -3037,3 +3037,85 @@ From the owner's approval of 147 ("with the label on the bar").
 - `budget_ring` kept on the hero's bar, so the tests were not renamed.
 
 **NOT verified.** A real phone; TalkBack (the tiles' sentences are asserted, not listened to); the iPhone view (iOS unit only).
+
+## Slice 149: redesign 0.18, P10 More (branch `redesign-0.18`; regroup, waiting cards, slim backup row)
+
+**Built.** Board `More.dc.html`, `docs/REDESIGN.md` §3 row 1, owner decisions 13, 14 and 15, the plan's amendment (`HomeNudges.moreNotice` kept; `docs/HOME_NUDGES.md` updated), survey R5.
+- **Two waiting cards, always drawn (decision 13):** To review (the accent's soft colour) and No category (amber's), each with its count big, the title and one line ("waiting for you", "expenses to file"; at 0 "All caught up"). Tags `open_inbox` and `open_categorise` are now on the cards, and their rows are gone. No gradient (rule 1); one stop each for a screen reader. Bills and Money to get back are no longer cards: Bills is a row of Plan and track that says "2 due this week" (else "N new"), and Lent and borrowed's line keeps "N expenses to get back".
+- **The backup reminder is one slim row (decision 14):** "Last backup: 34 days ago" (or "No backup yet") over "Your entries live only on this phone", a dark "Back up" pill (`nudge_backup`) and a 48 dp × (`nudge_later`, "Remind me later") that snoozes it as Later did (14 days). `BackupRow` replaces `BackupNudgeCard` (`backup_nudge` kept). From 140% text the pill and the × go under the words. The age comes from the time of the last backup that the slow figures already read for the reminder (`UiState.lastBackupAt`, `BackupNudge.title`, host-tested). There is no new read. One notice at a time is unchanged: the iPhone signing notice outranks it (`HomeNudges.moreNotice`).
+- **Six groups, one neutral tile (36 dp, no colour per group), rows at least 56 dp:**
+  - *Plan and track:* Budget, Bills, Repeating expenses, Subscriptions, Savings goals, Travel mode, Calendar, Lent and borrowed.
+  - *Your ledger:* Accounts, Categories, Bring in earlier spending, Transfer candidates.
+  - *Capture:* Capture from texts, Why isn't capture working?, Notifications.
+  - *Make it yours:* Appearance, Customise home, Currency.
+  - *Privacy and data:* Hide amounts, App lock, **Privacy and verify it yourself**, **Your data**.
+  - *Help:* How to use this app, Send feedback.
+  - Every other row tag is unchanged.
+- **Subtitles from what is held only (decision 15):** the budget left, the accounts' count and net, the categories' counts, the trip, what is due, and the capture heartbeat line Home already shows ("Last bank text seen …") on Capture from texts. Subscriptions and goals keep words, not counts: counting them would be a new read. Figures in the lines are drawn in whole units and masked under Hide amounts by the app's own `Text`. My first build imported Material's `Text` in `MoreMenu.kt` and showed them; `UiConventionsTest` and this slice's pictures caught it, and it was fixed before the final build.
+- **Rows that moved:**
+  - "Set up reading bank texts" (`more_capture_setup`) is gone from More; the setup is "Set up step by step" inside Capture from texts (`open_capture_setup`, already there).
+  - "Verify it yourself" (`more_verify`) is folded into the one Privacy row (`open_privacy`), which opens the privacy page; its "Verify it yourself" button opens the checks until Slice 150 makes them one screen.
+  - "To review" and "Fill in missing categories" are the cards.
+- The search box (white, with the hairline) lists the matching cards and rows. The title is in the app's display face. The footer reads "Your data stays on this phone · Version 0.17.0".
+
+**Tests (moved, not deleted), old → new.**
+- `MoreMenuUiTest.toReviewAndBillsAreBigCardsOnlyWhileSomethingWaitsAndNeverShownTwice` → `toReviewAndNoCategoryAreAlwaysCardsSayingAllCaughtUpAtZeroAndBillsIsARow`: both cards once each, "All caught up" at 0, Bills present; after a text arrives still one To review card, with its count.
+- `UiS6VerifyTest.moreHasAVerifyRowThatOpensThePage…` → `moreHasOnePrivacyAndVerifyRowWhosePageOpensTheChecksAndBackReturnsThereThenToMore`: no `more_verify`; `open_privacy` → `privacy_verify` → the checks → Back to privacy → Back to More. `openVerify()` and the 200% test go the same way (Back returns to the privacy page).
+- `more_capture_setup` → `open_capture` then `open_capture_setup`: `AccessibilityUiTest` (setup scan), `GuidedSetupUiTest` ×2.
+- `ListHeaderTest`: "Your data: export and backup" → "Your data".
+- `UxPolishUiTest.theMorePageCarriesTheSameNudges…`: "1 waiting for you" → "waiting for you" (the count is the card's own figure).
+- `OnboardingTest` (Later, Back up now) and `UiS0LayoutTest` (the backup reminder at 200%): unchanged tags, pass on the slim row.
+- **New** `UiS149MoreTest`:
+  - The backup row says "Last backup: 34 days ago" and its × puts it off (row and the More dot gone).
+  - Bills says "1 due this week".
+  - Set up is inside Capture, and the two moved rows are not on More; the footer names the version.
+  - Hide amounts masks the figures in the rows' lines (the regression above).
+- **New** host `BackupNudgeTest.theRowSaysHowLongAgoInWholeDays`.
+
+**Ran.**
+- `./gradlew check`: the first run failed `UiConventionsTest.noScreenImportsMaterialsTextBypassingTheAmountMask` (my `MoreMenu.kt` imported Material's `Text`). Fixed; then BUILD SUCCESSFUL, with `BackupNudgeTest`. iOS unit: 43 of 43, TEST SUCCEEDED (the final tree).
+- **UI, 47 classes in four batches** on the build before the last change:
+  - More, Home, nudges, bills: UiS149More, MoreMenuUi, Onboarding, UiS6Verify, UxPolishUi, ListHeader, GuidedSetupUi, HealthPrivacyUi, WidePaneUi, EarlierSpendingUi, CaptureCheckupUi, HomeBaseUi, CategoriseUi, InboxUi, BillsUi, BillPaymentUi, SkipUndoUi, AccountTilesUi, UiS6Moments, UiS0MoreBudgetRow.
+  - Budget: UiS148Budget, UiS5, UiFeat016SpokenFor, BudgetUi, RecurringUi, SafeToSpendUi, ExactAmountA11yUi, HomeOptionBUi, HomeLayoutUi, IncomeCategoriesUi, FirstWeekUi, UiS6FirstRun.
+  - Reports and the earlier set: UiS147WhereItWent, UiS146ReportsBars, ReportsUi, UiS4, MotionUi, UiS145ReportsTop, PrivacyUi, ReportAndAliasUi, UiS0Layout, AccessibilityUi, UiS142Activity, GuideUi, UiS6Tips, BottomBarLabelsUi, UiS7Back.
+  - **API 34: 405 of 406. API 26: 405 of 406** (load 6 to 10).
+  - The one failure on both was mine: `WidePaneUiTest.otherScreensKeepTheirFullWidthOnAWideWindow` tapped Accounts without scrolling to it, and Accounts is now in "Your ledger", below the first screenful. The test now scrolls to the row first. WidePaneUiTest then passed 24 of 24 on API 34 and on API 26.
+- **The final build** changes one thing from the build above: the waiting cards' row no longer measures intrinsic height (see the frame A/B). On it, the More and layout classes were rerun: UiS149More, MoreMenuUi, UxPolishUi, Onboarding, UiS0Layout, AccessibilityUi, BottomBarLabelsUi, MotionUi, UiS7Back, WidePaneUi, GuideUi. **API 34 125 of 125, API 26 125 of 125** (load 6 to 11). With the run above, all 47 classes pass on the final code.
+- **Home timing A/B** (rule 5; `PerformanceBudgetTest`, `RefreshBudgetTest`, `RefreshBudgetUncategorisedTest`, `HomeListTest`; API 26, cold boot and `-wipe-data` each run; order base, new, new, base, base, new; base `788bb2f`):
+  - Host load was 8 to 23, and the gates failed in every run of **both** builds (1 to 6 each).
+  - 55 of the 67 `PERF` figures are within 0.8 to 1.25 of the base (median of 3 runs each).
+  - The largest ratios were the refresh after a save (`save to new row and total` p95 14.2 → 26.2 ms; `rebuild after the row is shown` p95 39.8 → 84.7 ms), with the runs overlapping (base 8.1 to 27.8 ms, new 14.3 to 32.5 ms).
+  - I reran the two refresh classes 4 more times each (f, base, base, f, f, base, base, f) at load 5 to 9 (one base run at 15):
+    - save p95: new 6.2 to 9.5 ms (median 6.7) against base 8.0 to 36.7 ms (median 9.0);
+    - rebuild p95: new 19.1 to 30.2 ms (median 23.4) against base 27.1 to 79.1 ms (median 28.9);
+    - every gate passed except in the base run at load 15.
+  - **No regression on the Home path.** The only change there is a value already read in the slow figures being kept (`lastBackupAt`).
+- **Frame A/B Home ↔ More** (`FrameLogDriveTest`, API 34, cold boot per run, alternating; one base run had no result):
+  - First, 8 rounds against the first build. Home to More: same p50 and p90 (17.2 / 22.0 against 17.2 / 22.1 ms), but the slowest frames were higher (p99 57.0 → 149.5 ms; in quiet runs one more frame over 100 ms, at the first opening).
+  - I removed the intrinsic-height row of the two cards (a measuring pass on the first frame) and ran 6 more rounds against the base (load 4 to 9):
+
+  | Interaction | Base (6 runs) | Final (6 runs) |
+  |---|---|---|
+  | Home to More | 1083; 17.1 / 18.6 / 48.0; 14 (0, 6, 0, 7, 0, 1) | 1116; 17.1 / 17.9 / 35.3; 4 (1, 1, 0, 0, 1, 1) |
+  | More to Home | 1025; 17.1 / 18.2 / 43.8; 14 (0, 8, 0, 5, 1, 0) | 1061; 17.1 / 17.9 / 33.7; 3 (1, 2, 0, 0, 0, 0) |
+  | Home to Reports | 222; 17.1 / 30.9 / 108.6; 7 | 181; 17.0 / 17.6 / 67.8; 2 |
+  | The four tab switches | 2574; 17.1 / 18.1 / 57.7; 42 | 2544; 17.1 / 17.9 / 33.7; 11 |
+
+  Frames; p50 / p90 / p99 ms; frames over 100 ms per run. The final build is no slower opening or leaving More.
+  - **Cost of that fix:** at large text the two cards can differ in height (each is as tall as its own words).
+- Pictures, in `expenses_builds/redesign_build/149/`:
+  - `after/`: final build, 16 configs with Hide. Shots: the top (cards, backup row, Plan and track), the middle, the end with the footer.
+  - `before/`: `788bb2f`, 4 configs.
+  - `montage/`.
+  - I read light 393 at 100% and 150%, light 360 at 100% and 200%, dark 393 at 100%, dark 360 at 200% with Hide, light 393 with Hide, and the before set.
+  - Under Hide the budget and net lines are `₹••••` and the counts stay.
+  - At 200% the backup row's pill and × go under its words, and long titles wrap to two lines with nothing cut. The two cards have different heights.
+
+**Decided in the owner's absence (recommended or safest).**
+- The card lines: "waiting for you" (the inbox holds texts and payment-app alerts, so not "bank texts") and "expenses to file"; "All caught up" at 0.
+- The privacy row is one row now (D3's title); its target stays the privacy page until Slice 150.
+- Subscriptions and Savings goals keep words in place of the board's counts, which would be new reads (decision 15).
+- The × is labelled "Remind me later" and snoozes for 14 days, as Later did.
+- The cards keep their natural heights.
+
+**NOT verified.** A real phone; TalkBack (the cards' merged reading is asserted, not listened to); the iPhone view (iOS unit only).

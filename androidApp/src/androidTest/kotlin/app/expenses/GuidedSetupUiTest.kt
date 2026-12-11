@@ -74,7 +74,7 @@ class GuidedSetupUiTest {
     private fun hook(sms: Boolean?) { compose.runOnIdle { CheckupTestHook.smsPermission = sms } }
     private fun type(tag: String, text: String) { waitFor(tag); compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().performTextInput(text) }
     private fun back() { scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
-    private fun openSetupFromMore() { compose.openMore(); tap("more_capture_setup"); waitFor("setup_screen") }
+    private fun openSetupFromMore() { compose.openMore(); tap("open_capture"); tap("open_capture_setup"); waitFor("setup_screen") } // the setup is inside Capture from texts (Slice 149)
     private fun step(name: String) { waitFor("setup_step_$name") }
     private fun progress() = textOf("setup_progress")
 
@@ -173,7 +173,7 @@ class GuidedSetupUiTest {
         compose.waitUntil(10_000) { setting("capture_setup") == "HIDDEN:PERMISSION" }
         assertEquals("HIDDEN:PERMISSION", setting("capture_setup"))
         launch(); waitFor("add"); compose.waitForIdle(); assertFalse(has("setup_nudge"))
-        compose.openMore(); tap("more_capture_setup"); waitFor("setup_screen"); step("permission")
+        compose.openMore(); tap("open_capture"); tap("open_capture_setup"); waitFor("setup_screen"); step("permission")
     }
 
     @Test

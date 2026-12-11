@@ -1,5 +1,6 @@
 package app.expenses.ui
 
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
@@ -48,26 +49,31 @@ fun WelcomeCard(onAdd: () -> Unit, onImportOrRestore: () -> Unit, onSkip: () -> 
 
 /** A single dismissible reminder, shown only when [BackupNudge] says so. */
 @Composable
-fun BackupNudgeCard(onBackUp: () -> Unit, onLater: () -> Unit) {
-    // one slim bar: what and why on the left, the two answers on the right (it used to be a tall card with a paragraph). From 140% text the two buttons go under the words, as the nudge cards do:
-    // beside them the words were squeezed to one word per line.
+fun BackupRow(title: String, onBackUp: () -> Unit, onLater: () -> Unit) {
+    // board More (Slice 149): one slim row, "Last backup: 34 days ago" over "Your entries live only on this phone", a dark "Back up" pill and a small × that puts it off like Later did
+    // (owner decision 14). From 140% text the pill and the × go under the words, which keep the row's width.
     val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.4f
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
-            Text("Back up your expenses", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text("They live only on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.testTag("backup_nudge_title"))
+            Text("Your entries live only on this phone", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     val buttons: @Composable () -> Unit = {
-        Button(onClick = onBackUp, modifier = Modifier.testTag("nudge_backup")) { Text("Back up now") }
-        TextButton(onClick = onLater, modifier = Modifier.testTag("nudge_later")) { Text("Later") }
+        Button(
+            onClick = onBackUp, modifier = Modifier.testTag("nudge_backup"),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface),
+        ) { Text("Back up") }
+        androidx.compose.material3.IconButton(onClick = onLater, modifier = Modifier.testTag("nudge_later")) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Close, contentDescription = "Remind me later", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
-    val bar = Modifier.fillMaxWidth().padding(vertical = 6.dp).inlineCardSolid(MaterialTheme.colorScheme.primaryContainer).testTag("backup_nudge")
-    if (stacked) Column(bar.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
-        words(Modifier)
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) { buttons() }
-    } else Row(bar.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        words(Modifier.weight(1f))
+    val bar = Modifier.fillMaxWidth().standardCard().testTag("backup_nudge")
+    if (stacked) Column(bar.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 4.dp)) {
+        words(Modifier.padding(end = 12.dp))
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, androidx.compose.ui.Alignment.End), itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { buttons() }
+    } else Row(bar.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        words(Modifier.weight(1f).padding(end = 8.dp))
         buttons()
     }
 }

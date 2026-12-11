@@ -65,14 +65,17 @@ class MoreMenuUiTest {
     }
 
     @Test
-    fun toReviewAndBillsAreBigCardsOnlyWhileSomethingWaitsAndNeverShownTwice() {
-        launch(); compose.openMore(); waitFor("open_inbox"); waitFor("open_bills")
-        // nothing waiting: each is an ordinary row, once
+    fun toReviewAndNoCategoryAreAlwaysCardsSayingAllCaughtUpAtZeroAndBillsIsARow() {
+        // owner decision 13 (Slice 149): the two waiting cards are always there, each once; at 0 they say so; Bills is a row of Plan and track
+        launch(); compose.openMore(); waitFor("open_inbox"); waitFor("open_categorise"); waitFor("open_bills")
         assertEquals(1, compose.onAllNodes(hasTestTag("open_inbox"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodes(hasTestTag("open_categorise"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("All caught up") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("open_inbox")), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "0 · All caught up")
         scenario!!.onActivity { }
         runBlocking { Capture.ingest(container, Capture.SMS, "AX-HDFCBK-S", "Rs.250.00 debited from a/c XX1234 on 20-10-26 to VPA shop@okhdfc (UPI Ref 555555555555). Not you? Call 18002586161", 5_000) }
         launch(); compose.openMore(); waitFor("open_inbox")
-        assertEquals(1, compose.onAllNodes(hasTestTag("open_inbox"), useUnmergedTree = true).fetchSemanticsNodes().size, "the card replaces the row")
+        assertEquals(1, compose.onAllNodes(hasTestTag("open_inbox"), useUnmergedTree = true).fetchSemanticsNodes().size, "still one card, now counting")
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("1") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("open_inbox")), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "the count is on the card")
     }
 
     @Test

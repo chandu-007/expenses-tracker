@@ -190,7 +190,6 @@ fun EntryListScreen(
     onOpenInbox: () -> Unit,
     onOpenCapture: () -> Unit,
     onOpenPrivacy: () -> Unit,
-    onOpenVerify: () -> Unit,
     /** The guided capture setup (Home's card and More), hiding that card for good, the capture checkup, and "Bring in earlier spending". */
     onOpenSetup: () -> Unit = {},
     onHideSetup: () -> Unit = {},
@@ -335,63 +334,59 @@ fun EntryListScreen(
             // a page of its own (not a pop-up over the list): everything the app can do, grouped. Opening a place keeps this page underneath, so Back comes back to it
             val platform = LocalPlatform.current
             var feedbackFailed by remember { mutableStateOf(false) }
-            val money = Area.MONEY; val teal = Area.CAPTURE; val purple = Area.LOOK; val green = Area.PRIVACY; val amber = Area.HELP
             val reads = platform.supportsSmsCapture || platform.supportsShortcutsCapture
             val activeAccounts = state.accountRows.filter { !it.archived }
             val net = Money(activeAccounts.sumOf { it.balanceMinor }, BaseCurrency.current).formatted()
             val visible = state.categories.filter { !it.hidden }
-            // the cards at the top of More: the nudges Home has, in the same order, whether or not Home put its card off (the first two; every one has its row below)
+            // owner decision 13: the two waiting cards are always there, To review and No category ("0 · All caught up"); Bills is a row with what is due. Every figure here is one Home already holds (decision 15)
             val counts = homeNudgeCounts(state)
-            val nudges = buildList {
-                counts[HomeNudge.BILLS_DUE]?.let { n -> add(MoreNudge("open_bills", Icons.Outlined.Receipt, "Bills", "$n due this week", n, Signal.watch, Signal.watch, onOpenBills)) }
-                counts[HomeNudge.INBOX]?.let { n -> add(MoreNudge("open_inbox", Icons.Outlined.Inbox, "To review", "$n waiting for you", n, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary, onOpenInbox)) }
-                if (state.billPeek.newCount > 0 && counts[HomeNudge.BILLS_DUE] == null) add(MoreNudge("open_bills", Icons.Outlined.Receipt, "Bills", "${state.billPeek.newCount} new", state.billPeek.newCount, Signal.watch, Signal.watch, onOpenBills))
-                counts[HomeNudge.WAITING]?.let { n -> add(MoreNudge("open_loans", Icons.Outlined.SwapHoriz, "Money to get back", "$n ${if (n == 1) "expense" else "expenses"} waiting", n, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary, onOpenLoans)) }
-                counts[HomeNudge.CATEGORISE]?.let { n -> add(MoreNudge("open_categorise", Icons.Outlined.Label, "No category", "$n ${if (n == 1) "expense" else "expenses"}", n, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary, onOpenCategorise)) }
-            }
+            val cards = listOf(
+                MoreCard("open_inbox", "To review", if (state.inboxPending > 0) "waiting for you" else "All caught up", state.inboxPending, amber = false, onClick = onOpenInbox),
+                MoreCard("open_categorise", "No category", if (state.categoriseNudge > 0) (if (state.categoriseNudge == 1) "expense to file" else "expenses to file") else "All caught up", state.categoriseNudge, amber = true, onClick = onOpenCategorise),
+            )
+            val billsLine = counts[HomeNudge.BILLS_DUE]?.let { "$it due this week" } ?: state.billPeek.newCount.takeIf { it > 0 }?.let { "$it new" } ?: "Card and utility bills found in your messages"
             MorePage(
-                Modifier.padding(padding), nudges,
-                reminder = if (state.showBackupNudge && !nudgesPaused) ({ BackupNudgeCard(onBackUp = onOpenData, onLater = onSnoozeBackupNudge) }) else null,
+                Modifier.padding(padding), cards,
+                reminder = if (state.showBackupNudge && !nudgesPaused) ({ BackupRow(app.expenses.core.domain.BackupNudge.title(state.lastBackupAt, app.expenses.nowMillis()), onBackUp = onOpenData, onLater = onSnoozeBackupNudge) }) else null,
+                version = platform.appVersionText,
                 sections = listOf(
-                    MoreSection("Inbox and bills", teal.top, teal.bottom, listOf(
-                        MoreRow("open_inbox", Icons.Outlined.Inbox, "To review", if (state.inboxPending > 0) "${state.inboxPending} waiting for you" else "Nothing waiting", onClick = onOpenInbox),
-                        MoreRow("open_bills", Icons.Outlined.Receipt, "Bills", if (state.billPeek.newCount > 0) "${state.billPeek.newCount} new" else "Card and utility bills found in your messages", onClick = onOpenBills),
-                    )),
-                    MoreSection("Money", money.top, money.bottom, listOf(
+                    MoreSection("Plan and track", listOf(
                         MoreRow("open_budget", Icons.Outlined.AccountBalanceWallet, "Budget", state.budget.overall.limit?.let { "${state.budget.overall.note} of $it" } ?: "Set a limit for ${state.budget.periodName}", onClick = onOpenBudget),
-                        MoreRow("manage_accounts", Icons.Outlined.AccountBalance, "Accounts", "${activeAccounts.size} ${if (activeAccounts.size == 1) "account" else "accounts"} \u00B7 net $net", onClick = onManageAccounts),
-                        MoreRow("manage_categories", Icons.Outlined.Label, "Categories", "${visible.count { it.kind.forExpense }} for expenses \u00B7 ${visible.count { it.kind.forIncome }} for income", onClick = onManageCategories),
+                        MoreRow("open_bills", Icons.Outlined.Receipt, "Bills", billsLine, onClick = onOpenBills),
                         MoreRow("open_recurring", Icons.Outlined.Repeat, "Repeating expenses", "Rent, subscriptions, EMIs", onClick = onOpenRecurring),
-                        MoreRow("open_calendar", Icons.Outlined.CalendarMonth, "Calendar", "Spending day by day", onClick = onOpenCalendar),
+                        MoreRow("open_subscriptions", Icons.Outlined.Autorenew, "Subscriptions", "Charges that keep coming, and what they cost a year", onClick = onOpenSubscriptions),
                         MoreRow("open_goals", Icons.Outlined.Flag, "Savings goals", "Save up for a trip or a laptop", onClick = onOpenGoals),
                         MoreRow("open_trips", Icons.Outlined.Flight, "Travel mode", state.tripCard?.let { "${it.title} \u00B7 ${it.dayText}" } ?: "Tag everything you spend on a trip", onClick = onOpenTrips),
-                        MoreRow("open_subscriptions", Icons.Outlined.Autorenew, "Subscriptions", "Charges that keep coming, and what they cost a year", onClick = onOpenSubscriptions),
-                        MoreRow("open_earlier_spending", Icons.Outlined.History, "Bring in earlier spending", "Started after you had already spent? Import a statement, add old entries, set balances", onClick = onOpenEarlier),
-                        MoreRow("open_transfer_candidates", Icons.Outlined.CompareArrows, "Transfer candidates", "Cash withdrawals and moves between your accounts that are counted as spending", onClick = onOpenTransferCandidates),
+                        MoreRow("open_calendar", Icons.Outlined.CalendarMonth, "Calendar", "Spending day by day", onClick = onOpenCalendar),
                         MoreRow("open_loans", Icons.Outlined.SwapHoriz, "Lent and borrowed", if (state.waiting.isEmpty) "Who owes whom" else "Who owes whom \u00B7 ${state.waiting.count} ${if (state.waiting.count == 1) "expense" else "expenses"} to get back", onClick = onOpenLoans),
-                        MoreRow("open_categorise", Icons.Outlined.Label, "Fill in missing categories", if (state.categoriseNudge > 0) "${state.categoriseNudge} ${if (state.categoriseNudge == 1) "expense has" else "expenses have"} no category" else "Go through expenses that have no category, one at a time", onClick = onOpenCategorise),
                     )),
-                    MoreSection("Capture", teal.top, teal.bottom, listOf(
-                        MoreRow("open_capture", Icons.Outlined.Sms, if (reads) "Capture from texts" else "Capture from payment apps", if (reads) "Bank texts and payment alerts, added only when you approve" else "Google Pay, PhonePe, Paytm and BHIM alerts, and bank emails if you turn that on, added only when you approve", onClick = onOpenCapture),
+                    MoreSection("Your ledger", listOf(
+                        MoreRow("manage_accounts", Icons.Outlined.AccountBalance, "Accounts", "${activeAccounts.size} ${if (activeAccounts.size == 1) "account" else "accounts"} \u00B7 net $net", onClick = onManageAccounts),
+                        MoreRow("manage_categories", Icons.Outlined.Label, "Categories", "${visible.count { it.kind.forExpense }} for expenses \u00B7 ${visible.count { it.kind.forIncome }} for income", onClick = onManageCategories),
+                        MoreRow("open_earlier_spending", Icons.Outlined.History, "Bring in earlier spending", "Statements, old entries, balances", onClick = onOpenEarlier),
+                        MoreRow("open_transfer_candidates", Icons.Outlined.CompareArrows, "Transfer candidates", "Moves between your accounts counted as spending", onClick = onOpenTransferCandidates),
+                    )),
+                    MoreSection("Capture", listOf(
+                        // the heartbeat line Home shows (already held), else what the place is; "Set up reading bank texts" is inside it now ("Set up step by step")
+                        MoreRow("open_capture", Icons.Outlined.Sms, if (reads) "Capture from texts" else "Capture from payment apps", state.captureHeartbeat?.text ?: if (reads) "Bank texts and payment alerts, added only when you approve" else "Google Pay, PhonePe, Paytm and BHIM alerts, added only when you approve", onClick = onOpenCapture),
                         MoreRow("more_capture_checkup", Icons.Outlined.TaskAlt, "Why isn't capture working?", "Checks every step and says what to fix", onClick = onOpenCheckup),
-                        MoreRow("more_capture_setup", Icons.Outlined.Checklist, "Set up reading bank texts", "Four short steps: permission, banks, accounts", onClick = onOpenSetup),
                         MoreRow("open_notifications", Icons.Outlined.Notifications, "Notifications", "Bills, budgets and the weekly recap", onClick = onOpenNotifications),
                     )),
-                    MoreSection("Make it yours", purple.top, purple.bottom, listOf(
-                        MoreRow("open_appearance", Icons.Outlined.Palette, "Appearance", "Theme, density and motion speed", onClick = onOpenAppearance),
+                    MoreSection("Make it yours", listOf(
+                        MoreRow("open_appearance", Icons.Outlined.Palette, "Appearance", "Theme, accent, spacing and motion", onClick = onOpenAppearance),
                         MoreRow("open_home_layout", Icons.Outlined.Dashboard, "Customise home", "Choose and reorder the blocks", onClick = onCustomiseHome),
                         MoreRow("open_currency", Icons.Outlined.CurrencyRupee, "Currency", BaseCurrency.current.code, onClick = onOpenCurrency),
                     )),
-                    MoreSection("Privacy and data", green.top, green.bottom, listOf(
+                    MoreSection("Privacy and data", listOf(
                         MoreRow("toggle_privacy", if (state.hideAmounts) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (state.hideAmounts) "Show amounts" else "Hide amounts", "Replace every figure with dots", switchOn = state.hideAmounts, onClick = onToggleHideAmounts),
                         MoreRow("open_security", Icons.Outlined.Lock, "App lock", "Fingerprint, face or your phone's PIN", onClick = onOpenSecurity),
-                        MoreRow("open_privacy", Icons.Outlined.PrivacyTip, "Privacy: what this app can see", "Permissions in plain words", onClick = onOpenPrivacy),
-                        MoreRow("more_verify", Icons.Outlined.VerifiedUser, "Verify it yourself", "What this app cannot do, and how to check", onClick = onOpenVerify),
-                        MoreRow("open_data", Icons.Outlined.Backup, "Your data: export and backup", "Excel, CSV, backup and restore", onClick = onOpenData),
+                        // one row for privacy and checking it (the two screens become one in Slice 150; until then it opens the privacy page, which links to the checks)
+                        MoreRow("open_privacy", Icons.Outlined.PrivacyTip, "Privacy and verify it yourself", "What this app can see, and how to check", onClick = onOpenPrivacy),
+                        MoreRow("open_data", Icons.Outlined.Backup, "Your data", "Backup, restore, Excel and CSV", onClick = onOpenData),
                     )),
-                    MoreSection("Help", amber.top, amber.bottom, listOf(
+                    MoreSection("Help", listOf(
                         MoreRow("open_guide", Icons.Outlined.Info, "How to use this app", "A two-minute tour of the real screens", onClick = onOpenGuide),
-                        MoreRow("open_feedback", Icons.Outlined.Feedback, "Send feedback", if (feedbackFailed) FEEDBACK_NO_MAIL_APP else "Opens your mail app with the version and phone model filled in. You send it", onClick = { feedbackFailed = !sendFeedback(platform) }),
+                        MoreRow("open_feedback", Icons.Outlined.Feedback, "Send feedback", if (feedbackFailed) FEEDBACK_NO_MAIL_APP else "Opens your mail app with the details filled in. You send it", onClick = { feedbackFailed = !sendFeedback(platform) }),
                     )),
                 ),
             )

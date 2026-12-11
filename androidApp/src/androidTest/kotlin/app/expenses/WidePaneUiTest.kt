@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -152,7 +153,8 @@ class WidePaneUiTest {
     fun otherScreensKeepTheirFullWidthOnAWideWindow() {
         launch(1000)
         compose.openMore(); waitFor("manage_accounts")
-        compose.onNodeWithTag("manage_accounts", useUnmergedTree = true).performClick()
+        // Accounts is in "Your ledger" since Slice 149, below the first screenful: brought into view before the tap
+        compose.onNodeWithTag("manage_accounts", useUnmergedTree = true).performScrollTo().performClick()
         waitFor("account_Cash")
         assertTrue(!has("wide_placeholder"), "a sub-screen is one pane, with no entry placeholder beside it")
         back(); compose.waitUntil(10_000) { !has("account_Cash") } // More stays open under the screen, so Back lands on More

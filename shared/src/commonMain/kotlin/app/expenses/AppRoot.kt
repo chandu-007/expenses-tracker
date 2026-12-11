@@ -1080,7 +1080,6 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                         onOpenInbox = { inboxOpen = true; viewModel.loadInbox() },
                         onOpenCapture = { captureOpen = true; viewModel.loadCaptureSettings() },
                         onOpenPrivacy = { privacyOpen = true },
-                        onOpenVerify = { verifyFromPrivacy = false; verifying = true },
                         onOpenSetup = { openSetup() }, onHideSetup = viewModel::hideSetupCard,
                         onOpenCheckup = { checkupOpen = true }, onOpenEarlier = { earlierOpen = true },
                     )
