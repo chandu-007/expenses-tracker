@@ -127,12 +127,13 @@ class UiFeat016BackupTestTest {
         assertTrue(scratchLeft().isEmpty())
     }
 
+    /** Slice 153 (board Data): "Test a backup" is a row of "Bring back", under "Restore a backup"; its result is told under the backup card. */
     @Test
-    fun theButtonIsBesideTheBackupStatusLine() {
+    fun theTestRowIsUnderRestoreInBringBack() {
         launch()
-        waitFor("backup_status_line")
-        val status = compose.onNodeWithTag("backup_status_line", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val button = compose.onNodeWithTag("test_backup", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertTrue(button.top >= status.bottom - 1f && button.top - status.bottom < 200f, "right under the status line: $status / $button")
+        waitFor("backup_status_line"); waitFor("test_backup")
+        val restore = compose.onNodeWithTag("open_backup", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val test = compose.onNodeWithTag("test_backup", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(test.top >= restore.bottom - 2f && test.top - restore.bottom < 8f, "right under Restore a backup: $restore / $test")
     }
 }

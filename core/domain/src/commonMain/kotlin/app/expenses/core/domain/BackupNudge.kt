@@ -35,4 +35,14 @@ object BackupNudge {
         val days = ((nowMillis - lastBackupAtMillis) / DAY).coerceAtLeast(0)
         return "Last backup: " + when (days) { 0L -> "today"; 1L -> "yesterday"; else -> "$days days ago" }
     }
+
+    /**
+     * Your data's chip (Slice 153, 0.19 decision 15): a backup is "Due" by the same rule as More's reminder ([shouldShow]), without the reminder's snooze (putting the reminder off does not make the data
+     * safer). Null (no chip) with no backup yet that is not due: "Safe" would not be true.
+     */
+    fun chip(liveEntries: Long, lastBackup: LastBackup?, nowMillis: Long): String? = when {
+        shouldShow(liveEntries, lastBackup, null, nowMillis) -> "Due"
+        lastBackup == null -> null
+        else -> "Safe"
+    }
 }

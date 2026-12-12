@@ -45,7 +45,7 @@ class MoreMenuUiTest {
     @Test
     fun backFromAPlaceOpenedInMoreReturnsToMoreAndBackFromMoreReturnsHome() {
         launch(); compose.openMore(); waitFor("more_page")
-        for ((open, inside) in listOf("manage_accounts" to "accounts_list", "open_calendar" to "cal_prev", "open_appearance" to "appearance_back", "open_data" to "create_backup")) {
+        for ((open, inside) in listOf("manage_accounts" to "accounts_list", "open_calendar" to "cal_prev", "open_appearance" to "appearance_back", "open_data" to "backup_now")) {
             tap(open); waitFor(inside)
             back(); waitFor("more_page")
             assertTrue(!has(inside), "$open closed")

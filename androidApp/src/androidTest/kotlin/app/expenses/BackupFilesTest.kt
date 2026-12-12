@@ -274,10 +274,13 @@ class BackupFilesTest {
         waitFor("open_backup")
     }
 
+    /** Slice 153: the photos-and-files switch is in the Back up now sheet. */
+    private fun openBackupSheet() { tap("backup_now"); waitFor("backup_sheet") }
+
     @Test
     fun theDataScreenShowsTheSizeOfTheFilesTheSwitchChangesWhatABackupCarriesAndARestoreShowsAndReportsTheFiles() {
         val files = seed()
-        launchData()
+        launchData(); openBackupSheet()
         val size = app.expenses.core.domain.AttachmentRules.sizeText(files.values.sumOf { it.size }.toLong())
         waitText("backup_files_info", "3 photos and files, $size together, will be in the backup")
         assertEquals(null, setting(BackupKeys.INCLUDE_FILES), "on by default: nothing stored")
@@ -400,7 +403,7 @@ class BackupFilesTest {
     @Test
     fun theScreenSaysOnePhotoOrFileInTheSingular() {
         seed(listOf(5_000))
-        launchData()
+        launchData(); openBackupSheet()
         waitText("backup_files_info", "1 photo or file, 4 KB together, will be in the backup")
         waitText("backup_files_info", "A restore brings it back")
     }

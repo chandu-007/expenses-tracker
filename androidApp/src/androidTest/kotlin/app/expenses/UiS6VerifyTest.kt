@@ -139,12 +139,13 @@ class UiS6VerifyTest {
         // the confirmation has its tick, and the line now says when
         waitFor("backup_done_check")
         compose.waitUntil(15_000) { has("data_status") && textOf("data_status").startsWith("Backup saved and checked") }
-        waitLine { it.startsWith("Last backup: just now") }
-        assertEquals("Last backup: just now \u00B7 nothing new since", textOf("backup_status_line"))
+        // Slice 153: the headline says when (the board's "Last backup 12 days ago"), the line under it what was added since
+        waitLine { it == "Last backup just now" }
+        compose.waitUntil(15_000) { has("backup_since") && textOf("backup_since") == "Nothing new since" }
         saveOneEntry("e1"); saveOneEntry("e2")
         viewModel().loadBackupFiles()
-        waitLine { it.endsWith("2 entries added since") }
-        assertEquals("Last backup: just now \u00B7 2 entries added since", textOf("backup_status_line"))
+        compose.waitUntil(15_000) { has("backup_since") && textOf("backup_since") == "2 entries added since" }
+        assertEquals("Last backup just now", textOf("backup_status_line"))
     }
 
     @Test

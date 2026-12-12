@@ -943,6 +943,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                                 onShown = viewModel::loadBackupFiles, onIncludeFiles = viewModel::setIncludeBackupFiles, autoRunning = autoRunning,
                                 canShareBackup = host.canShareFiles, onShareBackup = { name, pass -> viewModel.shareBackup(name, pass) { n, b -> host.shareFile(n, "application/octet-stream", b) } },
                                 onTestBackup = viewModel::testBackup, onTestUnlock = viewModel::unlockTestBackup, onTestCancel = viewModel::cancelTestBackup,
+                                accountCount = s.accounts.size,
                             )
                         }
                     }

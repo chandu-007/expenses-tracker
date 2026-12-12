@@ -100,12 +100,13 @@ class UiS9ThemeTest {
     fun theLongPagesLeadWithOneSentenceAndKeepTheirExplanationsBehindDetails() {
         launch()
         compose.openMore(); tap("open_data"); waitFor("data_summary")
-        assertFalse(compose.onAllNodes(androidx.compose.ui.test.hasText("importing the same file twice adds nothing new", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "behind Details until asked for")
+        // Slice 153 (decision 2): the long words are behind "How?" links, in a dialog
+        assertFalse(compose.onAllNodes(androidx.compose.ui.test.hasText("importing the same file twice adds nothing new", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "behind How? until asked for")
         tap("data_import_details")
         compose.waitUntil(10_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("importing the same file twice adds nothing new", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        assertEquals("Expanded", node("data_import_details").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
-        // the sentence nobody may miss stays on the page
-        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("Uninstalling the app deletes the data on this phone", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        tap("data_import_details_ok")
+        // the sentence nobody may miss stays on the page, in the backup card
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("uninstalling the app means lost entries", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         scenario?.close(); launch()
         compose.openMore(); tap("open_notifications"); waitFor("notif_summary"); waitFor("notif_details")
     }

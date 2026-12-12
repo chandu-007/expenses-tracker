@@ -5,18 +5,22 @@ object BackupStatus {
     const val NONE = "No backup yet"
 
     /**
-     * [lastAt] is when the last backup was made (epoch ms; null if never), [countAtBackup] how many entries it held, [liveCount] how many entries there are now (null while that is
-     * still being counted: the line then says only when). "Last backup: 3 days ago · 12 entries added since".
+     * The headline of Your data's backup card (Slice 153, board `Data`): "Last backup 3 days ago", "Last backup just now", or [NONE]. [lastAt] is when the last backup was made (epoch ms; null if never);
+     * a time in the future (a clock put back) reads as just now.
      */
-    fun text(now: Long, lastAt: Long?, countAtBackup: Long, liveCount: Long?): String {
-        if (lastAt == null) return NONE
-        val lead = "Last backup: ${RelativeTime.ago(lastAt, now)}"
-        if (liveCount == null) return lead
+    fun headline(now: Long, lastAt: Long?): String = if (lastAt == null) NONE else "Last backup ${RelativeTime.ago(lastAt, now)}"
+
+    /**
+     * What changed since the last backup, under the headline: "12 entries added since", "1 entry added since", "Nothing new since". Null with no backup, or while [liveCount] (the entries now) is still
+     * being counted. [countAtBackup] is how many entries the backup held.
+     */
+    fun since(lastAt: Long?, countAtBackup: Long, liveCount: Long?): String? {
+        if (lastAt == null || liveCount == null) return null
         val added = liveCount - countAtBackup
         return when {
-            added <= 0L -> "$lead \u00B7 nothing new since"
-            added == 1L -> "$lead \u00B7 1 entry added since"
-            else -> "$lead \u00B7 $added entries added since"
+            added <= 0L -> "Nothing new since"
+            added == 1L -> "1 entry added since"
+            else -> "$added entries added since"
         }
     }
 }

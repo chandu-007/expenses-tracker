@@ -103,6 +103,13 @@ class DataTest {
         waitFor("open_backup")
     }
 
+    /** Slice 153: Back up now and the automatic copies' controls are sheets opened from the backup card. */
+    private fun openSheet(link: String, sheet: String) {
+        waitFor(link); compose.onNodeWithTag(link, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performClick(); waitFor(sheet)
+    }
+    private fun openBackupSheet() = openSheet("backup_now", "backup_sheet")
+    private fun openAutoSheet() = openSheet("auto_settings", "auto_sheet")
+
     private fun viewModel(): LedgerViewModel { var vm: LedgerViewModel? = null; scenario!!.onActivity { vm = ViewModelProvider(it)[LedgerViewModel::class.java] }; return vm!! }
 
     // ---- encryption ----
@@ -188,7 +195,9 @@ class DataTest {
     @Test
     fun theFinancialYearSummaryIsAValidWorkbookNamedForTheYearAndTheScreenOffersBothYears() {
         populate(); launch()
-        waitFor("export_fy_this"); waitFor("export_fy_last")
+        // Slice 153 (decision 14): one row, a dialog with the two years
+        openSheet("export_fy", "export_fy_dialog"); waitFor("export_fy_this"); waitFor("export_fy_last")
+        compose.onNodeWithTag("export_fy_cancel").performClick(); waitGone("export_fy_dialog")
         val uri = file("fy.xlsx")
         val label = runBlocking { actions.exportFinancialYear(uri, 0) }
         assertTrue(Regex("FY \\d{4}-\\d{2}").matches(label), label)
@@ -270,7 +279,7 @@ class DataTest {
 
     @Test
     fun theBackupButtonStaysOffUntilThePassphrasesMatch() {
-        launch()
+        launch(); openBackupSheet()
         compose.onNodeWithTag("backup_pass").performTextInput("abc")
         waitFor("backup_pass2")
         compose.onNodeWithTag("create_backup").assertIsNotEnabled()
@@ -283,7 +292,7 @@ class DataTest {
 
     @Test
     fun aBackupForTheShareSheetIsCheckedAndRestorableButIsNotCountedAsABackupMade() {
-        populate(); launch()
+        populate(); launch(); openBackupSheet()
         waitFor("share_backup"); waitFor("backup_drive_hint")
         var plain: Pair<String, ByteArray>? = null
         viewModel().shareBackup("expenses-backup-test.expbak", null) { n, b -> plain = n to b }
@@ -310,7 +319,7 @@ class DataTest {
     @Test
     fun theProtectSwitchAsksForAPassphraseTwiceAndTurnsProtectionOnAndOffWithItsStatusLine() {
         runBlocking { container.write { it.templates.putSetting(AutoExportKeys.FOLDER, "content://tree/x"); it.templates.putSetting(AutoExportKeys.FREQ, "WEEKLY") } }
-        launch()
+        launch(); openAutoSheet()
         waitFor("auto_protect_switch")
         compose.onNodeWithTag("auto_protect_switch").performScrollTo()
         waitText("auto_protect_status", "Not protected")
@@ -359,7 +368,7 @@ class DataTest {
     @Test
     fun aCouldNotProtectNoticeIsShownOnTheStatusLineAndGoesWhenThePassphraseIsSetAgain() {
         runBlocking { container.write { it.templates.putSetting(AutoExportKeys.FOLDER, "content://tree/x"); it.templates.putSetting(AutoExportKeys.PROTECT, "1"); it.templates.putSetting(AutoExportKeys.STATUS, "fail|" + AutoExportKeys.KEY_NOT_FOUND) } }
-        launch()
+        launch(); openAutoSheet()
         waitFor("auto_status")
         compose.onNodeWithTag("auto_status").performScrollTo()
         waitText("auto_status", "No protection key on this phone: set the passphrase again.")
@@ -372,7 +381,7 @@ class DataTest {
     @Test
     fun theOlderExcelNoteAndDeleteButtonShowOnlyWhileProtectedAndWhenSomeAreLeft() {
         runBlocking { container.write { it.templates.putSetting(AutoExportKeys.FOLDER, "content://tree/x"); it.templates.putSetting(AutoExportKeys.PROTECT, "1"); it.templates.putSetting(AutoExportKeys.OLD_EXCEL, "3") } }
-        launch()
+        launch(); openAutoSheet()
         waitFor("auto_protect_old_excel")
         compose.onNodeWithTag("auto_protect_old_excel").performScrollTo()
         waitText("auto_protect_old_excel", "3 older Excel files from before protection are still in the folder, unprotected.")

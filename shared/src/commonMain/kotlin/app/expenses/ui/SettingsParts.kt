@@ -136,8 +136,9 @@ fun SettingsRow(
             .testTag(tag).padding(horizontal = Space.L, vertical = Space.M),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.M),
     ) {
-        if (icon != null) Box(Modifier.size(40.dp).clip(Radius.S).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+        // a neutral tile (the Data board): one icon style, no colour per row
+        if (icon != null) Box(Modifier.size(40.dp).clip(Radius.S).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
         RowWords(title, line, enabled, lineTag, lineColor, Modifier.weight(1f))
         trailing?.invoke()

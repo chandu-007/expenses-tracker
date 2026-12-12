@@ -167,7 +167,7 @@ class OnboardingTest {
         seed(12)
         launch(); showNudge()
         compose.onNodeWithTag("nudge_backup").performClick()
-        waitFor("create_backup")
+        waitFor("backup_now")
         val uri = Uri.fromFile(File(context.cacheDir, "nudge.expbak").also { files += it })
         runBlocking { DataActions(context, container).backup(uri, null) }
         assertTrue(setting("backup_last_at") != null && setting("backup_last_count") == "12", "the backup was recorded with its entry count")

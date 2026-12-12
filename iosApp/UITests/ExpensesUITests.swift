@@ -153,16 +153,19 @@ final class ExpensesUITests: XCTestCase {
         shot("more")
         tap(app, "open_data")
         XCTAssertTrue(appears(app, "export_csv"), app.debugDescription)
-        XCTAssertTrue(el(app, "create_backup").exists)
+        XCTAssertTrue(el(app, "backup_now").exists)
         XCTAssertTrue(el(app, "open_backup").exists)
         XCTAssertTrue(el(app, "import_statement").exists)
-        // automatic copies to a folder from the Files app are on iPhone now: the folder button is there, not the "not available" note
-        XCTAssertTrue(appears(app, "auto_folder"), "Automatic export offers a folder\n" + app.debugDescription)
+        shot("data")
+        // automatic copies to a folder from the Files app are on iPhone now: the weekly switch and its controls are there, not the "not available" note (Slice 153: the controls are in a sheet)
         XCTAssertFalse(el(app, "auto_unavailable").exists)
+        tap(app, "auto_settings")
+        XCTAssertTrue(appears(app, "auto_folder"), "Automatic export offers a folder\n" + app.debugDescription)
         // protecting the copies with a passphrase (Keychain key): the switch, its status line and the honest note are there
         XCTAssertTrue(appears(app, "auto_protect_switch"), "Automatic copies can be protected\n" + app.debugDescription)
         XCTAssertTrue(appears(app, "auto_protect_status") && appears(app, "auto_protect_info"))
-        shot("data")
+        shot("data-auto")
+        tap(app, "auto_sheet_done")
         tap(app, "data_back")
         XCTAssertTrue(appears(app, "more_page"), "Back returns to More, as on Android")
     }
@@ -186,6 +189,7 @@ final class ExpensesUITests: XCTestCase {
         let app = launch()
         tap(app, "more_menu")
         tap(app, "open_data")
+        tap(app, "backup_now")
         XCTAssertTrue(appears(app, "backup_pass"), app.debugDescription)
         XCTAssertTrue(el(app, "create_backup").exists)
     }
