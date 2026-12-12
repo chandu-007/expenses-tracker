@@ -6,6 +6,8 @@ import android.content.Intent
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -165,26 +167,34 @@ class NotificationsTest {
 
     @Test
     fun switchesAndQuietHoursAreSavedAndWrapAroundMidnight() {
+        // Slice 152: the hour and quiet hours are in the "When" sheets the rows' words open; the switches stay on the page
         launch()
         openFromMenu("open_notifications")
         waitFor("notif_bills")
-        compose.onNodeWithTag("notif_quiet_start").assertTextEquals("22:00")
-        compose.onNodeWithTag("notif_quiet_end").assertTextEquals("07:00")
+        compose.onNodeWithTag("notif_quiet_when").performScrollTo().assertTextContains("22:00 to 07:00", substring = true)
         compose.onNodeWithTag("notif_bills").performScrollTo().performClick()
         compose.waitUntil(10_000) { !prefs().bills }
-        compose.onNodeWithTag("notif_bill_hour_up").assertIsNotEnabled()
+        openWhen("notif_bills_when"); compose.onNodeWithTag("notif_bill_hour_up").assertIsNotEnabled(); closeWhen()
         compose.onNodeWithTag("notif_bills").performScrollTo().performClick()
         compose.waitUntil(10_000) { prefs().bills }
-        compose.onNodeWithTag("notif_bill_hour_up").assertIsEnabled()
+        openWhen("notif_bills_when"); compose.onNodeWithTag("notif_bill_hour_up").assertIsEnabled(); closeWhen()
+        openWhen("notif_quiet_when")
+        compose.onNodeWithTag("notif_quiet_start").assertTextEquals("22:00")
+        compose.onNodeWithTag("notif_quiet_end").assertTextEquals("07:00")
         repeat(3) { compose.onNodeWithTag("notif_quiet_start_up").performScrollTo().performClick() }
         compose.waitUntil(10_000) { prefs().quietStartMinute == 60 }
         compose.onNodeWithTag("notif_quiet_start").assertTextEquals("01:00")
         repeat(8) { compose.onNodeWithTag("notif_quiet_end_down").performScrollTo().performClick() }
         compose.waitUntil(10_000) { prefs().quietEndMinute == 23 * 60 }
+        closeWhen()
+        compose.onNodeWithTag("notif_quiet_when").performScrollTo().assertTextContains("01:00 to 23:00", substring = true)
         compose.onNodeWithTag("notif_quiet").performScrollTo().performClick()
         compose.waitUntil(10_000) { !prefs().quietEnabled }
-        compose.onNodeWithTag("notif_quiet_start_up").assertIsNotEnabled()
+        openWhen("notif_quiet_when"); compose.onNodeWithTag("notif_quiet_start_up").assertIsNotEnabled(); closeWhen()
     }
+
+    private fun openWhen(tag: String) { compose.onNodeWithTag(tag).performScrollTo().performClick(); waitFor("notif_when_sheet") }
+    private fun closeWhen() { compose.onNodeWithTag("notif_when_sheet_done").performClick(); compose.waitUntil(10_000) { compose.onAllNodesWithTag("notif_when_sheet").fetchSemanticsNodes().isEmpty() } }
 
     @Test
     fun aCreditCardBillWithSomethingLeftIsRemindedInTheBillsChannelAndNotOnceItIsPaid() {

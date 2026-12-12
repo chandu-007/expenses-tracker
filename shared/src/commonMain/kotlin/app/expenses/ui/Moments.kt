@@ -2,8 +2,6 @@ package app.expenses.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -21,11 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import app.expenses.core.domain.NudgePause
 
 /*
- * UI S6, success micro-moments (U-16) and the calm things around them (owner decisions D2 and D16): the tick beside "saved", the one milestone card, and the Pause nudges and milestones rows
- * of Notifications. No streak, no counter, no confetti, no red, nothing that loops. Words always say the result; the drawn tick is decoration and is not read out.
+ * UI S6, success micro-moments (U-16) and the calm things around them (owner decisions D2 and D16): the tick beside "saved" and the one milestone card (the Pause suggestions and milestones rows of
+ * Notifications live in NotificationSettingsScreen.kt since Slice 152). No streak, no counter, no confetti, no red, nothing that loops. Words always say the result; the drawn tick is decoration and is not read out.
  */
 
 /** What a snackbar says and whether it is the answer to a save: with [tick] the bar draws [SuccessCheck] beside the message ([StatusSnackbar]). */
@@ -76,39 +73,4 @@ internal fun MilestoneCard(text: String, onThanks: () -> Unit, modifier: Modifie
             TextButton(onClick = onThanks, modifier = Modifier.heightIn(min = 48.dp).testTag("milestone_thanks")) { Text("Thanks") }
         }
     }
-}
-
-/**
- * Notifications, top of the page: "Pause nudges" (a switch and three lengths, with a line that says until when) and "Occasional milestones" (the opt-in, off by default).
- * [pausedUntil] is the stored time (0: not paused, [NudgePause.FOREVER]: until turned back on). What a pause covers is written in [NudgePause].
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun PauseAndMilestones(pausedUntil: Long, onPause: (NudgePause.Choice?) -> Unit, milestonesOn: Boolean, onMilestones: (Boolean) -> Unit) {
-    val now = app.expenses.nowMillis()
-    val status = NudgePause.status(pausedUntil, now, app.expenses.systemZone())
-    val paused = status != null
-    // the length that is on: from the stored time, so a restart shows the same choice
-    val chosen = when {
-        !paused -> null
-        pausedUntil == NudgePause.FOREVER -> NudgePause.Choice.FOREVER
-        pausedUntil - now > 8 * 86_400_000L -> NudgePause.Choice.MONTH
-        else -> NudgePause.Choice.WEEK
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SwitchRow(
-            "Pause nudges", "Quiets the suggestions on Home and in More, and the notices that only suggest something. A bill that is due or overdue still shows.",
-            paused, "pause_nudges_switch",
-        ) { on -> onPause(if (on) NudgePause.Choice.WEEK else null) }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = chosen == NudgePause.Choice.WEEK, onClick = { onPause(NudgePause.Choice.WEEK) }, label = { Text("1 week") }, modifier = Modifier.testTag("pause_nudges_week"))
-            FilterChip(selected = chosen == NudgePause.Choice.MONTH, onClick = { onPause(NudgePause.Choice.MONTH) }, label = { Text("1 month") }, modifier = Modifier.testTag("pause_nudges_month"))
-            FilterChip(selected = chosen == NudgePause.Choice.FOREVER, onClick = { onPause(NudgePause.Choice.FOREVER) }, label = { Text("Until I turn it back on") }, modifier = Modifier.testTag("pause_nudges_forever"))
-        }
-        if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("pause_nudges_status"))
-    }
-    SwitchRow(
-        "Occasional milestones", "A calm note on Home a few times a year, such as your first backup. Nothing daily, no counting, and never a notification.",
-        milestonesOn, "milestones_switch", onChange = onMilestones,
-    )
 }

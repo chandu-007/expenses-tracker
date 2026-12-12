@@ -87,16 +87,27 @@ class AlertsUiTest {
 
     @Test
     fun theNewSwitchesAndWarningLevelAreSavedAndTheBillOnesFollowTheBillSwitch() {
-        launch(); compose.openMore(); tap("open_notifications"); waitFor("notif_near_80")
+        // Slice 152: the warning level, the days ahead and the hour are in the "When" sheet a row's words open; the card and suggestion switches are rows of the page
+        launch(); compose.openMore(); tap("open_notifications"); waitFor("notif_budgets_when")
+        compose.onNodeWithTag("notif_budgets_when").assertTextContains("At 80% and when you go over", substring = true)
+        tap("notif_budgets_when"); waitFor("notif_near_80")
         node("notif_near_80").assertIsSelected()
         tap("notif_near_50"); compose.waitUntil(10_000) { prefs().budgetNearPercent == 50 }
-        tap("notif_pace"); tap("notif_wrapup"); tap("notif_ahead3"); tap("notif_ahead1"); tap("notif_card_statement"); tap("notif_card_limit")
-        compose.waitUntil(10_000) { prefs().let { !it.budgetPace && !it.budgetWrapUp && !it.billAhead3 && !it.billAhead1 && !it.cardStatement && !it.cardLimit } }
         node("notif_near_50").assertIsSelected()
+        tap("notif_when_sheet_done"); compose.waitUntil(10_000) { !has("notif_when_sheet") }
+        compose.onNodeWithTag("notif_budgets_when").assertTextContains("At 50% and when you go over", substring = true)
+        tap("notif_bills_when"); tap("notif_ahead3"); tap("notif_ahead1")
+        compose.waitUntil(10_000) { prefs().let { !it.billAhead3 && !it.billAhead1 } }
+        tap("notif_when_sheet_done"); compose.waitUntil(10_000) { !has("notif_when_sheet") }
+        compose.onNodeWithTag("notif_bills_when").assertTextContains("On the day, from 9 am", substring = true)
+        tap("notif_pace"); tap("notif_wrapup"); tap("notif_card_statement"); tap("notif_card_limit")
+        compose.waitUntil(10_000) { prefs().let { !it.budgetPace && !it.budgetWrapUp && !it.billAhead3 && !it.billAhead1 && !it.cardStatement && !it.cardLimit } }
         tap("notif_bills"); compose.waitUntil(10_000) { !prefs().bills }
-        node("notif_ahead3").assertIsNotEnabled(); node("notif_card_statement").assertIsNotEnabled(); node("notif_card_limit").assertIsNotEnabled()
+        node("notif_card_statement").assertIsNotEnabled(); node("notif_card_limit").assertIsNotEnabled()
+        tap("notif_bills_when"); waitFor("notif_ahead3"); node("notif_ahead3").assertIsNotEnabled(); tap("notif_when_sheet_done"); compose.waitUntil(10_000) { !has("notif_when_sheet") }
         tap("notif_budgets"); compose.waitUntil(10_000) { !prefs().budgets }
-        node("notif_pace").assertIsNotEnabled(); node("notif_near_70").assertIsNotEnabled()
+        node("notif_pace").assertIsNotEnabled()
+        tap("notif_budgets_when"); waitFor("notif_near_70"); node("notif_near_70").assertIsNotEnabled(); tap("notif_when_sheet_done"); compose.waitUntil(10_000) { !has("notif_when_sheet") }
         tap("notif_budgets"); compose.waitUntil(10_000) { prefs().budgets }
         node("notif_pace").assertIsEnabled()
     }

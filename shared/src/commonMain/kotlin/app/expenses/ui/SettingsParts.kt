@@ -1,6 +1,17 @@
 package app.expenses.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,12 +86,30 @@ fun SettingsDivider() {
 /**
  * A row with a switch at the right: the whole row is the switch ([Role.Switch], one stop that says the title, the line and on or off), [tag] on the row, [switchTag] on the drawn switch. The words wrap
  * at a large text size and the switch stays at the right. [lineColor] is for a line that carries a state (amber when something needs doing).
+ *
+ * With [onOpen] (Slice 152, Notifications' "When"): the words are a button that opens the row's details ([openTag]) and the switch is a control of its own (named by the title for a screen reader), so
+ * a tap on the words never flips the setting. [tag] stays on the row, [switchTag] on the switch.
  */
 @Composable
 fun SettingsSwitchRow(
     title: String, line: String?, checked: Boolean, onChange: (Boolean) -> Unit, tag: String,
     modifier: Modifier = Modifier, switchTag: String? = null, enabled: Boolean = true, lineTag: String? = null, lineColor: Color = Color.Unspecified,
+    onOpen: (() -> Unit)? = null, openTag: String? = null, openLabel: String = "Change when",
 ) {
+    if (onOpen != null) {
+        Row(modifier.fillMaxWidth().heightIn(min = ROW_MIN).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+            RowWords(
+                title, line, enabled, lineTag, lineColor,
+                Modifier.weight(1f).heightIn(min = ROW_MIN).clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpen).then(if (openTag != null) Modifier.testTag(openTag) else Modifier)
+                    .padding(start = Space.L, end = Space.S, top = Space.M, bottom = Space.M),
+            )
+            Switch(
+                checked = checked, onCheckedChange = onChange, enabled = enabled,
+                modifier = Modifier.padding(end = Space.L).semantics { contentDescription = title }.then(if (switchTag != null) Modifier.testTag(switchTag) else Modifier),
+            )
+        }
+        return
+    }
     Row(
         modifier.fillMaxWidth().heightIn(min = ROW_MIN).toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).testTag(tag)
             .padding(horizontal = Space.L, vertical = Space.M),
@@ -118,7 +147,7 @@ fun SettingsRow(
 
 @Composable
 private fun RowWords(title: String, line: String?, enabled: Boolean, lineTag: String?, lineColor: Color, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         if (!line.isNullOrEmpty()) Text(
             line, style = MaterialTheme.typography.bodySmall,
@@ -161,4 +190,33 @@ fun HowLink(title: String, text: String, tag: String, modifier: Modifier = Modif
         title = { Text(title) },
         text = { Text(text, modifier = if (textTag != null) Modifier.testTag(textTag) else Modifier) },
     )
+}
+
+/**
+ * A sheet for the settings that would crowd a row (Notifications' "When", Your data's "Back up now"): the app's one sheet (handle, [Sheet.Shape], the [Sheet.Scrim]), the title with Done at the right, the
+ * content scrolling under it; Back, Done and a tap on the scrim close it. It rises above the keyboard. Draw it over the page: in the screen's root `Box`, after the `Scaffold`. [tag] on the panel,
+ * `<tag>_done` on Done, `<tag>_scrim` on the scrim.
+ */
+@Composable
+fun SettingsSheet(title: String, tag: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    BackHandler(onBack = onClose)
+    BoxWithConstraints(Modifier.fillMaxSize().semantics { paneTitle = title; isTraversalGroup = true }) {
+        Box(
+            Modifier.fillMaxSize().background(Sheet.Scrim)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close", onClick = onClose).testTag("${tag}_scrim"),
+        )
+        Surface(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().heightIn(max = maxHeight * 0.9f).testTag(tag),
+            shape = Sheet.Shape, color = MaterialTheme.colorScheme.surface, tonalElevation = Elevation.Chrome,
+        ) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                SheetHandle()
+                Row(Modifier.fillMaxWidth().padding(start = Space.XL, end = Space.XS, top = Space.XS), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                    TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("${tag}_done")) { Text("Done") }
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = Space.L), verticalArrangement = Arrangement.spacedBy(Space.XS), content = content)
+            }
+        }
+    }
 }
