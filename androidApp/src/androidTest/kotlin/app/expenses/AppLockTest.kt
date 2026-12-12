@@ -214,9 +214,13 @@ class AppLockTest {
         launch(); waitFor("locked_screen")
         compose.waitUntil(10_000) { fake.prompts.size == 1 }
         assertTrue(compose.onAllNodes(hasTestTag("lock_message"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "no scolding for backing out")
+        waitText("lock_title", "Expenses is locked")
         fake.next = Authenticator.Result.Failed("Too many attempts. Try again later.", cancelled = false)
         compose.onNodeWithTag("unlock").performClick()
         waitText("lock_message", "Too many attempts")
+        // Slice 155 (decision 20): the board's words after an attempt that did not unlock; the system's own message stays under them
+        waitText("lock_title", "Didn’t match")
+        assertTrue(compose.onAllNodes(hasTestTag("unlock") and hasText("Try again", substring = true)).fetchSemanticsNodes().isNotEmpty(), "the button says Try again")
         fake.next = Authenticator.Result.Success
         compose.onNodeWithTag("unlock").performClick()
         waitFor("add"); waitGone("locked_screen")
