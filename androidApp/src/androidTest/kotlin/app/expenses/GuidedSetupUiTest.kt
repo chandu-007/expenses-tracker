@@ -3,6 +3,7 @@ package app.expenses
 import android.content.Intent
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -89,7 +90,8 @@ class GuidedSetupUiTest {
         assertEquals("Not allowed yet", textOf("setup_permission_state"))
         tap("setup_allow_texts"); waitFor("sms_disclosure"); tap("sms_disclosure_decline"); gone("sms_disclosure")
         assertEquals("Not allowed yet", textOf("setup_permission_state"))
-        assertFalse(has("setup_back_step"), "nothing to go back to on the first step")
+        compose.onNodeWithTag("setup_back_step", useUnmergedTree = true).assertIsNotEnabled() // nothing to go back to on the first step: Back is there, disabled (owner decision 27)
+        assertFalse(has("setup_next"), "step 1's primary is \"Turn on and give access\" until capture is on")
         tap("setup_skip_step")
         // 2: banks
         step("banks"); assertEquals("Step 2 of 4", progress()); assertEquals("IN_PROGRESS:BANKS", setting("capture_setup"))
@@ -129,6 +131,28 @@ class GuidedSetupUiTest {
         waitFor("more_page"); tap("nav_home"); waitFor("add"); assertFalse(has("setup_nudge"))
     }
 
+    /**
+     * Step 3 with the keyboard up (owner decision 27, run on API 26 too): the focused digits box is shown above the pinned bar, the primary says "Save and continue" while digits are typed and not
+     * saved, and one tap on it saves them and moves on.
+     */
+    @Test
+    fun atStepThreeTheFocusedDigitsBoxStaysAboveThePinnedBarAndSaveAndContinueSavesTheDigits() {
+        hook(sms = false); seedAccount()
+        launch(); openSetupFromMore(); tap("setup_skip_step"); step("banks"); tap("setup_next"); step("accounts")
+        assertEquals("Next", textOf("setup_next"))
+        compose.onNodeWithTag("setup_digits_hdfc", useUnmergedTree = true).performScrollTo().performClick()
+        type("setup_digits_hdfc", "4417"); compose.waitForIdle(); Thread.sleep(1_000)
+        compose.waitUntil(10_000) { textOf("setup_next") == "Save and continue" }
+        compose.onNodeWithTag("setup_digits_hdfc", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        val field = compose.onNodeWithTag("setup_digits_hdfc", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val bar = compose.onNodeWithTag("setup_next", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(field.bottom <= bar.top, "the digits box ($field) is above the pinned bar ($bar)")
+        tap("setup_next"); step("done")
+        assertEquals("4417", runBlocking { container.write { it.looks.all().first { l -> l.accountId == "hdfc" }.last4 } })
+        // the accounts list is published again a moment after the save (the step moves on from the save's answer): wait for it rather than read the first frame of step 4
+        compose.waitUntil(10_000) { textOf("setup_summary_accounts") == "Accounts: 1 of 2 have their digits" }
+    }
+
     @Test
     fun allowedByAndroidButSwitchedOffOneTapTurnsItOnAndTheStepSaysSo() {
         hook(sms = true)
@@ -137,6 +161,8 @@ class GuidedSetupUiTest {
         tap("setup_allow_texts")
         waitText("setup_permission_state", "Reading bank texts is on"); assertEquals("1", setting("capture_sms_on"))
         gone("setup_allow_texts")
+        // once capture is on, the pinned primary is Next (owner decision 27)
+        tap("setup_next"); step("banks")
     }
 
     @Test
@@ -216,7 +242,8 @@ class GuidedSetupUiTest {
             val screen = compose.onNodeWithTag("setup_screen", useUnmergedTree = true).fetchSemanticsNode().size
             val body = compose.onNodeWithTag("setup_step_$name", useUnmergedTree = true).fetchSemanticsNode().size
             assertTrue(body.width <= screen.width, "step $name fits the width")
-            if (name != "done") { tap("setup_next") } else { tap("setup_done") }
+            // step 1's primary asks for the permission until capture is on: Skip this step moves on there
+            when (name) { "permission" -> tap("setup_skip_step"); "done" -> tap("setup_done"); else -> tap("setup_next") }
         }
         waitFor("more_page") // Done goes back to where the setup was opened: More
         WideLayoutTestHook.widthDp = 1000; WideLayoutTestHook.heightDp = 800

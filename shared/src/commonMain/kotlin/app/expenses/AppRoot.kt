@@ -736,7 +736,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                         LaunchedEffect(Unit) { viewModel.loadCaptureSettings(); viewModel.loadSetup() }
                         app.expenses.ui.GuidedSetupScreen(
                             step, setupUi,
-                            app.expenses.ui.SetupFacts(viewModel.checkup.way(), smsGranted, captureSettings.smsOn, captureSettings.notifOn, accessGranted, captureSettings.lastReceivedFresh, captureSettings.extraHeaders),
+                            app.expenses.ui.SetupFacts(viewModel.checkup.way(), smsGranted, captureSettings.smsOn, captureSettings.notifOn, accessGranted, captureSettings.lastReceivedFresh, captureSettings.extraHeaders, captureSettings.lastReceivedText),
                             s.accountRows,
                             app.expenses.ui.SetupActions(
                                 onStep = { to -> setupStep = to.name; viewModel.setupMoveTo(to) },
