@@ -123,6 +123,8 @@ P1 first: every later package uses its tokens and components. P4 (Add) is the ri
 
 **Status update (2026-11-30).** 0.17.0 was reworked before upload: the Add form now adapts to short windows (a test at 393 x 851, 360 x 780, 412 x 915 and 391 x 891 asserts that the note, the grid and the chip row sit above the keypad) and the "Reports and Search scroll cost" open item is closed (8-run frame A/B against 0.16.1: equal). Still open: TalkBack for the redesigned screens, a phone baseline for the frame figures, and the fonts' ~10-20% median-frame cost on the emulator. See `docs/PHASE2_PROGRESS.md`, "Release 0.17.0, second pass".
 
+**Status update (2026-12-12).** 0.18 is done: P5 to P10 (Slices 137 to 150) are built and gated, released as Android 0.18.0 (48) and iPhone 0.18.0 (45) from `a33b4c1`, and `redesign-0.18` is merged to `main` at `06be3aa` (the commits after `a33b4c1` are records and `tools/release_smoke.py` only). The AAB `Expenses-0.18.0-play-sms-code48.aab` is built and checked (version 48, owner key, 17 permissions, no INTERNET) but not yet uploaded. The iPhone signing was renewed on 2026-12-12 (Xcode signed in, `tools/ios_refresh.sh --force-new-profile` run from `main` `06be3aa`; the old profiles backed up in `~/.expenses_profile_backup/merge018_20261212202542/`): 0.18.0 (45) is installed over the existing app, the owner opened it and confirmed the data is there, and the new expiry is 2026-12-19 15:05 UTC (20:35 IST). Gate: `docs/PHASE2_PROGRESS.md`, "Release 0.18.0 gate" and "Gaps closed on `caac704`": `./gradlew check` 1,871 host tests with 0 failures, both full device suites pass after classification (API 34 1,190 of 1,194, API 26 1,189 of 1,190, every failure passing alone on the tip and on `main`), timing, Search and frame A/B equal within the host's noise, upgrades from 0.17.0 and 0.10.6 and four restores pass. Still open: TalkBack on the redesigned screens (labels are asserted by tests, never listened to); a phone baseline for the timing and frame figures (every figure is from a loaded emulator host; no real Android phone ran 0.18); and 5 iPhone simulator UI tests (`BillPhotoUITests` ×2, `testAnAddedTextShowsWhereItCameFrom`, `testAddingAnExpenseShowsTheRowAndTheMonthTotal`, `testSimilarEntriesAreOfferedAndReviewedOneByOne`) that fail on `main` before 0.18 as well (17 of 22 pass). 0.19 starts with Slice 151.
+
 ### 0.18 plan (approved by the owner, 2026-12-06)
 
 Branch `redesign-0.18` from `main` (`aa99824`). One slice at a time; after each slice: pictures in `../expenses_builds/redesign_build/<slice>/`, a `docs/PHASE2_PROGRESS.md` entry, stop for review. Surveys: P5 to P7 `local://p018-survey-a.md`, P8 to P10 `../expenses_builds/redesign_build/p018_survey_b.md`.
@@ -170,3 +172,92 @@ Branch `redesign-0.18` from `main` (`aa99824`). One slice at a time; after each 
 | 148 | Budget | no |
 | 149 | More regroup (with the Home A/B) | yes |
 | 150 | Privacy merge (D3) | no |
+
+### 0.19 plan (approved by the owner 2026-12-13)
+
+Branch `redesign-0.19` from `main` (`06be3aa`). One slice at a time; after each slice: pictures in `../expenses_builds/redesign_build/<slice>/`, a `docs/PHASE2_PROGRESS.md` entry, stop for review. Survey: `../expenses_builds/redesign_build/p019_survey.md`.
+
+**Decisions (approved by the owner 2026-12-13: every recommendation as written).**
+
+| # | Question | Recommendation |
+|---|---|---|
+| 1 | Segmented controls on the settings pages: keep `SegmentedChoice`'s look or restyle it to the board's white thumb? | Keep it; no change to `SegmentedChoice`, `FilterChip`, `ScreenHeader`, `PickChip` or fonts in 0.19 (they move Add, Home and Reports). A global restyle, if wanted, is its own slice in 0.20 P15. |
+| 2 | Long explanations (Details blocks, page summaries) | One line per row; the long words behind a "How?" link (dialog), tags kept on the dialog's text. |
+| 3 | Appearance: "Simplify for this phone" is not on the board | Keep it, as a fourth segmented control under Motion with its line. |
+| 4 | Appearance: Motion "Slow" is not on the board | Keep four choices in the board's order: Relaxed, Quick, Slow, Off. |
+| 5 | Appearance words and the wallpaper swatch | Theme "System / Light / Dark" with "Follows your phone."; the wallpaper swatch stays the real colour with the palette mark, only where the phone has one (no gradient). |
+| 6 | Appearance preview under Hide amounts | Masked like every figure. |
+| 7 | Notifications: 14 controls, the board has 7 rows | Keep every setting. The rows are the switches with the timing under each, built from the settings; a tap on the timing opens a "When" sheet with today's controls and tags. Month-end note and Quiet hours stay as rows. |
+| 8 | "Credit card due dates" has no setting of its own | No new setting: the bills row says "and card due dates"; Card statements and Near the credit limit stay two rows. |
+| 9 | "A bill found in a text" has no setting | An information row with no switch ("A suggestion · paused with suggestions"); a real switch only if the owner wants one (a new setting carried by backups). |
+| 10 | Occasional milestones under "Send me" | Its own small group "On Home" under the list: "A calm note on Home, never a notification". |
+| 11 | "Pause nudges" wording | The board's: "Pause suggestions", "A week / A month / Until I turn it back on", "Bills that are due, card due dates and budget alerts always come through." Tags unchanged; `docs/HOME_NUDGES.md` updated in the same slice. The recap line says what the code does (early in the week), not "Sunday evening". |
+| 12 | Your data: "Back up now" | Opens a sheet: Include photos and files, the optional passphrase (twice), Save to a file, Send to…; every tag kept. A small full page instead if the sheet's keyboard misbehaves on API 26. |
+| 13 | Your data: "Back up every week" | The switch is Off / Every week of the automatic copies; the first time it asks for the folder; a link "Folder, how often, passphrase ›" opens today's controls (tags kept); the line says what is true ("protected" only when it is). |
+| 14 | Your data: Financial year summary as one row | The row opens a two-choice dialog (this year / last year) carrying `export_fy_this` / `export_fy_last`. |
+| 15 | Your data: when is the chip "Due"? | The same rule as More's backup row (`BackupNudge`); Due amber, Safe accent. |
+| 16 | Customise home: the board locks "Month summary" on top, but since 0.17 the month card is the Budget block and moves with it | Keep Home as it is (no Home change in 0.19): the locked top row is the header (the month and the eye), the Budget block's line names the month card, the intro drops "the month summary always stays on top". |
+| 17 | Customise home: the Bills block's line ("Due this week, as the one card on top") describes the Bills nudge | Say what the block is: "Repeating expenses due today, with Post and Skip". |
+| 18 | Customise home: Reset | Add it (header text button, new tag `home_layout_reset`), with an Undo bar. |
+| 19 | Lock screen: "Use phone PIN instead" | No separate link: the system prompt already offers the PIN (Android) or the passcode (iPhone), and Android 8 to 10 cannot ask for the PIN alone. The line says "Fingerprint, face or phone PIN". |
+| 20 | Lock screen: a failed unlock | The board's words ("Didn't match", "Try again"), in ink, not red; a lockout keeps the system's message under `lock_message`. |
+| 21 | Capture from texts: payment-app alerts and bank emails are not on the board | One card "Also read" under Your banks with the two switch rows; the Play build (no SMS) keeps "Capture from payment apps" and puts the payment-app switch in the main card. |
+| 22 | Capture from texts: "Your banks" with the account each maps to | Built on the page's open from what is stored (banks picked in setup and senders in the 90-day capture log; remembered bank+digits choices; accounts that name the bank; pending To review items with no account → amber "Choose account", opening To review). No new stored data. "Add a bank" opens the setup's bank picker. |
+| 23 | Capture from texts: Category rules and "How capture is doing" | "What the app has learned" opens Category rules (`open_rules`); a fifth link "How capture is doing · Last 30 days" (`open_health`) stays. |
+| 24 | Capture from texts: "Senders we skipped" | Unfolds under its row, as today's fold (no new screen, no sheet with a keyboard; tags kept). |
+| 25 | Setup step 3: per bank (board) or per account (code)? | Per account, drawn as the board's rows (name, "··", the digits, Save); title "Add the last digits of each account". |
+| 26 | Setup step 4: "A test text was found and parsed" | Only what is known: "A bank text reached the app <when>" from the capture log, else no such line; "Check that everything works" opens the check-up. |
+| 27 | Setup: pinned bottom bar | Pinned as the board, above the keyboard, the focused field kept in view; checked on API 26 at step 3 and at 200%. Step 1's primary is "Turn on and give access" (`setup_allow_texts`) until capture is on, then "Next" (`setup_next`); Back disabled on step 1; "Skip this step" always shown. |
+| 28 | Check-up: header | "Capture check-up"; More, the heartbeat chip and the setup keep "Why isn't capture working?". |
+| 29 | Check-up: three levels in code, two on the board | Keep three: ✓ accent, ! amber (not red), i neutral; one filled fix button per row, a second action as a text button; the level word stays for screen readers. |
+| 30 | Check-up: the Sender field is not on the board | Folded under "Add the sender (optional)" in the test card; tag kept. |
+| 31 | iPhone Shortcuts capture (no board) | The iPhone Capture page takes Capture from texts' layout (status card without a switch, counters, Your banks, links); the how-to becomes a three-step stepper with the setup's parts (Add the shortcut, Create the automation, Test), also opened by the setup's "See the steps"; emails, privacy and limits behind "How?"; every `shortcuts_*` tag kept. |
+| 32 | Bills: a tick marks paid in one tap | One tap records the payment with the bill's amount and its account when both are known (the dialog's defaults), "Paid · added to your expenses" with Undo; tap again = Not paid after all. No amount, no account, a card statement or a varying repeating item opens today's dialog. New tag `bill_tick_<id>`; `bill_pay_<id>` stays on the dialog route. |
+| 33 | Bills: overdue in red today | Amber with the word "overdue" (rule 1: red only over a limit); the "Show spending in red" line loses "overdue". |
+| 34 | Bills: bills due after this week are not on the board | A "Later" section under "Due this week"; `bills_coming_title` stays on the first schedule heading. |
+| 35 | Bills: "+" in the header | None (there is no manual bill; Repeating has its own Add). |
+| 36 | Bills: Remove, Set the due date, Show message, Skip a repeating item | A ⋯ menu per row, tags on its items; found bills keep Skip and "Track it" (`bill_add_*`) visible. |
+| 37 | Bills: the Paid list | "Paid this month: Rent, Netflix, Gas · See all" (`bills_paid_title`); See all unfolds the paid list with Not paid after all (`bill_unpay_*`). |
+| 38 | Fill in missing categories: "Also file N earlier X expenses" | Built: on by default, counted from this pass (same payee, no query), filed in one transaction, one Undo takes all back, the bar says how many; no checkbox for a person (the app learns from every choice already). |
+| 39 | Fill in missing categories: six tiles, no "More" | 2×3 tiles, the suggestion first ("Suggested", or "Guess" when not sure), and "All categories ›" (`categorise_more`) to the tile picker. |
+| 40 | Fill in missing categories: header | "No category" with "1 of 4" at the right (`categorise_left` there); the bar goes. |
+| 41 | Fill in missing categories: done state | "Every expense has a category · Reports and budgets now add up." when nothing was skipped; else "Filed N · Left M as they were". |
+
+**Amendments.**
+- Built in parallel by three workers on branches redesign-0.19-a/-b/-c (owner's choice, 2026-12-13); one integration pass runs every slice's checks on the merged tip; the owner reviews all slices' pictures together.
+- No shared component of Add, Home, Reports or Activity changes in 0.19 (decision 1). The settings parts (a card of rows, a switch/chevron row, a group label) are new and settings-only, made in Slice 151; `SwitchRow` (Notifications and Moments only) is restyled in place.
+- No Home change (decision 16). Slices 161 and 162 add write paths that end in Home's refresh: each runs the Home timing classes A/B (`PerformanceBudgetTest`, `RefreshBudgetTest`, `RefreshBudgetUncategorisedTest`, `HomeListTest`, API 26, cold boot, base/new alternated, the same test APK against both apps). Slice 162 also times a batch of 50 on the debug seed.
+- Slice 156 adds reads on the Capture page's own open only (capture log, a settings prefix, pending To review items, the learned count); it times that open on the debug seed (`seed_rows 100000`) before and after. Nothing is read on Home open.
+- Red becomes amber where it is not "over a limit" on the screens of this release (check-up problems, notifications off, lock failure, capture permission missing, overdue bills), each in its slice.
+- Slice 152 updates `docs/HOME_NUDGES.md` (Pause suggestions wording). Slice 159 is the one slice that needs the iPhone simulator suite (`tools/ios_build.sh test`, baseline 17 of 22); the phone's signing expires 2026-12-15 08:50 IST, so the owner signs in to Xcode before Slice 159 or the phone check waits for the gate.
+
+**Slices.**
+
+| Slice | Scope | API 26 run | Est. days |
+|---|---|---|---|
+| 151 | Settings parts (card of rows, switch/chevron row, group label; settings-only) + Appearance (preview, three segmented controls with hints, Simplify, swatches, the switch card, Show tips again) | no | 1.0 |
+| 152 | Notifications (Pause suggestions card, "Send me" rows with timings, the "When" sheet, Month-end note, Quiet hours, On Home, test button) | yes (sheet, permission path) | 1.0 |
+| 153 | Your data (backup card with Due/Safe, Back up now sheet, weekly switch + automatic-copy controls, spreadsheet and bring-back rows, FY dialog) | yes (sheet keyboard, passphrase and restore dialogs) | 1.5 |
+| 154 | Customise home (locked rows, block cards with handle, ▲/▼ and switch, Reset with Undo; Home unchanged) | no | 0.5 |
+| 155 | App lock: the lock screen and the App lock settings page | yes (BiometricPrompt and device credential on API 26) | 0.75 |
+| 156 | Capture from texts, Android (main card with status and counters, Your banks, Also read, links, skipped fold) | yes (disclosure dialog, sender editor keyboard) | 1.5 |
+| 157 | Guided setup (header and segment bars, promise card, bank pills, digits rows, all-set list, pinned bar) | yes (keyboard under the pinned bar, disclosure) | 1.0 |
+| 158 | Check-up (headline, one card of ✓/!/i rows with one fix, the test card, sender fold) | yes (paste box keyboard) | 0.75 |
+| 159 | iPhone Capture page and the Shortcuts stepper (decision 31) | no (shared code; iPhone simulator suite instead) | 1.0 |
+| 160 | Bills layout (headline, Due this week with date blocks, Later, Card statements card, Found in your texts, Paid this month, ⋯ menus); the tick still opens the dialog | yes (dialogs, menu) | 1.25 |
+| 161 | Bills one-tap tick with Undo (decision 32) | yes | 0.75 |
+| 162 | Fill in missing categories (header, centred card, 2×3 tiles, All categories, Also file N, done state) | yes (category picker) | 1.0 |
+
+Slices: about 12 engineer-days; with the 0.19.0 gate (1.5 to 2) about 13.5 to 14 (REDESIGN's estimate for 0.19 was 11 to 14).
+
+**Rules for every slice (lessons from 0.18).**
+1. **A shared part changed → its callers' layout classes run in that slice.** The Add chip row wrapped because Slice 141 gave the shared account chip an icon, and the Add sum moved because Slice 139 changed the hero font; both were caught only at the gate. Whenever a slice touches anything used outside its screen (chips, `PickChip`, `CategoryPickerDialog`, `AccountChoiceDialog`, `SegmentedChoice`, `ScreenHeader`, fonts, `NumberStyle`, `Text`), grep every caller and run `UiS135AddLayoutTest`, `UiS0LayoutTest` and the callers' classes on both APIs before the slice is called done.
+2. **Replace a component → move all its tests in the same slice.** Slice 141 replaced the category list with tiles and left `SuggestedCategoriesUiTest` reading the old list; the iPhone tests (`CaptureUITests` "1 to review", Select all) were moved only at the gate. The slice's class list is a fresh grep, over `androidApp/src/androidTest` and `iosApp/UITests`, of the tags, the visible words and the composable's name it changes, not a list from memory; a test that reads a word the slice changes is moved, not left to fail at the gate.
+3. **The frame driver is identical in base and new.** In the 0.18 gate 0.18's `FrameLogDriveTest` put 30 texts in To review and chose All time, so its "Home to entry" was not the base's. A new or changed driver row is committed first, on its own, and compiled into both builds; a slice never compares runs whose driver differs. The same for `tools/search_ab.py` taps and `OpenCpuDriveTest`.
+4. **Timing on this host: alternate, record the load, read minima.** Cold boot per run, base/new alternated, the same test APK against both apps for the timing classes, the load at each start written down; differences under about 20% are noise; CPU compared by min and p10 (`OpenCpuDriveTest`). Never change a layout for a saving that cannot be measured (Slice 141 follow-up 2 was reverted).
+5. **`./gradlew check` before any device run.** `UiConventionsTest` caught Material's `Text` bypassing Hide amounts in Slice 149 and a private corner radius in Slice 147; it is the cheapest gate. Every new figure uses the app's `Text`, every corner a `Radius` step.
+6. **Hide amounts and 200% in the pictures, read before the slice is shown.** 16 configs as before; the author reads at least light 393 100%, light 360 200%, dark 393 Hide; pictures are taken after dialogs finish animating (Slice 138's faded dialog), with `hide_error_dialogs` on.
+7. **Navigation or wording changes update the tools in the same slice.** `release_smoke.py` broke at the gate because Activity lost its back arrow (Slice 142). A slice that renames a header, removes a back arrow or moves a control updates `tools/release_smoke.py`, `FrameLogDriveTest` steps and `MoreTestSupport.kt` helpers with it.
+8. **No date-dependent test.** `HomeOptionBUiTest` and `TripModeUiTest` failed on certain days of the month; new tests seed relative to the 1st of the month and to today, and Bills tests seed due dates relative to today (Due this week vs Later).
+9. **iPhone each slice.** iOS unit (`tools/ios_build.sh unit`) on every slice; `ExpensesUITests.testEveryMoreScreenOpens` on every slice that changes a More place (it keeps a screenshot of each page); the full simulator suite in Slice 159 and at the gate, against the baseline of 17 of 22.
+10. **The gate runs the full suites on the exact artifact commit.** In 0.18 the full suites ran on `2d44bcf` and the artifacts came from `a33b4c1`; the gap was closed afterwards. For 0.19: fix, then one tip, then every gate row on that tip.
