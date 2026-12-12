@@ -110,33 +110,16 @@ fun GuidedSetupScreen(step: SetupStep, setup: SetupUi, facts: SetupFacts, accoun
     Scaffold(
         topBar = { ScreenHeader(word, { actions.onLeave(step) }, "setup_close", backLabel = "Close") },
         bottomBar = {
-            Column(
-                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                PrimaryButton(step, facts, bankRows(accounts), typed, problems, actions, askForTexts = { disclosing = true }, next = next, onAllSaved = { advanceWhenListed = it })
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(
-                        onClick = { actions.onStep(CaptureSetup.stepBefore(step)) }, enabled = step != SetupStep.PERMISSION,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("setup_back_step"),
-                    ) { Text("Back") }
-                    if (step != SetupStep.DONE) TextButton(onClick = next, modifier = Modifier.heightIn(min = 48.dp).testTag("setup_skip_step")) {
-                        Text("Skip this step", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            StepperBar(
+                primary = { PrimaryButton(step, facts, bankRows(accounts), typed, problems, actions, askForTexts = { disclosing = true }, next = next, onAllSaved = { advanceWhenListed = it }) },
+                onBack = { actions.onStep(CaptureSetup.stepBefore(step)) }, backEnabled = step != SetupStep.PERMISSION, backTag = "setup_back_step",
+                onSkip = if (step != SetupStep.DONE) next else null, skipTag = "setup_skip_step",
+            )
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp).testTag("setup_screen"), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             // four segment bars, the steps done and this one in the accent; read as "Step 1 of 4"
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("setup_progress").clearAndSetSemantics { text = AnnotatedString(word); progressBarRangeInfo = ProgressBarRangeInfo(step.number.toFloat(), 0f..SetupStep.COUNT.toFloat()) },
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                repeat(SetupStep.COUNT) { i ->
-                    Box(Modifier.weight(1f).height(4.dp).clip(Radius.Full).background(if (i < step.number) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
-                }
-            }
+            StepperBars(step.number, SetupStep.COUNT, word, "setup_progress")
             Column(Modifier.fillMaxWidth().testTag("setup_step_${step.name.lowercase()}"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (step) {
                     SetupStep.PERMISSION -> PermissionStep(facts, actions)
@@ -154,6 +137,49 @@ private val digitsSaver = listSaver<SnapshotStateMap<String, String>, String>(
     save = { m -> m.flatMap { (k, v) -> listOf(k, v) } },
     restore = { l -> mutableStateMapOf<String, String>().apply { l.chunked(2).forEach { (k, v) -> put(k, v) } } },
 )
+
+/**
+ * The segment bars of a stepper (the guided setup, the iPhone's Shortcuts steps): [count] bars, the first [number] in the accent. Decoration for the eye; for a screen reader one stop that says [word]
+ * ("Step 1 of 4") with its progress value. [tag] is on that stop.
+ */
+@Composable
+internal fun StepperBars(number: Int, count: Int, word: String, tag: String) {
+    Row(
+        // the tag before clearAndSetSemantics: a tag to its right would be cleared with the rest
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag(tag).clearAndSetSemantics { text = AnnotatedString(word); progressBarRangeInfo = ProgressBarRangeInfo(number.toFloat(), 0f..count.toFloat()) },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        repeat(count) { i ->
+            Box(Modifier.weight(1f).height(4.dp).clip(Radius.Full).background(if (i < number) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
+        }
+    }
+}
+
+/**
+ * The pinned bottom of a stepper (owner decision 27): the step's [primary] button over Back (disabled when [backEnabled] is false, so the focus order never changes) and "Skip this step" ([onSkip]
+ * null: none). The window shrinks above the keyboard (`adjustResize`), so the bar sits on the keyboard.
+ */
+@Composable
+internal fun StepperBar(primary: @Composable () -> Unit, onBack: () -> Unit, backEnabled: Boolean, backTag: String, onSkip: (() -> Unit)?, skipTag: String) {
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        primary()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = onBack, enabled = backEnabled, modifier = Modifier.heightIn(min = 48.dp).testTag(backTag)) { Text("Back") }
+            if (onSkip != null) TextButton(onClick = onSkip, modifier = Modifier.heightIn(min = 48.dp).testTag(skipTag)) {
+                Text("Skip this step", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** The full-width primary button of [StepperBar]: 54 dp, the step's own words. */
+@Composable
+internal fun StepperPrimary(label: String, tag: String, onClick: () -> Unit) {
+    Button(onClick = onClick, shape = Radius.M, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag(tag)) { Text(label, style = MaterialTheme.typography.titleMedium) }
+}
 
 /** The step's one primary button, full width at the top of the pinned bar. */
 @Composable
@@ -189,7 +215,7 @@ private fun PrimaryButton(
         SetupStep.DONE -> Triple("Done", "setup_done", a.onDone)
         else -> Triple("Next", "setup_next", next)
     }
-    Button(onClick = onClick, shape = Radius.M, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag(tag)) { Text(label, style = MaterialTheme.typography.titleMedium) }
+    StepperPrimary(label, tag, onClick)
 }
 
 /** A line with its state in words as well as a mark: ✓ on the accent's soft tint when done, i on a neutral one when not yet. */
@@ -352,14 +378,17 @@ private fun DoneStep(setup: SetupUi, f: SetupFacts, accounts: List<AccountRowUi>
 
 private class Line(val done: Boolean, val doneText: String, val todoText: String, val tag: String)
 
-/** The step's title in the headline face and its one line under it. */
+/** The step's title in the headline face ([tag], a heading) and its one line under it; the setup's steps and the iPhone's Shortcuts steps. */
 @Composable
-private fun Heading(title: String, line: String) {
+internal fun StepHeading(title: String, line: String, tag: String = "setup_title") {
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() }.testTag("setup_title"))
+        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() }.testTag(tag))
         Text(line, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+@Composable
+private fun Heading(title: String, line: String) = StepHeading(title, line)
 
 @Composable
 private fun Body(text: String) = Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 4.dp))

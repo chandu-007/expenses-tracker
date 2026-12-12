@@ -221,6 +221,8 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
             var currencyOpen by rememberSaveable { mutableStateOf(false) }
             var inboxOpen by rememberSaveable { mutableStateOf(false) }
             var captureOpen by rememberSaveable { mutableStateOf(false) }
+            // iPhone: the Capture page opens on its Shortcuts steps (the setup's "See the steps", Slice 159)
+            var captureSteps by rememberSaveable { mutableStateOf(false) }
             var rulesOpen by rememberSaveable { mutableStateOf(false) }
             var healthOpen by rememberSaveable { mutableStateOf(false) }
             // "Why isn't capture working?", the guided setup (with the step it is on) and "Bring in earlier spending"
@@ -675,7 +677,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                         )
                     }
                     k == 7 -> {
-                        ScreenBackHandler { captureOpen = false }
+                        ScreenBackHandler { captureOpen = false; captureSteps = false }
                         // the page's counters and "Your banks": read on this page's open only, never on Home (Slices 156 and 159)
                         val captureOverview by viewModel.captureOverview.collectAsStateWithLifecycle(context = MAIN)
                         LaunchedEffect(Unit) { viewModel.loadCaptureOverview() }
@@ -685,12 +687,13 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onToggleNotif = { on -> viewModel.setNotificationCapture(on); if (on && !notifAccess.value) host.openNotificationAccessSettings() },
                             onToggleEmail = { on -> viewModel.setEmailCapture(on); if (on && !notifAccess.value) host.openNotificationAccessSettings() },
                             onOpenAccessSettings = { host.openNotificationAccessSettings() },
-                            onHeaders = viewModel::setExtraHeaders, onOpenRules = { rulesOpen = true; viewModel.loadCaptureRules() }, onOpenHealth = { healthOpen = true; viewModel.loadCaptureHealth(smsPermission) }, onBack = { captureOpen = false },
+                            onHeaders = viewModel::setExtraHeaders, onOpenRules = { rulesOpen = true; viewModel.loadCaptureRules() }, onOpenHealth = { healthOpen = true; viewModel.loadCaptureHealth(smsPermission) }, onBack = { captureOpen = false; captureSteps = false },
                             onTestMessage = { text, done -> viewModel.pasteMessage(text) { r -> done(r); viewModel.loadCaptureSettings(); viewModel.loadCaptureOverview() } },
                             skipped = skippedSenders, onTrustSkipped = viewModel::trustSkippedSender,
                             onOpenCheckup = { captureOpen = false; checkupOpen = true }, onOpenSetup = { captureOpen = false; openSetup() },
                             overview = captureOverview, onOpenInbox = { inboxOpen = true; viewModel.loadInbox() },
                             onAddBank = { captureOpen = false; setupStep = app.expenses.core.domain.SetupStep.BANKS.name; setupOpen = true },
+                            startWithSteps = captureSteps,
                         )
                     }
                     k == 28 -> {
@@ -744,7 +747,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                                 onAllowTexts = { if (smsGranted) viewModel.setSmsCapture(true) else sms.request() },
                                 onTurnOnPaymentApps = { viewModel.setNotificationCapture(true); if (!accessGranted) host.openNotificationAccessSettings() },
                                 onOpenShortcuts = { platform.openExternalUrl("shortcuts://") },
-                                onOpenCaptureSteps = { captureOpen = true; viewModel.loadCaptureSettings() },
+                                onOpenCaptureSteps = { captureOpen = true; captureSteps = true; viewModel.loadCaptureSettings() },
                                 onChooseBank = viewModel::setupChooseBank, onHeaders = viewModel::setExtraHeaders,
                                 onSaveDigits = { row, digits, done -> viewModel.saveAccount(row.id, row.name, row.type, row.openingText, row.network, row.tier, digits, done) },
                                 onOpenAccounts = { managingAccounts = true },

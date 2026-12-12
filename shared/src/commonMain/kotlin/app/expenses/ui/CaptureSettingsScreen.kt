@@ -44,8 +44,10 @@ fun CaptureSettingsScreen(
     onOpenCheckup: (() -> Unit)? = null, onOpenSetup: (() -> Unit)? = null,
     /** The page's counters and "Your banks" ([app.expenses.CaptureOverviewUi], read as the page opens); "Choose account" opens To review, "Add a bank" the setup's bank step. */
     overview: app.expenses.CaptureOverviewUi? = null, onOpenInbox: () -> Unit = {}, onAddBank: (() -> Unit)? = null,
+    /** iPhone: open on the Shortcuts steps (the setup's "See the steps"). */
+    startWithSteps: Boolean = false,
 ) {
-    if (LocalPlatform.current.supportsShortcutsCapture) { ShortcutsCaptureScreen(settings, onHeaders, onOpenRules, onOpenHealth, onBack, onTestMessage, skipped, onTrustSkipped, onOpenCheckup, onOpenSetup); return }
+    if (LocalPlatform.current.supportsShortcutsCapture) { ShortcutsCaptureScreen(settings, onHeaders, onOpenRules, onOpenHealth, onBack, onTestMessage, skipped, onTrustSkipped, onOpenCheckup, onOpenSetup, overview, onOpenInbox, onAddBank, startWithSteps); return }
     // the Google Play build has no SMS permission: only the payment-app notifications are offered there (every other build keeps the text switch)
     val readsTexts = LocalPlatform.current.supportsSmsCapture
     // Google Play's rule for the text permission: a prominent disclosure, answered with a tap, before Android's own permission question

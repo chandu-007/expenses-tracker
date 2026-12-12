@@ -182,41 +182,53 @@ final class CaptureUITests: XCTestCase {
         shot("entry-origin")
     }
 
-    // (g) the setup page helps: copy the trigger words, send a test text through the same reading as the automation
+    // (g) the Shortcuts steps help: copy the trigger words (step 2), send a test text through the same reading as the automation (step 3). Since Slice 159 the steps are a stepper opened from the page.
     func testTheSetupPageCopiesTriggerWordsAndSendsATest() {
         let app = launch()
         tap(app, "more_menu")
         tap(app, "open_capture")
         XCTAssertTrue(appears(app, "shortcuts_title"), app.debugDescription)
+        go(app, "shortcuts_open_steps", expecting: "shortcuts_steps")
+        go(app, "shortcuts_next", expecting: "shortcuts_copy_debited")
         tap(app, "shortcuts_copy_debited")
         XCTAssertTrue(appears(app, "shortcuts_copied"), app.debugDescription)
         XCTAssertTrue(el(app, "shortcuts_copied").label.contains("debited"), el(app, "shortcuts_copied").label)
+        go(app, "shortcuts_next", expecting: "shortcuts_stage_3")
         tap(app, "shortcuts_test")
         XCTAssertTrue(appears(app, "shortcuts_test_result"), app.debugDescription)
         XCTAssertTrue(el(app, "shortcuts_test_result").label.contains("Captured"), el(app, "shortcuts_test_result").label)
+        // Done goes back to the page, whose counters now count the test text
+        go(app, "shortcuts_done", expecting: "shortcuts_title")
+        XCTAssertTrue(appears(app, "capture_to_review"), app.debugDescription)
+        XCTAssertEqual(el(app, "capture_to_review").label, "1 to review")
         tap(app, "capture_back")
         tap(app, "open_inbox")
         XCTAssertTrue(appears(app, "inbox_count"), "the test text waits in To review\n" + app.debugDescription)
         XCTAssertEqual(el(app, "inbox_count").label, "1 entry to check") // was "1 to review" (Slice 140)
     }
 
-    // (e) the Capture from texts screen is the Shortcuts setup guide on iPhone, and has none of the Android switches
+    // (e) the Capture from texts screen on iPhone: Android's layout with no switch (status, counters, Your banks, links), the Shortcuts steps as a three-step stepper, the long words behind "How?"
     func testTheSetupGuideShowsOnIPhone() {
         let app = launch()
         tap(app, "more_menu")
         tap(app, "open_capture")
         XCTAssertTrue(appears(app, "shortcuts_title"), app.debugDescription)
-        XCTAssertTrue(el(app, "shortcuts_steps").exists)
-        XCTAssertTrue(el(app, "shortcuts_open").exists)
+        XCTAssertTrue(el(app, "shortcuts_status").exists)
+        XCTAssertTrue(el(app, "capture_found").exists && el(app, "capture_to_review").exists && el(app, "capture_skipped_count").exists)
         XCTAssertFalse(el(app, "capture_sms_switch").exists)
         XCTAssertFalse(el(app, "capture_notif_switch").exists)
-        XCTAssertTrue(el(app, "shortcuts_step_5").label.contains("Message Contains"), el(app, "shortcuts_step_5").label)
-        XCTAssertTrue(el(app, "shortcuts_step_2").label.contains("Capture bank message"), el(app, "shortcuts_step_5").label)
+        shot("capture-page-top")
+        go(app, "shortcuts_open_steps", expecting: "shortcuts_steps")
+        XCTAssertTrue(el(app, "shortcuts_open").exists)
+        XCTAssertEqual(el(app, "shortcuts_progress").label, "Step 1 of 3")
+        XCTAssertTrue(el(app, "shortcuts_step_2").label.contains("Capture bank message"), el(app, "shortcuts_step_2").label)
         shot("capture-setup-top")
-        // bank alert emails come the same way, by a Shortcuts automation on the Email trigger
-        let emailSteps = el(app, "shortcuts_email_steps")
-        if !emailSteps.waitForExistence(timeout: 3) { scrollToExist(app, emailSteps) }
-        reveal(app, emailSteps)
+        go(app, "shortcuts_next", expecting: "shortcuts_step_5")
+        XCTAssertTrue(el(app, "shortcuts_step_5").label.contains("Message Contains"), el(app, "shortcuts_step_5").label)
+        go(app, "shortcuts_back_step", expecting: "shortcuts_step_2")
+        go(app, "shortcuts_steps_close", expecting: "shortcuts_title")
+        // bank alert emails, what happens to the words and what iPhone does not allow are behind "How?"
+        go(app, "shortcuts_how", expecting: "shortcuts_email_steps")
         XCTAssertTrue(el(app, "shortcuts_email_title").exists)
         XCTAssertTrue(el(app, "shortcuts_email_step_1").label.contains("Capture bank email"), el(app, "shortcuts_email_step_1").label)
         let limits = el(app, "shortcuts_limits")
@@ -225,5 +237,7 @@ final class CaptureUITests: XCTestCase {
         XCTAssertTrue(el(app, "shortcuts_privacy").exists)
         XCTAssertTrue(el(app, "shortcuts_limits").label.contains("Unknown Senders"))
         shot("capture-setup-limits")
+        tap(app, "shortcuts_how_ok")
+        XCTAssertTrue(gone(app, "shortcuts_limits"))
     }
 }

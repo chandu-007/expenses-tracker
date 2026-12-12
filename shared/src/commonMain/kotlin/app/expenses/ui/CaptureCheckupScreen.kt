@@ -90,16 +90,6 @@ internal fun SmsDisclosure(onAgree: () -> Unit, onDecline: () -> Unit) {
     )
 }
 
-/** The two prominent buttons at the top of the capture screens: the checkup ("Why isn't capture working?") and the guided setup. Nothing is drawn for one that is null. */
-@Composable
-internal fun CheckupButtons(onOpenCheckup: (() -> Unit)?, onOpenSetup: (() -> Unit)?) {
-    if (onOpenCheckup == null && onOpenSetup == null) return
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        onOpenCheckup?.let { Button(onClick = it, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_capture_checkup")) { Text("Why isn't capture working?") } }
-        onOpenSetup?.let { OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_capture_setup")) { Text("Set up step by step") } }
-    }
-}
-
 /** The tag of a row's button: `capture_checkup_action_<row>_<ACT>`, with the name it acts on after a second underscore (Treat ICICIT as my bank). */
 internal fun checkupActionTag(rowId: String, a: CheckAction) = "capture_checkup_action_${rowId}_${a.act.name}" + if (a.arg.isNotEmpty()) "_${a.arg}" else ""
 
