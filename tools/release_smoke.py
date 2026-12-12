@@ -371,10 +371,21 @@ def step_search():
     time.sleep(0.5)
     sh("input", "text", NOTE)
     wait_for("the expense in the search results", text="₹123.00", contains=True, timeout=20)
-    if screen.find(text="Nothing found."):
-        raise StepFailed("Search shows the expense and also 'Nothing found.'")
-    # back to Home for the next step
-    tap("Back", text="Back")
+    if screen.find(text="No entries match"):
+        raise StepFailed("Search shows the expense and also 'No entries match'")
+    leave_activity()
+
+
+def leave_activity():
+    """Activity is a tab since 0.18 (no Back arrow): the keyboard down, its tip closed, then the Home tab."""
+    sh("input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    screen.refresh()
+    tip = screen.find(text="Got it")
+    if tip:
+        tap_xy(*tip.centre)
+        time.sleep(1)
+    tap("the Home tab", text="Home")
     wait_home_top()
 
 
@@ -654,8 +665,7 @@ def search_count(term, amount):
     time.sleep(2)
     screen.refresh()
     count = sum(1 for t in screen.texts() if amount in t)
-    tap("Back", text="Back")
-    wait_home_top()
+    leave_activity()
     return count
 
 
