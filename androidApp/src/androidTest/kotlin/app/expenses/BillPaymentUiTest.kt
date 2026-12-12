@@ -157,7 +157,7 @@ class BillPaymentUiTest {
         val paid = billOf(b.id)
         assertEquals(BillStatus.PAID, paid.status); assertEquals(e.id, paid.entryId); assertEquals(now, paid.paidAt)
         assertEquals(InboxStatus.CONFIRMED, status(id))
-        openBills(); waitFor("bills_paid_title"); revealBill("bill_${b.id}"); assertTrue(has("bill_unpay_${b.id}"), "listed as paid")
+        openBills(); waitFor("bills_paid_title"); tap("bills_paid_all"); revealBill("bill_${b.id}"); assertTrue(has("bill_unpay_${b.id}"), "listed as paid") // Slice 160: the paid list unfolds from "Paid this month"
     }
 
     @Test

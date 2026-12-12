@@ -280,7 +280,7 @@ class BillsUiTest {
         val b = bills(BillStatus.FOUND).single(); assertEquals(null, b.dueDate)
         openBills()
         compose.onNodeWithTag("bill_due_${b.id}", useUnmergedTree = true).assertTextContains("No due date in the message", substring = true)
-        waitFor("bill_setdate_${b.id}")
+        tap("bill_menu_${b.id}"); waitFor("bill_setdate_${b.id}") // Slice 160: in the row's ⋯ menu
     }
 
     // The text that reached an iPhone as a debit in To review (0.7.1). The phone number is invented.

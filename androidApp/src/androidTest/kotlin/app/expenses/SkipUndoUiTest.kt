@@ -108,7 +108,7 @@ class SkipUndoUiTest {
         runBlocking { Capture.ingest(container, Capture.SMS, "AX-HDFCBK-S", electricity, System.currentTimeMillis()) }
         val bill = runBlocking { container.write { ok -> ok.bills.list(BillStatus.FOUND).single().also { ok.bills.track(it.id) } } }!!
         launch(); compose.openMore(); tap("open_bills"); waitFor("bills_list")
-        tap("bill_remove_${bill.id}")
+        tap("bill_menu_${bill.id}"); tap("bill_remove_${bill.id}") // Slice 160: Remove is in the row's ⋯ menu
         compose.waitUntil(10_000) { hasWords("Skipped") }
         tapUndo()
         compose.waitUntil(10_000) { runBlocking { container.write { it.bills.get(bill.id)!!.status } } == BillStatus.TRACKED }

@@ -314,14 +314,33 @@ data class BillRowUi(
     val body: String, val status: String, val cardAccountId: String, val payFromId: String, val paidText: String = "",
     /** Set on a row that is a repeating item waiting for the person (kind [BILL_KIND_REPEATING]): the item and the day of the occurrence, for Post it and Skip. */
     val repeatItemId: String = "", val repeatDay: Long = 0,
+    /** The due date's day of the week and of the month ("Wed", "25") for the row's date block; empty with no date. */
+    val dueWeekday: String = "", val dueDayOfMonth: String = "",
+    /** Due within the week the page's headline counts, overdue included (the rule of Home's Bills card). */
+    val inWeek: Boolean = false,
+    /** The payment comes from this bill's own account ([fromName]): the one with its digits, the one remembered for its issuer, the repeating item's, or the person's only account. */
+    val accountKnown: Boolean = false, val fromName: String = "",
+    /** A card's credit limit and the whole percent of it used, when the person entered a limit. */
+    val limitText: String? = null, val usedPercent: Int? = null,
+    /** Paid since the 1st of this month ("Paid this month"). */
+    val paidThisMonth: Boolean = false,
+    /** Where it comes from: "from a text on 22 Nov" for a found bill, "repeats monthly" for a repeating item. */
+    val foundText: String = "",
 ) { val isRepeat get() = repeatItemId.isNotEmpty() }
 
 /** [BillRowUi.kind] of a repeating expense listed with the bills. */
 const val BILL_KIND_REPEATING = "REPEATING"
 
 
-/** The bills page: found in messages, being tracked (soonest first), and recently paid. */
-data class BillsUi(val found: List<BillRowUi> = emptyList(), val coming: List<BillRowUi> = emptyList(), val paid: List<BillRowUi> = emptyList(), val loaded: Boolean = false, /** How many bills an earlier version made from the confirmation of a payment: "Move to To review" is offered for them. */ val repairable: Int = 0)
+/**
+ * The bills page: found in messages, being tracked (soonest first; a bill paid while the page is open stays among them, struck through, until the page is left), and paid this month (with the
+ * latest few before it). [weekCount] and [weekTotal] are what falls due within the week, overdue included: the figures of Home's Bills card, so the two always agree.
+ */
+data class BillsUi(
+    val found: List<BillRowUi> = emptyList(), val coming: List<BillRowUi> = emptyList(), val paid: List<BillRowUi> = emptyList(), val loaded: Boolean = false,
+    /** How many bills an earlier version made from the confirmation of a payment: "Move to To review" is offered for them. */ val repairable: Int = 0,
+    val weekCount: Int = 0, val weekTotal: String = "",
+)
 
 /** One line of the home banner for bills. */
 data class BillPeekRow(val id: String, val title: String, val amountText: String, val dueIn: String, val isNew: Boolean, val overdue: Boolean)
@@ -2458,11 +2477,16 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         if (on) withStore { _bills.value = billsUi(it) } else {
             _bills.value = BillsUi()
             // an Undo offered on this page dies with it: kept, it came back with the page later and could take back (or delete) something the person had since moved on from
-            _billUndo.value = null; skippedBill = null; heldRepair = null; heldPayment = null
+            _billUndo.value = null; skippedBill = null; heldRepair = null; heldPayment = null; paidThisVisit = emptySet()
         }
     }
 
     private val billDay = DatePattern("EEE, d MMM")
+    private val billWeekday = DatePattern("EEE")
+    private val billShortDay = DatePattern("d MMM")
+
+    /** The 1st of [today]'s month, as the epoch millisecond it starts at here: "Paid this month" counts from it. */
+    private fun monthStartMillis(today: LocalDate): Long = LocalDate(today.year, today.month, 1).atStartOfDayIn(kotlinx.datetime.TimeZone.currentSystemDefault()).toEpochMilliseconds()
 
     private fun billRow(ok: AppContainer.Opened.Ok, b: app.expenses.core.storage.Bill, accounts: List<app.expenses.core.storage.db.Account>, today: LocalDate): BillRowUi {
         val currency = Currency(b.currency, currencyDigits[b.currency] ?: 2)
@@ -2475,24 +2499,51 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         val cards = accounts.filter { it.type == "CREDIT_CARD" && it.archived == 0L }
         val bank = accounts.firstOrNull { it.type == "BANK" && it.archived == 0L } ?: accounts.firstOrNull { it.archived == 0L }
         val isCard = b.kind == BillKind.CREDIT_CARD.name
+        val own = remembered?.takeIf { it.type != "CREDIT_CARD" }
+        val from = if (isCard) bank else own ?: bank
         return BillRowUi(
             b.id, b.title, b.kind, b.issuer, Money(b.amountMinor, currency).formatted(), Money(b.amountMinor, currency).toPlainString(),
             b.minDueMinor?.let { Money(it, currency).formatted() }, b.minDueMinor?.let { Money(it, currency).toPlainString() },
             due?.let { "Due ${billDay.format(it)}" } ?: "No due date in the message", dueIn, due?.epochDay(), days != null && days < 0, days != null && days in 0..3, b.autoDebit, b.accountLast4,
             b.body.orEmpty(), b.status.name,
             if (isCard) (remembered?.takeIf { it.type == "CREDIT_CARD" } ?: cards.singleOrNull())?.id.orEmpty() else "",
-            (if (isCard) bank else remembered?.takeIf { it.type != "CREDIT_CARD" } ?: bank)?.id.orEmpty(),
-            b.paidAt?.let { "Paid " + DatePattern("d MMM").format(it) }.orEmpty(),
+            from?.id.orEmpty(),
+            b.paidAt?.let { "Paid " + billShortDay.format(it) }.orEmpty(),
+            dueWeekday = due?.let { billWeekday.format(it) }.orEmpty(), dueDayOfMonth = due?.dayOfMonth?.toString().orEmpty(), inWeek = days != null && days < 8,
+            // the first bank account is only the dialog's starting point; the bill's own account is one tied to it, or the only one there is
+            accountKnown = !isCard && (own != null || accounts.count { it.type != "CREDIT_CARD" && it.archived == 0L } == 1), fromName = from?.name.orEmpty(),
+            paidThisMonth = b.paidAt?.let { it >= monthStartMillis(today) } == true,
+            foundText = "from a ${if (b.source == CaptureKeys.SMS) "text" else "message"} on ${billShortDay.format(b.receivedAt)}",
         )
     }
+
+    /** The bills paid while the page is open: they stay among the bills, struck through, until the page is left (owner decision 37). */
+    @Volatile private var paidThisVisit: Set<String> = emptySet()
 
     private fun billsUi(ok: AppContainer.Opened.Ok): BillsUi {
         ok.bills.reconcileWithEntries()
         val accounts = ok.db.schemaQueries.allAccounts().executeAsList()
         val today = todayLocal()
+        val zone = kotlinx.datetime.TimeZone.currentSystemDefault()
         fun rows(status: app.expenses.core.storage.BillStatus, limit: Long) = ok.bills.list(status, limit).map { billRow(ok, it, accounts, today) }
-        val coming = (rows(app.expenses.core.storage.BillStatus.TRACKED, 100) + cardDueRows(ok, accounts, today) + repeatingRows(ok, today)).sortedBy { it.dueEpochDay ?: Long.MAX_VALUE }
-        return BillsUi(rows(app.expenses.core.storage.BillStatus.FOUND, 50), coming, rows(app.expenses.core.storage.BillStatus.PAID, 5).sortedByDescending { it.id }, loaded = true, repairable = MessageIngest.repairableBills(ok).size)
+        // a card bill from a text shows its card's limit, as a card's own statement does (page open only: Home's banner never reads it)
+        fun withLimit(r: BillRowUi) = if (r.kind != BillKind.CREDIT_CARD.name || r.cardAccountId.isEmpty()) r else cardUse(ok, r.cardAccountId, today, zone, null).let { (limit, used) -> r.copy(limitText = limit, usedPercent = used) }
+        // paid this month, and the latest few before it (a bill paid on the 31st can still be put back on the 1st); bounded: a household pays a few bills a month
+        val paid = ok.bills.list(app.expenses.core.storage.BillStatus.PAID, 500).sortedByDescending { it.paidAt ?: 0L }.let { all ->
+            val start = monthStartMillis(today)
+            all.filterIndexed { i, b -> i < 5 || (b.paidAt ?: 0L) >= start }
+        }.map { billRow(ok, it, accounts, today) }
+        val struck = paid.filter { it.id in paidThisVisit }.map(::withLimit)
+        val coming = (rows(app.expenses.core.storage.BillStatus.TRACKED, 100).map(::withLimit) + cardDueRows(ok, accounts, today) + repeatingRows(ok, today, accounts) + struck).sortedBy { it.dueEpochDay ?: Long.MAX_VALUE }
+        val week = weekAhead(ok, today)
+        return BillsUi(rows(app.expenses.core.storage.BillStatus.FOUND, 50), coming, paid, loaded = true, repairable = MessageIngest.repairableBills(ok).size, weekCount = week.first, weekTotal = week.second)
+    }
+
+    /** A card's limit and the share of it used today ([summary] when it was read already), or nulls when the person entered no limit. */
+    private fun cardUse(ok: AppContainer.Opened.Ok, accountId: String, today: LocalDate, zone: kotlinx.datetime.TimeZone, summary: app.expenses.core.domain.CardSummary?): Pair<String?, Int?> {
+        val s = summary ?: ok.cards.summary(accountId, today, zone)
+        val limit = s?.limit ?: ok.cards.creditLimit(accountId) ?: return null to null
+        return Money(limit, inr).formatted() to s?.usedPercent
     }
 
     /** Prefix of the id of a credit card's statement shown among the bills although no message brought it (an imported statement, or entries typed in). */
@@ -2508,15 +2559,19 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         val bank = accounts.firstOrNull { it.type == "BANK" && it.archived == 0L } ?: accounts.firstOrNull { it.type != "CREDIT_CARD" && it.archived == 0L }
         return ok.cards.all().mapNotNull { terms ->
             val account = accounts.firstOrNull { it.id == terms.accountId && it.archived == 0L } ?: return@mapNotNull null
-            val st = ok.cards.standing(terms.accountId, today, zone)?.takeIf { it.remaining > 0 && it.cycle.dueDate < today.plusDays(45) } ?: return@mapNotNull null
+            val summary = ok.cards.summary(terms.accountId, today, zone)
+            val st = summary?.standing?.takeIf { it.remaining > 0 && it.cycle.dueDate < today.plusDays(45) } ?: return@mapNotNull null
             if (cardBills.any { kotlin.math.abs(it.toEpochDays() - st.cycle.dueDate.toEpochDays()) <= 2 }) return@mapNotNull null
             val days = st.cycle.dueDate.epochDay() - today.epochDay()
             val dueIn = when { days == 0L -> "today"; days == 1L -> "tomorrow"; days > 1 -> "in $days days"; days == -1L -> "1 day overdue"; else -> "${-days} days overdue" }
             val left = Money(st.remaining, inr)
+            val (limit, used) = cardUse(ok, account.id, today, zone, summary)
             BillRowUi(
                 CARD_DUE_PREFIX + account.id, account.name + " statement", BillKind.CREDIT_CARD.name, account.name, left.formatted(), left.toPlainString(),
                 st.minimumDue.takeIf { it > 0 && it < st.remaining }?.let { Money(it, inr).formatted() }, st.minimumDue.takeIf { it > 0 && it < st.remaining }?.let { Money(it, inr).toPlainString() },
                 "Due ${billDay.format(st.cycle.dueDate)}", dueIn, st.cycle.dueDate.epochDay(), days < 0, days in 0..3, false, null, "", "TRACKED", account.id, bank?.id.orEmpty(),
+                dueWeekday = billWeekday.format(st.cycle.dueDate), dueDayOfMonth = st.cycle.dueDate.dayOfMonth.toString(), inWeek = days < 8, fromName = bank?.name.orEmpty(),
+                limitText = limit, usedPercent = used,
             )
         }
     }
@@ -2531,15 +2586,21 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     private fun waitingRepeats(ok: AppContainer.Opened.Ok, today: LocalDate) =
         ok.recurring.unhandled(today.minusDays(14), today.plusDays(8)).filter { !it.item.auto && it.item.kind == app.expenses.core.domain.RecurringKind.EXPENSE }
 
-    /** A waiting repeating expense as a bill row with Post it and Skip; an item whose amount differs each time has no amount until posted. */
-    private fun repeatingRows(ok: AppContainer.Opened.Ok, today: LocalDate): List<BillRowUi> = waitingRepeats(ok, today).map { due ->
+    /** A waiting repeating expense as a bill row with Post it and Skip; an item whose amount differs each time has no amount until posted. Its account is the item's own. */
+    private fun repeatingRows(ok: AppContainer.Opened.Ok, today: LocalDate, accounts: List<app.expenses.core.storage.db.Account>): List<BillRowUi> = waitingRepeats(ok, today).map { due ->
         val days = due.date.epochDay() - today.epochDay()
         val dueIn = when { days == 0L -> "today"; days == 1L -> "tomorrow"; days > 1 -> "in $days days"; days == -1L -> "1 day overdue"; else -> "${-days} days overdue" }
         val amount = due.item.amount
+        val account = accounts.firstOrNull { it.id == due.item.account.value }
+        val s = due.item.schedule
+        val unit = when (s.unit) { RepeatUnit.DAY -> "day"; RepeatUnit.WEEK -> "week"; RepeatUnit.MONTH -> "month"; RepeatUnit.YEAR -> "year" }
+        val repeats = if (s.every == 1) "repeats " + when (s.unit) { RepeatUnit.DAY -> "daily"; RepeatUnit.WEEK -> "weekly"; RepeatUnit.MONTH -> "monthly"; RepeatUnit.YEAR -> "yearly" } else "repeats every ${s.every} ${unit}s"
         BillRowUi(
             REPEAT_DUE_PREFIX + due.item.id + "_" + due.date.epochDay(), due.item.name, BILL_KIND_REPEATING, due.item.name, amount?.formatted() ?: "Amount?", amount?.toPlainString().orEmpty(), null, null,
-            "Due ${billDay.format(due.date)}", dueIn, due.date.epochDay(), days < 0, days in 0..3, false, null, "", "TRACKED", "", "",
+            "Due ${billDay.format(due.date)}", dueIn, due.date.epochDay(), days < 0, days in 0..3, false, null, "", "TRACKED", "", account?.id.orEmpty(),
             repeatItemId = due.item.id, repeatDay = due.date.epochDay(),
+            dueWeekday = billWeekday.format(due.date), dueDayOfMonth = due.date.dayOfMonth.toString(), inWeek = days < 8,
+            accountKnown = account != null, fromName = account?.name.orEmpty(), foundText = repeats,
         )
     }
 
@@ -2705,6 +2766,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
                     if (entryId != null) b.body?.let { ok.origins.put(entryId, app.expenses.core.storage.OriginStore.kindOf(b.source, b.sender), b.sender, it, b.receivedAt) }
                     ok.bills.markPaid(id, entryId, nowMillis())
                     heldPayment = HeldPayment(b, entryId)
+                    paidThisVisit = paidThisVisit + id
                     billsChanged(ok) // no plain message: the Undo bar says it ("Marked X as paid · Undo"), so the page does not show two bars
                     _billUndo.value = ScreenUndo("$BILL_PAY_UNDO:$id", if (record) "Recorded ${b.title}" else "Marked ${b.title} as paid")
                     null

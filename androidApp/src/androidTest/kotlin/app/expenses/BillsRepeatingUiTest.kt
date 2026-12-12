@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
 
 /**
  * The Bills page lists what the Home banner counts: repeating expenses that wait for the person, with Post it and Skip. Written without a device to run on
- * (the integrator runs it): the tags are `bill_<id>`, `bill_pay_<id>` (Post it) and `bill_remove_<id>` (Skip) with the id `rec:<item id>_<epoch day>`.
+ * (the integrator runs it): the tags are `bill_<id>`, `bill_pay_<id>` (the tick: Post it) and `bill_remove_<id>` (Skip this time, in the ⋯ menu `bill_menu_<id>`) with the id `rec:<item id>_<epoch day>`.
  */
 @RunWith(AndroidJUnit4::class)
 class BillsRepeatingUiTest {
@@ -81,7 +81,8 @@ class BillsRepeatingUiTest {
         waitFor("bills_coming_title")
         assertTrue(!has("bills_empty"), "the page is not the empty one")
         assertEquals(1, rowsWithActions(), "as many rows as the banner counts")
-        assertTrue(has("bill_pay_$id") && has("bill_remove_$id"), "Post it and Skip")
+        assertTrue(has("bill_pay_$id"), "the tick posts it")
+        tap("bill_menu_$id"); waitFor("bill_remove_$id") // Slice 160: Skip this time is in the row's ⋯ menu
     }
 
     @Test
@@ -101,7 +102,7 @@ class BillsRepeatingUiTest {
         seed(item("rent", "Rent", 15_000))
         launch(); openBillsFromBanner()
         val id = rowId("rent")
-        tap("bill_remove_$id")
+        tap("bill_menu_$id"); tap("bill_remove_$id")
         gone("bill_$id"); waitFor("bills_empty")
         assertEquals(emptyList(), entries())
         assertEquals(0, runBlocking { container.write { it.recurring.unhandled(today.minusDays(14), today.plusDays(8)).size } })
