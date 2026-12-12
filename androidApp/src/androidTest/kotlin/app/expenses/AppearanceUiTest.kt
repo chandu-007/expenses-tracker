@@ -2,6 +2,7 @@ package app.expenses
 
 import android.content.Intent
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -81,6 +82,20 @@ class AppearanceUiTest {
         val data = db { it.backup.export() }
         assertEquals("teal", Appearances.decode(data.settings["appearance"]).accent.key)
     }
+
+    /** Slice 151 (board Appearance): the line under each control says what the choice does and follows it; the chosen accent's name is under the swatches. */
+    @Test
+    fun theHintUnderEachControlAndTheAccentNameFollowTheChoice() {
+        launch(); open()
+        compose.onNodeWithTag("theme_hint", useUnmergedTree = true).assertTextEquals("Follows your phone.")
+        compose.onNodeWithTag("theme_SYSTEM", useUnmergedTree = true).assertIsSelected()
+        tap("theme_DARK"); compose.waitUntil(10_000) { saved().mode == ThemeMode.DARK }
+        compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("theme_hint", useUnmergedTree = true).assertTextEquals("Always dark.") }.isSuccess }
+        compose.onNodeWithTag("density_hint", useUnmergedTree = true).assertTextEquals("Easier to tap and read.")
+        tap("density_COMPACT"); compose.waitUntil(10_000) { saved().density == Density.COMPACT }
+        compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("density_hint", useUnmergedTree = true).assertTextEquals("Fits more entries on a screen.") }.isSuccess }
+        compose.onNodeWithTag("accent_name", useUnmergedTree = true).assertTextEquals("Teal (default)")
+        tap("accent_plum"); compose.waitUntil(10_000) { saved().accent.key == "plum" }
+        compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("accent_name", useUnmergedTree = true).assertTextEquals("Plum") }.isSuccess }
+    }
 }
-
-

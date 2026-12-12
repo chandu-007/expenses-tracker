@@ -2,7 +2,7 @@ package app.expenses.core.domain
 
 import kotlin.math.pow
 
-enum class ThemeMode(val label: String) { SYSTEM("Follow the phone"), LIGHT("Light"), DARK("Dark") }
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 enum class Density(val label: String) { COMFORTABLE("Comfortable"), COMPACT("Compact") }
 
 /** An accent colour offered in settings, as 0xRRGGBB. */

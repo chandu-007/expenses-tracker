@@ -78,7 +78,7 @@ class UiS9ThemeTest {
         if (Build.VERSION.SDK_INT < 31) { assertFalse(has("accent_wallpaper"), "no wallpaper colour before Android 12"); return }
         tap("accent_wallpaper"); compose.waitUntil(10_000) { appearance()?.split(';')?.getOrNull(1) == "wallpaper" }
         waitFor("accent_wallpaper_line")
-        assertEquals("Wallpaper, chosen", node("accent_wallpaper").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString())
+        assertEquals("From your wallpaper, chosen", node("accent_wallpaper").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString())
         tap("accent_teal"); compose.waitUntil(10_000) { appearance()?.split(';')?.getOrNull(1) == "teal" }
         assertFalse(has("accent_wallpaper_line"))
     }
