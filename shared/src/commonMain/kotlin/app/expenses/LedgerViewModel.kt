@@ -34,6 +34,8 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.daysUntil
 import app.expenses.core.domain.BackupNudge
 import app.expenses.core.domain.UncategorisedNudge
+import app.expenses.core.domain.BillTick
+import app.expenses.core.domain.BillTickVisit
 import app.expenses.core.domain.ReviewItem
 import app.expenses.core.domain.ReviewSession
 import app.expenses.core.domain.Csv
@@ -322,6 +324,8 @@ data class BillRowUi(
     val accountKnown: Boolean = false, val fromName: String = "",
     /** A card's credit limit and the whole percent of it used, when the person entered a limit. */
     val limitText: String? = null, val usedPercent: Int? = null,
+    /** In the ledger's currency (a bill in another one can only be marked paid, not recorded). */
+    val inLedgerCurrency: Boolean = true,
     /** Paid since the 1st of this month ("Paid this month"). */
     val paidThisMonth: Boolean = false,
     /** Where it comes from: "from a text on 22 Nov" for a found bill, "repeats monthly" for a repeating item. */
@@ -2477,7 +2481,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         if (on) withStore { _bills.value = billsUi(it) } else {
             _bills.value = BillsUi()
             // an Undo offered on this page dies with it: kept, it came back with the page later and could take back (or delete) something the person had since moved on from
-            _billUndo.value = null; skippedBill = null; heldRepair = null; heldPayment = null; paidThisVisit = emptySet()
+            _billUndo.value = null; skippedBill = null; heldRepair = null; billVisit = BillTickVisit()
         }
     }
 
@@ -2512,13 +2516,11 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             dueWeekday = due?.let { billWeekday.format(it) }.orEmpty(), dueDayOfMonth = due?.dayOfMonth?.toString().orEmpty(), inWeek = days != null && days < 8,
             // the first bank account is only the dialog's starting point; the bill's own account is one tied to it, or the only one there is
             accountKnown = !isCard && (own != null || accounts.count { it.type != "CREDIT_CARD" && it.archived == 0L } == 1), fromName = from?.name.orEmpty(),
+            inLedgerCurrency = b.currency == BaseCurrency.current.code,
             paidThisMonth = b.paidAt?.let { it >= monthStartMillis(today) } == true,
             foundText = "from a ${if (b.source == CaptureKeys.SMS) "text" else "message"} on ${billShortDay.format(b.receivedAt)}",
         )
     }
-
-    /** The bills paid while the page is open: they stay among the bills, struck through, until the page is left (owner decision 37). */
-    @Volatile private var paidThisVisit: Set<String> = emptySet()
 
     private fun billsUi(ok: AppContainer.Opened.Ok): BillsUi {
         ok.bills.reconcileWithEntries()
@@ -2533,7 +2535,9 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             val start = monthStartMillis(today)
             all.filterIndexed { i, b -> i < 5 || (b.paidAt ?: 0L) >= start }
         }.map { billRow(ok, it, accounts, today) }
-        val struck = paid.filter { it.id in paidThisVisit }.map(::withLimit)
+        // what was paid on this visit stays among the bills, struck through, until the page is left (decision 37)
+        val visit = billVisit
+        val struck = paid.filter { visit.isPaid(it.id) }.map(::withLimit) + visit.held.values.mapNotNull { (it as? HeldTick.Posted)?.row }
         val coming = (rows(app.expenses.core.storage.BillStatus.TRACKED, 100).map(::withLimit) + cardDueRows(ok, accounts, today) + repeatingRows(ok, today, accounts) + struck).sortedBy { it.dueEpochDay ?: Long.MAX_VALUE }
         val week = weekAhead(ok, today)
         return BillsUi(rows(app.expenses.core.storage.BillStatus.FOUND, 50), coming, paid, loaded = true, repairable = MessageIngest.repairableBills(ok).size, weekCount = week.first, weekTotal = week.second)
@@ -2680,16 +2684,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             return
         }
         if (id.startsWith("$BILL_PAY_UNDO:")) {
-            val held = heldPayment?.takeIf { "$BILL_PAY_UNDO:${it.bill.id}" == id } ?: return
-            heldPayment = null
-            // takes back what "Mark paid" did: the entry it recorded (if it recorded one) goes, and the bill is as it was (found or tracked, with its words)
-            withStore { ok ->
-                ok.store.atomically {
-                    held.entryId?.let { EntryActions(ok).delete(it) }
-                    ok.bills.unpayTo(held.bill.id, held.bill.status, held.bill.body)
-                }
-                billsChanged(ok)
-            }
+            takeBackTick(id.removePrefix("$BILL_PAY_UNDO:"))
             return
         }
         val held = skippedBill?.takeIf { it.id == id } ?: return // taken now: see [undoDismissCapture]
@@ -2697,12 +2692,77 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     }
 
     fun billUndoGone(id: String) {
-        if (_billUndo.value?.id == id) { _billUndo.value = null; skippedBill = null; heldRepair = null; heldPayment = null }
+        // a payment of this visit stays one tap away on its tick until the page is left ([billVisit])
+        if (_billUndo.value?.id == id) { _billUndo.value = null; skippedBill = null; heldRepair = null }
     }
 
-    /** The bill a "Mark paid" has just paid, and the entry it recorded, held for the few seconds its Undo is offered. */
-    private class HeldPayment(val bill: app.expenses.core.storage.Bill, val entryId: String?)
-    private var heldPayment: HeldPayment? = null
+    /** What a payment made on the Bills page did, to take it back whole (Undo on the bar, or the second tap on its tick). */
+    private sealed class HeldTick {
+        /** A bill marked paid (by the tick or the dialog): the bill as it was, and the entry recorded (null: only marked). */
+        class Payment(val bill: app.expenses.core.storage.Bill, val entryId: String?) : HeldTick()
+        /** A repeating item's occurrence posted by its tick: the row as it is drawn struck through, and the occurrence. */
+        class Posted(val row: BillRowUi, val itemId: String, val day: Long) : HeldTick()
+    }
+
+    /** The payments of this visit to the Bills page (owner decisions 32 and 37): drawn struck through, and taken back whole by a second tap, until the page is left. */
+    @Volatile private var billVisit = BillTickVisit<HeldTick>()
+
+    /** Takes back what the payment of [id] on this visit did: the entry it recorded goes and the bill (or the repeating occurrence) is as it was. False when [id] was not paid on this visit. */
+    private fun takeBackTick(id: String): Boolean {
+        val (held, rest) = billVisit.takeBack(id) ?: return false
+        billVisit = rest
+        if (_billUndo.value?.id == "$BILL_PAY_UNDO:$id") _billUndo.value = null
+        withStore { ok ->
+            when (held) {
+                is HeldTick.Payment -> ok.store.atomically {
+                    held.entryId?.let { EntryActions(ok).delete(it) }
+                    ok.bills.unpayTo(held.bill.id, held.bill.status, held.bill.body)
+                }
+                is HeldTick.Posted -> ok.recurring.undo(held.itemId, kotlinx.datetime.LocalDate.fromEpochDays(held.day))
+            }
+            billsChanged(ok)
+        }
+        return true
+    }
+
+    /** The second tap on a filled tick ("Not paid after all"): a payment made on this visit is taken back whole; one from before is only set back to unpaid, as the paid list's button does. */
+    fun untickBill(id: String) { if (!takeBackTick(id)) unpayBill(id) }
+
+    /**
+     * The tick of a bill (decision 32): records the payment at once with the bill's own amount and account (the dialog's defaults), "Paid · added to your expenses" with Undo. Only when [BillTick.route]
+     * says so; the page sends anything else to the dialog, so a bill that changed meanwhile is told, not paid blind.
+     */
+    fun tickBill(id: String) {
+        viewModelScope.launch(BACKGROUND) {
+            val problem = try {
+                container.write { ok ->
+                    val b = ok.bills.get(id) ?: return@write "That bill is no longer here."
+                    val row = billRow(ok, b, ok.db.schemaQueries.allAccounts().executeAsList(), todayLocal())
+                    val route = BillTick.route(cardStatement = b.kind == BillKind.CREDIT_CARD.name, repeating = false, amountKnown = b.amountMinor > 0, accountKnown = row.accountKnown, ledgerCurrency = row.inLedgerCurrency)
+                    if (route != BillTick.Route.ONE_TAP) return@write "Open the bill to choose the amount and the account."
+                    payTracked(ok, b, row.payFromId, "", row.amountPlain, record = true, words = BillTick.PAID_WORDS)
+                }
+            } catch (e: Exception) { if (e is IllegalArgumentException) e.message ?: "Could not save that." else "Could not save that. Try again." }
+            if (problem != null) _state.update { (it as? UiState.Ready)?.copy(message = problem) ?: it }
+        }
+    }
+
+    /**
+     * The tick of a repeating item waiting on the Bills page: posts the occurrence (with [amount] when it differs each time), as Home's Post does, but held for this visit: it stays struck through,
+     * "Paid · added to your expenses" with Undo, and a second tap takes it back.
+     */
+    fun tickRepeat(itemId: String, epochDay: Long, amount: Money?) = withStore { ok ->
+        val today = todayLocal()
+        val row = repeatingRows(ok, today, ok.db.schemaQueries.allAccounts().executeAsList()).firstOrNull { it.repeatItemId == itemId && it.repeatDay == epochDay } ?: return@withStore
+        val item = ok.recurring.list().firstOrNull { it.id == itemId } ?: return@withStore
+        try { ok.recurring.post(itemId, kotlinx.datetime.LocalDate.fromEpochDays(epochDay), kotlinx.datetime.TimeZone.currentSystemDefault(), amount) } catch (e: IllegalArgumentException) {
+            _state.update { (it as? UiState.Ready)?.copy(message = e.message ?: "Could not post that.") ?: it }; return@withStore
+        } ?: return@withStore // posted or skipped meanwhile
+        val shown = (amount ?: item.amount)?.formatted() ?: row.amountText
+        billVisit = billVisit.paid(row.id, HeldTick.Posted(row.copy(status = "PAID", paidText = "Paid today", amountText = shown), itemId, epochDay))
+        billsChanged(ok)
+        _billUndo.value = ScreenUndo("$BILL_PAY_UNDO:${row.id}", BillTick.PAID_WORDS)
+    }
 
     /** What "Move to To review" moved, held for the few seconds its Undo is offered. */
     private var heldRepair: List<app.expenses.core.storage.BillRepairs.Moved>? = null
@@ -2729,7 +2789,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
 
     fun unpayBill(id: String) {
         // the bill was put back to unpaid by hand: the Undo of the earlier "Mark paid" would still delete the entry that payment recorded
-        if (heldPayment?.bill?.id == id) { heldPayment = null; if (_billUndo.value?.id?.startsWith("$BILL_PAY_UNDO:") == true) _billUndo.value = null }
+        if (billVisit.isPaid(id)) { billVisit = billVisit.forget(id); if (_billUndo.value?.id == "$BILL_PAY_UNDO:$id") _billUndo.value = null }
         withStore { ok -> ok.bills.unpay(id); billsChanged(ok, "Back in your bills") }
     }
 
@@ -2751,29 +2811,37 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
                         return@write null
                     }
                     val b = ok.bills.get(id) ?: return@write "That bill is no longer here."
-                    if (b.status == app.expenses.core.storage.BillStatus.PAID || b.status == app.expenses.core.storage.BillStatus.DISMISSED) return@write "That bill was already handled."
-                    var entryId: String? = null
-                    if (record) {
-                        if (b.currency != BaseCurrency.current.code) return@write "This bill is in ${b.currency}, but your ledger is in ${BaseCurrency.current.code}. Mark it paid without recording."
-                        val isCard = b.kind == BillKind.CREDIT_CARD.name && cardAccountId.isNotEmpty()
-                        val billsCategory = ok.categories.list().firstOrNull { it.parentId == null && !it.hidden && it.name.equals("Bills", ignoreCase = true) }?.id.orEmpty()
-                        val draft = if (isCard) EntryDraft(null, DraftKind.TRANSFER, amountText, "", emptyList(), payFromId, cardAccountId, b.title, nowMillis())
-                        else EntryDraft(null, DraftKind.EXPENSE, amountText, billsCategory, emptyList(), payFromId, "", b.title, nowMillis())
-                        // a bill paid is not spending on a trip: no Travel mode tag
-                        entryId = try { ok.store.atomically { EntryActions(ok).save(draft, tripTag = false) } } catch (e: IllegalArgumentException) { return@write e.message ?: "Could not record that. Try again." }
-                    }
-                    // the bill's words are cleared once it is paid, so an entry recorded from it keeps them first
-                    if (entryId != null) b.body?.let { ok.origins.put(entryId, app.expenses.core.storage.OriginStore.kindOf(b.source, b.sender), b.sender, it, b.receivedAt) }
-                    ok.bills.markPaid(id, entryId, nowMillis())
-                    heldPayment = HeldPayment(b, entryId)
-                    paidThisVisit = paidThisVisit + id
-                    billsChanged(ok) // no plain message: the Undo bar says it ("Marked X as paid · Undo"), so the page does not show two bars
-                    _billUndo.value = ScreenUndo("$BILL_PAY_UNDO:$id", if (record) "Recorded ${b.title}" else "Marked ${b.title} as paid")
-                    null
+                    payTracked(ok, b, payFromId, cardAccountId, amountText, record, words = null)
                 }
             } catch (e: Exception) { if (e is IllegalArgumentException) e.message ?: "Could not save that." else "Could not save that. Try again." }
             withContext(Dispatchers.Main) { onDone(problem) }
         }
+    }
+
+    /**
+     * Marks the bill [b] paid (the dialog, or the tick with its own amount and account) and, with [record], enters the payment; held for this visit so that Undo or a second tap takes it back whole.
+     * [words] is what the bar says (the tick's "Paid · added to your expenses"); null: the dialog's "Recorded X" / "Marked X as paid". Returns a problem to show, or null.
+     */
+    private fun payTracked(ok: AppContainer.Opened.Ok, b: app.expenses.core.storage.Bill, payFromId: String, cardAccountId: String, amountText: String, record: Boolean, words: String?): String? {
+        val id = b.id
+        if (b.status == app.expenses.core.storage.BillStatus.PAID || b.status == app.expenses.core.storage.BillStatus.DISMISSED) return "That bill was already handled."
+        var entryId: String? = null
+        if (record) {
+            if (b.currency != BaseCurrency.current.code) return "This bill is in ${b.currency}, but your ledger is in ${BaseCurrency.current.code}. Mark it paid without recording."
+            val isCard = b.kind == BillKind.CREDIT_CARD.name && cardAccountId.isNotEmpty()
+            val billsCategory = ok.categories.list().firstOrNull { it.parentId == null && !it.hidden && it.name.equals("Bills", ignoreCase = true) }?.id.orEmpty()
+            val draft = if (isCard) EntryDraft(null, DraftKind.TRANSFER, amountText, "", emptyList(), payFromId, cardAccountId, b.title, nowMillis())
+            else EntryDraft(null, DraftKind.EXPENSE, amountText, billsCategory, emptyList(), payFromId, "", b.title, nowMillis())
+            // a bill paid is not spending on a trip: no Travel mode tag
+            entryId = try { ok.store.atomically { EntryActions(ok).save(draft, tripTag = false) } } catch (e: IllegalArgumentException) { return e.message ?: "Could not record that. Try again." }
+        }
+        // the bill's words are cleared once it is paid, so an entry recorded from it keeps them first
+        if (entryId != null) b.body?.let { ok.origins.put(entryId, app.expenses.core.storage.OriginStore.kindOf(b.source, b.sender), b.sender, it, b.receivedAt) }
+        ok.bills.markPaid(id, entryId, nowMillis())
+        billVisit = billVisit.paid(id, HeldTick.Payment(b, entryId))
+        billsChanged(ok) // no plain message: the Undo bar says it ("Marked X as paid · Undo"), so the page does not show two bars
+        _billUndo.value = ScreenUndo("$BILL_PAY_UNDO:$id", words ?: if (record) "Recorded ${b.title}" else "Marked ${b.title} as paid")
+        return null
     }
 
     /**

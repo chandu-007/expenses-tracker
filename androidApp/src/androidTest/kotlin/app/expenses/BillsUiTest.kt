@@ -139,7 +139,7 @@ class BillsUiTest {
         val ids = bills(BillStatus.FOUND).associate { it.kind to it.id }
         openBills()
         tap("bill_add_${ids.getValue("ELECTRICITY")}"); tap("bill_add_${ids.getValue("CREDIT_CARD")}")
-        tap("bill_pay_${ids.getValue("ELECTRICITY")}"); waitFor("bill_pay_amount"); tap("bill_pay_ok"); gone("bill_pay_ok")
+        tap("bill_tick_${ids.getValue("ELECTRICITY")}"); waitFor("bill_pay_amount"); tap("bill_pay_ok"); gone("bill_pay_ok") // Slice 161: no account of its own (Bank or Cash?), so the tick opens the dialog
         val e = entries().single()
         assertEquals("EXPENSE", e.kind); assertEquals(184_250L, e.amount_minor); assertEquals("Bills", e.category_id ?: runBlocking { container.write { ok -> ok.db.schemaQueries.splitsOf(e.id).executeAsList().single().category_id } })
         tap("bill_pay_${ids.getValue("CREDIT_CARD")}"); waitFor("bill_pay_record"); tap("bill_pay_record"); tap("bill_pay_ok"); gone("bill_pay_ok")
@@ -244,7 +244,7 @@ class BillsUiTest {
         compose.waitUntil(10_000) { live() }
         compose.waitUntil(10_000) { status() == BillStatus.PAID } // undo brings the payment back, and with it the bill's paid state
         runBlocking { container.write { it.store.delete(EntryId("pay")) } } // deleted with nothing to undo it
-        openBills(); tap("bill_pay_$id")
+        openBills(); tap("bill_tick_$id") // listed unpaid, with its tick (Slice 161)
         assertEquals(BillStatus.TRACKED, status())
     }
 

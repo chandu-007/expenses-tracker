@@ -2,6 +2,7 @@ package app.expenses
 
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -121,14 +122,14 @@ class UiS160BillsTest {
         val power = seed()
         val title = bills(BillStatus.TRACKED).single().title
         launch(); openBills()
-        tap("bill_pay_$power"); waitFor("bill_pay_amount"); tap("bill_pay_ok"); gone("bill_pay_ok")
+        tap("bill_tick_$power"); waitFor("bill_pay_amount"); tap("bill_pay_ok"); gone("bill_pay_ok") // no account of its own: the tick opens the dialog (Slice 161)
         // still in its place: struck through, its tick filled; the tick now takes it back ("Not paid after all")
-        waitFor("bill_unpay_$power"); waitFor("bill_$power")
+        compose.waitUntil(10_000) { has("bill_tick_$power") && compose.onNodeWithTag("bill_tick_$power", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState) == androidx.compose.ui.state.ToggleableState.On }
         assertEquals("Paid this month: $title", textOf("bills_paid_title"))
         assertFalse(has("bills_paid_all"), "the only paid bill is the one struck through above: nothing to unfold")
         tap("bills_back"); gone("bills_list")
         openBills()
-        waitFor("bills_paid_title"); assertFalse(has("bill_unpay_$power"), "back on the page, it is no longer among the bills due")
+        waitFor("bills_paid_title"); assertFalse(has("bill_tick_$power"), "back on the page, it is no longer among the bills due")
         tap("bills_paid_all"); tap("bill_unpay_$power")
         compose.waitUntil(10_000) { bills(BillStatus.TRACKED).any { it.id == power } }
     }

@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import app.expenses.AccountUi
 import app.expenses.BillRowUi
 import app.expenses.BillsUi
+import app.expenses.core.domain.BillTick
 import app.expenses.core.domain.DesignTokens
 import app.expenses.core.domain.Money
 import app.expenses.core.domain.wholeAmounts
@@ -92,12 +93,14 @@ fun BillsScreen(
     onSetUpCapture: (() -> Unit)? = null,
     /** "Move to To review": bills an earlier version made from the confirmation of a payment leave Bills and wait in To review as bill payments (the person's tap; Undo on the bar). */
     onRepair: () -> Unit = {},
+    /** The tick's one tap (decision 32): records a bill's payment with its own amount and account; only for a bill [BillTick.route] sends there. */
+    onTick: (String) -> Unit = {},
+    /** The second tap on a filled tick: a payment made on this visit is taken back whole, an earlier one is set back to unpaid. */
+    onUntick: (String) -> Unit = onUnpay,
 ) {
     val undoHost = rememberUndoSnackbar(undo, onUndo, onUndoGone)
     var askingFor by remember { mutableStateOf<BillRowUi?>(null) }
     askingFor?.let { r -> AmountDialog("Amount for ${r.title}", onConfirm = { onPostRepeat(r.repeatItemId, r.repeatDay, it); askingFor = null }, onDismiss = { askingFor = null }) }
-    // a waiting repeating item: the tick posts the occurrence as Home does (asking the amount when it differs each time), Skip drops it for good
-    val postIt: (BillRowUi) -> Unit = { r -> if (r.amountPlain.isEmpty()) askingFor = r else onPostRepeat(r.repeatItemId, r.repeatDay, null) }
     var paying by rememberSaveable { mutableStateOf<String?>(null) }
     var dating by rememberSaveable { mutableStateOf<String?>(null) }
     var paidOpen by rememberSaveable { mutableStateOf(false) }
@@ -114,8 +117,16 @@ fun BillsScreen(
         ) { DatePicker(state = state) }
     }
     val actions = RowActions(
-        onTick = { r -> if (r.isRepeat) postIt(r) else paying = r.id },
-        onUnpay = onUnpay, onSkip = onSkip, onSetDate = { dating = it },
+        // the tick (decision 32): at once when the amount and the account are the bill's own, else what asks (the dialog, or the amount of a repeating item that differs each time)
+        onTick = { r ->
+            when (BillTick.route(cardStatement = r.kind == CARD_KIND, repeating = r.isRepeat, amountKnown = r.amountPlain.isNotEmpty() && r.amountPlain.toDoubleOrNull() != 0.0, accountKnown = r.accountKnown, ledgerCurrency = r.inLedgerCurrency)) {
+                BillTick.Route.ONE_TAP -> if (r.isRepeat) onPostRepeat(r.repeatItemId, r.repeatDay, null) else onTick(r.id)
+                BillTick.Route.ASK_AMOUNT -> askingFor = r
+                BillTick.Route.DIALOG -> if (r.isRepeat) askingFor = r else paying = r.id
+            }
+        },
+        onDialog = { r -> if (r.isRepeat) askingFor = r else paying = r.id },
+        onUnpay = onUntick, onSkip = onSkip, onSetDate = { dating = it },
         onSkipRepeat = { r -> onSkipRepeat(r.repeatItemId, r.repeatDay) },
         flourish = { id -> baselinePaid != null && id !in baselinePaid },
     )
@@ -181,7 +192,7 @@ private const val CARD_KIND = "CREDIT_CARD"
 
 /** What a row can ask the page to do. */
 private class RowActions(
-    val onTick: (BillRowUi) -> Unit, val onUnpay: (String) -> Unit, val onSkip: (String) -> Unit, val onSetDate: (String) -> Unit, val onSkipRepeat: (BillRowUi) -> Unit,
+    val onTick: (BillRowUi) -> Unit, val onDialog: (BillRowUi) -> Unit, val onUnpay: (String) -> Unit, val onSkip: (String) -> Unit, val onSetDate: (String) -> Unit, val onSkipRepeat: (BillRowUi) -> Unit,
     /** Whether a paid bill became paid while the page is open (its tick is drawn once). */
     val flourish: (String) -> Boolean,
 )
@@ -244,10 +255,12 @@ private fun DueRow(b: BillRowUi, pos: CardPos, actions: RowActions, modifier: Mo
                 }
             }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (paid) Tick(b, paid = true, flourish = actions.flourish(b.id), tag = "bill_unpay_${b.id}") { actions.onUnpay(b.id) }
-                    else Tick(b, paid = false, flourish = false, tag = "bill_pay_${b.id}") { actions.onTick(b) }
+                    // one tag for both states (decision 32): the tick marks paid, and a second tap is "Not paid after all"
+                    Tick(b, paid = paid, flourish = paid && actions.flourish(b.id), tag = "bill_tick_${b.id}") { if (paid) actions.onUnpay(b.id) else actions.onTick(b) }
                     RowMenu(b, buildList {
                         if (paid) return@buildList
+                        // the dialog's way in keeps its tag: another amount, another account, or only marking it
+                        add(MenuEntry(if (b.isRepeat) "Post another amount" else "Change amount or account", "bill_pay_${b.id}") { actions.onDialog(b) })
                         if (b.isRepeat) add(MenuEntry("Skip this time", "bill_remove_${b.id}") { actions.onSkipRepeat(b) })
                         else {
                             if (b.dueEpochDay == null || b.overdue) add(MenuEntry(if (b.dueEpochDay == null) "Set the due date" else "Change the due date", "bill_setdate_${b.id}") { actions.onSetDate(b.id) })

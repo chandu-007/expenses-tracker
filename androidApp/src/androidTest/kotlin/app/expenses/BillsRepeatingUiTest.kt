@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
 
 /**
  * The Bills page lists what the Home banner counts: repeating expenses that wait for the person, with Post it and Skip. Written without a device to run on
- * (the integrator runs it): the tags are `bill_<id>`, `bill_pay_<id>` (the tick: Post it) and `bill_remove_<id>` (Skip this time, in the ⋯ menu `bill_menu_<id>`) with the id `rec:<item id>_<epoch day>`.
+ * (the integrator runs it): the tags are `bill_<id>`, `bill_tick_<id>` (the tick: Post it; `bill_pay_<id>` is "Post another amount" in the ⋯ menu) and `bill_remove_<id>` (Skip this time, in the ⋯ menu `bill_menu_<id>`) with the id `rec:<item id>_<epoch day>`.
  */
 @RunWith(AndroidJUnit4::class)
 class BillsRepeatingUiTest {
@@ -63,8 +63,9 @@ class BillsRepeatingUiTest {
     private fun tap(tag: String) { compose.waitUntil(10_000) { reveal(tag); has(tag) }; compose.onNodeWithTag(tag, useUnmergedTree = true).performClick() }
     private fun textOf(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") { it.text }
     private fun openBillsFromBanner() { waitFor("bills_banner"); tap("bills_banner"); waitFor("bills_list") }
-    /** How many Coming up rows have their action buttons: every row that is not paid has exactly one `bill_pay_<id>`. */
-    private fun rowsWithActions() = compose.onAllNodes(SemanticsMatcher("a bill's action button") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.let { it.startsWith("bill_pay_") && it != "bill_pay_amount" && it != "bill_pay_record" } == true }, useUnmergedTree = true).fetchSemanticsNodes().size
+    /** How many rows have their tick: every row due has exactly one `bill_tick_<id>` (Slice 161; it was the `bill_pay_<id>` button). */
+    private fun rowsWithActions() = compose.onAllNodes(SemanticsMatcher("a bill's tick") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith("bill_tick_") == true }, useUnmergedTree = true).fetchSemanticsNodes().size
+    private fun ticked(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState) == androidx.compose.ui.state.ToggleableState.On
 
     @Test
     fun aBannerThatCountsOnlyRentLandsOnAPageThatListsRentAndTheCountsAgree() {
@@ -81,7 +82,7 @@ class BillsRepeatingUiTest {
         waitFor("bills_coming_title")
         assertTrue(!has("bills_empty"), "the page is not the empty one")
         assertEquals(1, rowsWithActions(), "as many rows as the banner counts")
-        assertTrue(has("bill_pay_$id"), "the tick posts it")
+        assertTrue(has("bill_tick_$id"), "the tick posts it")
         tap("bill_menu_$id"); waitFor("bill_remove_$id") // Slice 160: Skip this time is in the row's ⋯ menu
     }
 
@@ -90,10 +91,12 @@ class BillsRepeatingUiTest {
         seed(item("rent", "Rent", 15_000))
         launch(); openBillsFromBanner()
         val id = rowId("rent")
-        tap("bill_pay_$id")
-        gone("bill_$id"); waitFor("bills_empty")
+        tap("bill_tick_$id")
+        compose.waitUntil(10_000) { entries().size == 1 }
         val e = entries().single()
         assertEquals("rec:rent:${today.toEpochDays()}", e.id); assertEquals("EXPENSE", e.kind); assertEquals(1_500_000L, e.amount_minor)
+        // Slice 161: posted at once and still in its place, struck through with its tick filled, until the page is left
+        compose.waitUntil(10_000) { has("bill_tick_$id") && ticked("bill_tick_$id") }
         tap("bills_back"); gone("bills_banner")
     }
 
@@ -115,11 +118,13 @@ class BillsRepeatingUiTest {
         val id = rowId("power")
         waitFor("bill_$id")
         compose.onNodeWithTag("bill_amount_$id", useUnmergedTree = true).assertTextContains("Amount?", substring = true)
-        tap("bill_pay_$id"); waitFor("due_amount")
+        tap("bill_tick_$id"); waitFor("due_amount")
         compose.onNodeWithTag("due_amount", useUnmergedTree = true).performTextInput("480")
         tap("due_amount_ok")
-        gone("bill_$id")
+        compose.waitUntil(10_000) { entries().size == 1 }
         assertEquals(48_000L, entries().single().amount_minor)
+        compose.waitUntil(10_000) { ticked("bill_tick_$id") }
+        compose.onNodeWithTag("bill_amount_$id", useUnmergedTree = true).assertTextContains("₹480.00", substring = true)
     }
 
     @Test
