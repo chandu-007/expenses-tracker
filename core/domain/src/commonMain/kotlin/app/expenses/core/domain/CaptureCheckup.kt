@@ -88,7 +88,7 @@ enum class CheckLevel {
     /** Fine as it is. */
     GOOD,
 
-    /** Something to fix: counted in "N things need attention". */
+    /** Something to fix: counted in "N things to fix". */
     ATTENTION,
 
     /** Something to read; nothing is broken. */
@@ -133,7 +133,7 @@ object CaptureCheckup {
     fun headline(rows: List<CheckRow>): CheckupHeadline {
         val attention = rows.count { it.level == CheckLevel.ATTENTION }
         val notes = rows.count { it.level == CheckLevel.NOTE }
-        val text = when (attention) { 0 -> "Everything looks fine"; 1 -> "1 thing needs attention"; else -> "$attention things need attention" }
+        val text = when (attention) { 0 -> "Everything looks fine"; 1 -> "1 thing to fix"; else -> "$attention things to fix" }
         return CheckupHeadline(text, attention, notes)
     }
 

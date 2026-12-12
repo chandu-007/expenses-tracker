@@ -91,7 +91,7 @@ class CaptureCheckupUiTest {
         openCheckup()
         assertEquals("Fix this", level("sms")); assertEquals("Reading bank texts is not allowed", textOf("capture_checkup_title_sms"))
         assertTrue(has("capture_checkup_action_sms_ALLOW_TEXTS") && has("capture_checkup_action_sms_OPEN_APP_SETTINGS"))
-        assertTrue(headline().endsWith("need attention") || headline().endsWith("needs attention"), headline())
+        assertTrue(headline().endsWith("to fix"), headline())
         // allowed by Android, but the switch is off: one tap turns it on
         hook(sms = true)
         waitText("capture_checkup_title_sms", "Reading bank texts is switched off")
@@ -191,7 +191,10 @@ class CaptureCheckupUiTest {
         hook(sms = true)
         openCheckup()
         val before = stored()
-        compose.onNodeWithTag("capture_checkup_sender", useUnmergedTree = true).performScrollTo().performTextInput("AX-HDFCBK-S")
+        // the long words sit behind "How?" and the sender is folded until asked for (Slice 158, owner decisions 2 and 30)
+        assertFalse(has("capture_checkup_check_intro")); tap("capture_checkup_check_how"); waitFor("capture_checkup_check_intro"); tap("capture_checkup_check_how_ok"); gone("capture_checkup_check_intro")
+        assertFalse(has("capture_checkup_sender"), "the sender field is folded")
+        tap("capture_checkup_sender_open"); compose.onNodeWithTag("capture_checkup_sender", useUnmergedTree = true).performScrollTo().performTextInput("AX-HDFCBK-S")
         compose.onNodeWithTag("capture_checkup_message", useUnmergedTree = true).performScrollTo().performTextInput(payment)
         tap("capture_checkup_check")
         waitFor("capture_checkup_result")
@@ -229,7 +232,7 @@ class CaptureCheckupUiTest {
     fun aSenderNameOnNoListIsSkippedUnreadAndTheCheckOffersToTrustItShowingWhatItWouldBe() {
         hook(sms = true)
         openCheckup()
-        compose.onNodeWithTag("capture_checkup_sender", useUnmergedTree = true).performScrollTo().performTextInput("AX-SHOPXX-S")
+        tap("capture_checkup_sender_open"); compose.onNodeWithTag("capture_checkup_sender", useUnmergedTree = true).performScrollTo().performTextInput("AX-SHOPXX-S")
         compose.onNodeWithTag("capture_checkup_message", useUnmergedTree = true).performScrollTo().performTextInput(payment)
         tap("capture_checkup_check"); waitFor("capture_checkup_result")
         assertEquals("The app would ignore this text", textOf("capture_checkup_result_headline"))
@@ -243,7 +246,7 @@ class CaptureCheckupUiTest {
         compose.waitUntil(10_000) { setting("capture_extra_roots") == "SHOPXX" }
         // a phone number is a person: no offer
         tap("capture_checkup_clear")
-        compose.onNodeWithTag("capture_checkup_sender", useUnmergedTree = true).performScrollTo().performTextInput("+919876543210")
+        tap("capture_checkup_sender_open"); compose.onNodeWithTag("capture_checkup_sender", useUnmergedTree = true).performScrollTo().performTextInput("+919876543210")
         compose.onNodeWithTag("capture_checkup_message", useUnmergedTree = true).performScrollTo().performTextInput(payment)
         tap("capture_checkup_check"); waitFor("capture_checkup_result")
         assertTrue(textOf("capture_checkup_result_explain").contains("phone number")); assertFalse(has("capture_checkup_result_trust"))

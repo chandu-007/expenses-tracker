@@ -320,7 +320,7 @@ class AccessibilityUiTest {
             launch(); compose.openMore(); tap("more_capture_checkup"); waitFor("capture_checkup_headline")
             check("Capture checkup", "capture_checkup_headline")
             compose.onNodeWithTag("capture_checkup_message", useUnmergedTree = true).performScrollTo().performTextInput("Rs.1,250.00 debited from A/c XX1234 on 05-10-26 to VPA shop@okhdfc (UPI Ref 628374659283).")
-            compose.onNodeWithTag("capture_checkup_sender", useUnmergedTree = true).performScrollTo().performTextInput("AX-HDFCBK-S")
+            tap("capture_checkup_sender_open"); compose.onNodeWithTag("capture_checkup_sender", useUnmergedTree = true).performScrollTo().performTextInput("AX-HDFCBK-S")
             tap("capture_checkup_check"); waitFor("capture_checkup_result")
             check("Capture checkup with a result", "capture_checkup_result")
             tap("capture_checkup_back"); waitFor("more_page")

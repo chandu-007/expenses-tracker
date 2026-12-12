@@ -159,8 +159,8 @@ class CaptureCheckupTest {
         fun row(level: CheckLevel) = CheckRow("x", level, "t", "d")
         assertEquals("Everything looks fine", CaptureCheckup.headline(listOf(row(CheckLevel.GOOD), row(CheckLevel.NOTE))).text)
         assertEquals(1, CaptureCheckup.headline(listOf(row(CheckLevel.GOOD), row(CheckLevel.NOTE))).notes)
-        assertEquals("1 thing needs attention", CaptureCheckup.headline(listOf(row(CheckLevel.ATTENTION), row(CheckLevel.GOOD))).text)
-        assertEquals("3 things need attention", CaptureCheckup.headline(List(3) { row(CheckLevel.ATTENTION) } + row(CheckLevel.NOTE)).text)
+        assertEquals("1 thing to fix", CaptureCheckup.headline(listOf(row(CheckLevel.ATTENTION), row(CheckLevel.GOOD))).text)
+        assertEquals("3 things to fix", CaptureCheckup.headline(List(3) { row(CheckLevel.ATTENTION) } + row(CheckLevel.NOTE)).text)
         assertEquals(listOf("OK", "Fix this", "Note"), CheckLevel.entries.map { CaptureCheckup.levelWord(it) })
     }
 
