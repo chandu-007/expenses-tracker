@@ -1,19 +1,24 @@
 package app.expenses.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Label
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,11 +34,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.expenses.CategoriseSuggestionUi
 import app.expenses.CategoriseUi
 import app.expenses.CategoryUi
 import app.expenses.ScreenUndo
 import app.expenses.core.domain.UncategorisedNudge
+import app.expenses.core.domain.wholeAmounts
 
 /**
  * The calm card on Home: how many expenses have no category, a Review button and the close ("Not now", quiet for a week). It holds a count and no amounts, so Hide amounts has nothing to hide in it.
@@ -49,66 +69,134 @@ fun CategoriseNudgeCard(count: Int, onReview: () -> Unit, onNotNow: () -> Unit) 
 }
 
 /**
- * Expenses with no category, one at a time: the expense, what the app would suggest (with where that comes from; a guess is marked and is only ever a button, never applied), the first few
- * categories and "More", and Skip. A choice saves the expense and the app learns from it, like an edit of a captured entry; "N left" counts down; the end says what was filed and what was skipped.
- * The bar below offers Undo for the last choice.
+ * Fill in missing categories (board Categorise, Slice 162): "No category" with "1 of 4" at the right; the expense centred in a card (who, the amount in the figure face, the day and the account);
+ * "Where does it go?" with six tiles, two to a row (one from 150% text), the suggestion first ("Suggested", or "Guess" when it rests on no choice of the person's; where it comes from is in the tile's
+ * spoken words), then the most used; "All categories ›" for the rest. When the payee has earlier expenses waiting in this pass, "Also file N earlier X expenses" is on: one tap files them all, in one
+ * step, and the one Undo of the bar takes them all back (decision 38). Skip leaves it as it is. The end says that every expense has a category, or what was filed and what was left.
  */
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoriseScreen(
     state: CategoriseUi?, categories: List<CategoryUi>,
-    onChoose: (String) -> Unit, onSkip: () -> Unit, onBack: () -> Unit,
+    onChoose: (categoryId: String, alsoEarlier: Boolean) -> Unit, onSkip: () -> Unit, onBack: () -> Unit,
     undo: ScreenUndo? = state?.undo, onUndo: (String) -> Unit = {}, onUndoGone: (String) -> Unit = {},
 ) {
     val undoHost = rememberUndoSnackbar(undo, onUndo, onUndoGone)
     var picking by rememberSaveable { mutableStateOf(false) }
-    Scaffold(topBar = { ScreenHeader("Categorise", onBack, "categorise_back") }, snackbarHost = { SnackbarHost(undoHost) }) { pad ->
+    val s = state
+    val item = s?.current?.takeIf { !s.done }
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Scaffold(
+        topBar = {
+            ScreenHeader("No category", onBack, "categorise_back", actions = {
+                if (s != null && item != null) {
+                    val total = s.left + s.filed + s.skipped
+                    val at = s.filed + s.skipped + 1
+                    Text(
+                        "$at of $total", style = MaterialTheme.typography.titleSmall, color = quiet,
+                        modifier = Modifier.padding(end = 16.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "Expense $at of $total" }.testTag("categorise_left"),
+                    )
+                }
+            })
+        },
+        bottomBar = {
+            if (item != null) Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Skipped ones stay as they are.", style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = onSkip, modifier = Modifier.heightIn(min = 48.dp).testTag("categorise_skip")) { Text("Skip") }
+            }
+        },
+        snackbarHost = { SnackbarHost(undoHost) },
+    ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("categorise_screen"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            val s = state
             when {
                 s == null -> Text("Looking for expenses with no category...", style = MaterialTheme.typography.bodyMedium)
-                s.done -> Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag("categorise_done")) {
+                s.done || item == null -> Column(Modifier.fillMaxWidth().padding(top = 24.dp).testTag("categorise_done"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (s.filed > 0) SuccessCheck(size = 40.dp)
-                    Text(if (s.filed == 0 && s.skipped == 0) "Every expense has a category." else "All done.", style = MaterialTheme.typography.titleLarge)
+                    // decision 41: nothing left behind, the board's words; else what was filed and what was left as it was
+                    val clean = s.skipped == 0
+                    Text(if (clean) "Every expense has a category" else "All done", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.testTag("categorise_done_title"))
                     Text(
-                        (if (s.filed > 0) "Filed ${s.filed} ${if (s.filed == 1) "expense" else "expenses"}." else "") + (if (s.skipped > 0) " Left ${s.skipped} as they were." else ""),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("categorise_done_text"),
+                        if (clean) "Reports and budgets now add up." else "Filed ${s.filed} · Left ${s.skipped} as they were",
+                        style = MaterialTheme.typography.bodyMedium, color = quiet, textAlign = TextAlign.Center, modifier = Modifier.testTag("categorise_done_text"),
                     )
-                    Button(onClick = onBack, modifier = Modifier.testTag("categorise_finish")) { Text("Done") }
+                    Button(onClick = onBack, modifier = Modifier.padding(top = 8.dp).testTag("categorise_finish")) { Text("Done") }
                 }
                 else -> {
-                    val item = s.current!!
-                    ReviewProgress(s.left, s.left + s.filed + s.skipped, wordsTag = "categorise_left") // the words keep the tag the old "N left" had
                     Column(
-                        Modifier.fillMaxWidth().standardCard().padding(16.dp).testTag("categorise_item_${item.id}"),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        Modifier.fillMaxWidth().standardCard().padding(horizontal = 16.dp, vertical = 20.dp).testTag("categorise_item_${item.id}"),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(item.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("categorise_title"))
-                        Text(item.amountText, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.testTag("categorise_amount"))
-                        Text(item.dateText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(item.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("categorise_title"))
+                        val exact = privately(item.amountText)
+                        MoneyText(item.amountText.wholeAmounts(), Modifier.testTag("categorise_amount").clearAndSetSemantics { text = AnnotatedString(exact) })
+                        Text(listOf(item.dateText, item.accountName).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = quiet, textAlign = TextAlign.Center)
                     }
-                    if (item.suggestions.isNotEmpty()) {
-                        Text(if (item.suggestions.first().sure) "Suggested" else "A guess: please check it", style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("categorise_suggested_label"))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item.suggestions.forEach { sg ->
-                                FilterChip(selected = false, onClick = { onChoose(sg.categoryId) }, label = { Text(sg.name + if (sg === item.suggestions.first()) " (${sg.why})" else "") }, modifier = Modifier.testTag("categorise_suggest_${sg.categoryId}"))
+                    var also by rememberSaveable(item.id) { mutableStateOf(true) }
+                    Text("Where does it go?", style = MaterialTheme.typography.labelLarge, color = quiet, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                    val offered = offeredCategories(categories, income = false)
+                    val suggested = item.suggestions.filter { sg -> offered.any { it.id == sg.categoryId } }
+                    val rest = offered.filter { c -> suggested.none { it.categoryId == c.id } }.sortedByDescending { it.uses }
+                    val tiles: List<Pair<CategoryUi, CategoriseSuggestionUi?>> =
+                        (suggested.mapNotNull { sg -> offered.firstOrNull { it.id == sg.categoryId }?.let { it to sg } } + rest.map { it to null }).take(CATEGORISE_TILES)
+                    val columns = if (isLargeText()) 1 else 2
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        tiles.chunked(columns).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { (c, sg) ->
+                                    CategoryChoiceTile(c, displayName(categories, c), sg, first = sg != null && sg === suggested.firstOrNull(), Modifier.weight(1f)) { onChoose(c.id, also && item.alsoCount > 0) }
+                                }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }
-                    val offered = offeredCategories(categories, income = false).filter { c -> item.suggestions.none { it.categoryId == c.id } }
-                    Text("Or choose", style = MaterialTheme.typography.labelMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        offered.take(CATEGORISE_CHIPS).forEach { c -> AssistChip(onClick = { onChoose(c.id) }, label = { Text(c.name) }, modifier = Modifier.testTag("categorise_chip_${c.id}")) }
-                        if (offered.size > CATEGORISE_CHIPS) AssistChip(onClick = { picking = true }, label = { Text("More (${offered.size - CATEGORISE_CHIPS})") }, modifier = Modifier.testTag("categorise_more"))
+                    if (offered.size > tiles.size) TextButton(onClick = { picking = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("categorise_more")) { Text("All categories ›") }
+                    if (picking) CategoryPickerDialog(offered, "", onPick = { id -> picking = false; onChoose(id, also && item.alsoCount > 0) }, onClose = { picking = false })
+                    // decision 38: on by default; counted from this pass (the same payee), never for a person (the app learns from every choice already)
+                    if (item.alsoCount > 0) Row(
+                        Modifier.fillMaxWidth().clip(Radius.S).toggleable(value = also, role = Role.Checkbox, onValueChange = { also = it }).heightIn(min = 48.dp).padding(end = 8.dp).testTag("categorise_also"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = also, onCheckedChange = null, modifier = Modifier.padding(horizontal = 12.dp))
+                        Text(
+                            "Also file ${item.alsoCount} earlier ${item.alsoLabel} ${if (item.alsoCount == 1) "expense" else "expenses"}",
+                            style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("categorise_also_text"),
+                        )
                     }
-                    if (picking) CategoryPickerDialog(offered, "", onPick = { id -> picking = false; onChoose(id) }, onClose = { picking = false })
-                    OutlinedButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().testTag("categorise_skip")) { Text("Skip") }
-                    Text("Skipped ones stay as they are. Nothing is filed until you choose.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
 }
 
-/** How many categories show as chips under a shown expense; the rest are behind "More". */
-private const val CATEGORISE_CHIPS = 8
+/**
+ * A category tile (board): the colour dot and the name; the suggestion in the accent's soft fill with "Suggested" (or "Guess" when it rests on no choice of the person's). One button for a screen
+ * reader, "Shopping, suggested: you filed it here before": the suggestion's reason lives in the spoken words (decision 39). The suggestion carries `categorise_suggest_<id>`, any other `categorise_chip_<id>`.
+ */
+@Composable
+private fun CategoryChoiceTile(c: CategoryUi, name: String, suggestion: CategoriseSuggestionUi?, first: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val badge = if (suggestion == null || !first) null else if (suggestion.sure) "Suggested" else "Guess"
+    val said = when {
+        suggestion == null -> name
+        badge != null -> "$name, ${badge.lowercase()}: ${suggestion.why}"
+        else -> "$name: ${suggestion.why}"
+    }
+    Row(
+        modifier.heightIn(min = 56.dp).clip(Radius.S)
+            .background(if (badge != null) colors.primaryContainer else standardCardColor())
+            .border(1.dp, if (badge != null) colors.primary else colors.outlineVariant, Radius.S)
+            // the tag before the cleared semantics: what comes after them is cleared too
+            .testTag(if (suggestion != null) "categorise_suggest_${c.id}" else "categorise_chip_${c.id}")
+            .clickable(onClick = onClick)
+            .clearAndSetSemantics { text = AnnotatedString(said); role = Role.Button; onClick { onClick(); true } }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(10.dp).clip(Radius.XS).background(categoryDot(c.name) ?: colors.outline))
+        Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (badge != null) Text(badge, style = MaterialTheme.typography.labelMedium, color = colors.primary)
+    }
+}
+
+/** How many tiles the expense offers: two rows of three on the board, the suggestions first; the rest are behind "All categories". */
+private const val CATEGORISE_TILES = 6

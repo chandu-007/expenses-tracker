@@ -21,24 +21,43 @@ object UncategorisedNudge {
     fun text(count: Int): String = (if (count >= CAP) "$CAP+" else count.toString()) + (if (count == 1) " expense has" else " expenses have") + " no category"
 }
 
-/** One uncategorised expense as the review shows it: who ([label]), how much, when, and where it came from ([source], "sms" for a captured one). */
-data class ReviewItem(val id: String, val label: String, val amountMinor: Long, val occurredAt: Long, val source: String?)
+/** One uncategorised expense as the review shows it: who ([label]), how much, when, where it came from ([source], "sms" for a captured one) and the account it was paid from. */
+data class ReviewItem(val id: String, val label: String, val amountMinor: Long, val occurredAt: Long, val source: String?, val accountId: String? = null)
 
 /**
  * The state of one pass through the uncategorised expenses, one at a time: what is left, what was filed, what was skipped. Immutable; every step returns the next state. A skipped item stays
- * as it was (still uncategorised) and is not offered again in this pass. Only the last choice can be taken back ([undone]).
+ * as it was (still uncategorised) and is not offered again in this pass. Only the last choice can be taken back ([undone]); a choice can file the earlier expenses of the same payee with the shown one
+ * ([earlier], Slice 162), and then its Undo takes them all back. [step] is how many the last choice filed.
  */
-data class ReviewSession(val queue: List<ReviewItem>, val index: Int = 0, val filed: Int = 0, val skipped: Int = 0) {
+data class ReviewSession(val queue: List<ReviewItem>, val index: Int = 0, val filed: Int = 0, val skipped: Int = 0, val step: Int = 0) {
     val current: ReviewItem? get() = queue.getOrNull(index)
     /** Items not yet answered, the current one included. */
     val left: Int get() = (queue.size - index).coerceAtLeast(0)
     val done: Boolean get() = index >= queue.size
 
-    fun withFiled(): ReviewSession = if (done) this else copy(index = index + 1, filed = filed + 1)
-    fun withSkipped(): ReviewSession = if (done) this else copy(index = index + 1, skipped = skipped + 1)
+    /** The shown expense is filed, and with it the [also] expenses right after it (the earlier ones of its payee, [earlier]). */
+    fun withFiled(also: Int = 0): ReviewSession {
+        if (done) return this
+        val n = 1 + also.coerceIn(0, left - 1)
+        return copy(index = index + n, filed = filed + n, step = n)
+    }
+    fun withSkipped(): ReviewSession = if (done) this else copy(index = index + 1, skipped = skipped + 1, step = 0)
 
-    /** The state before the last choice was made (the item comes back as the current one). */
-    fun undone(): ReviewSession = if (index == 0 || filed == 0) this else copy(index = index - 1, filed = filed - 1)
+    /** The state before the last choice was made (the item comes back as the current one, and the earlier ones filed with it wait again). */
+    fun undone(): ReviewSession {
+        val n = step.coerceAtLeast(1).coerceAtMost(minOf(index, filed))
+        return if (n == 0) this else copy(index = index - n, filed = filed - n, step = 0)
+    }
+
+    /**
+     * The earlier expenses of the shown one's payee still waiting in this pass: [order] puts a payee's entries together, newest first, so they are the ones right after it with the same key ([keyOf]
+     * gives the key of an item, null when it has none: then nothing). Counted from the pass in memory, never a query.
+     */
+    fun earlier(keyOf: (ReviewItem) -> String?): List<ReviewItem> {
+        val cur = current ?: return emptyList()
+        val key = keyOf(cur) ?: return emptyList()
+        return queue.subList(index + 1, queue.size).takeWhile { keyOf(it) == key }
+    }
 
     companion object {
         /**

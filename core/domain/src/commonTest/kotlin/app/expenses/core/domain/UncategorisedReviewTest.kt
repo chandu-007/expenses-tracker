@@ -55,4 +55,24 @@ class UncategorisedReviewTest {
         assertEquals(fresh, fresh.undone(), "nothing to take back at the start")
         assertEquals(ReviewSession(emptyList()).done, true)
     }
+
+    @Test
+    fun alsoFilingTheEarlierOnesOfAPayeeTakesThemTogetherAndOneUndoBringsThemAllBack() {
+        val items = listOf(item("d1", "Decathlon", 30), item("z", "Zorbo", 40), item("d2", "DECATHLON BANGALORE IN", 20), item("d3", "decathlon@ybl", 10), item("k", "Kirana", 5))
+        val keyOf = { i: ReviewItem -> PayeeKey.of(i.label) }
+        var s = ReviewSession(ReviewSession.order(items, key))
+        assertEquals(listOf("d1", "d2", "d3", "z", "k"), s.queue.map { it.id })
+        assertEquals(listOf("d2", "d3"), s.earlier(keyOf).map { it.id }, "the payee's earlier ones, right after it in the pass")
+        s = s.withFiled(also = 2)
+        assertEquals("z", s.current!!.id); assertEquals(3, s.filed); assertEquals(2, s.left)
+        assertEquals(emptyList(), s.earlier(keyOf), "a payee alone has no earlier ones")
+        val back = s.undone()
+        assertEquals("d1", back.current!!.id); assertEquals(0, back.filed); assertEquals(5, back.left)
+        assertEquals(back, back.undone(), "one Undo, then nothing more to take back")
+        s = s.withSkipped(); s = s.withFiled()
+        assertTrue(s.done); assertEquals(4, s.filed); assertEquals(1, s.skipped)
+        assertEquals("k", s.undone().current!!.id, "the last choice filed one: one comes back")
+        assertEquals(2, ReviewSession(items.take(2)).withFiled(also = 9).filed, "never more than what is left")
+        assertEquals(emptyList(), ReviewSession(listOf(item("x", "", 1), item("y", "", 2))).earlier { null }, "no key: no earlier ones")
+    }
 }

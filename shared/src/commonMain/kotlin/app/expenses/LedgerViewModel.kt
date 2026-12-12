@@ -364,7 +364,13 @@ data class PayeeAliasUi(val from: String, val fromLabel: String, val toLabel: St
 data class CategoriseSuggestionUi(val categoryId: String, val name: String, val why: String, val sure: Boolean)
 
 /** The expense the one-at-a-time review shows: who, how much, when, and what the app would suggest. Never added by itself: every category is the person's tap. */
-data class CategoriseItemUi(val id: String, val title: String, val amountText: String, val dateText: String, val suggestions: List<CategoriseSuggestionUi>)
+data class CategoriseItemUi(
+    val id: String, val title: String, val amountText: String, val dateText: String, val suggestions: List<CategoriseSuggestionUi>,
+    /** The account it was paid from ("Wed 18 Nov · Bank"). */
+    val accountName: String = "",
+    /** How many earlier expenses of the same payee wait in this pass ("Also file 2 earlier Decathlon expenses"), 0 for a person (decision 38); [alsoLabel] names the payee. */
+    val alsoCount: Int = 0, val alsoLabel: String = "",
+)
 
 /** The review of expenses with no category: [current] is null once everything is answered ([done]); [left] counts what is still to answer, the current one included. */
 data class CategoriseUi(val current: CategoriseItemUi?, val left: Int, val filed: Int, val skipped: Int, val done: Boolean, val undo: ScreenUndo? = null)
@@ -3881,15 +3887,15 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     val categorise: StateFlow<CategoriseUi?> get() = _categorise
 
     private var reviewSession: ReviewSession? = null
-    /** The last choice made in the review, what Undo puts back: the entry as it was, and what the app had learned under the payee's key before (null: nothing). */
-    private class ReviewChoice(val itemId: String, val before: EntryDraft, val key: String?, val learnedBefore: app.expenses.core.storage.LearnedSnapshot?)
+    /** The last choice made in the review, what Undo puts back: every entry it filed as it was (the shown one first, then the earlier ones of its payee), and what the app had learned under the payee's key before (null: nothing). */
+    private class ReviewChoice(val itemId: String, val before: List<EntryDraft>, val key: String?, val learnedBefore: app.expenses.core.storage.LearnedSnapshot?)
     private var reviewChoice: ReviewChoice? = null
     private var reviewUndo: ScreenUndo? = null
 
     /** Opens the review: the newest expenses with no category (up to [REVIEW_LIMIT]), payees with the most waiting first. Read when the person taps Review, never on Home. */
     fun openCategorise() = withStore { ok ->
         val rows = ok.db.schemaQueries.uncategorisedExpenseList(inr.code, REVIEW_LIMIT).executeAsList()
-        val items = rows.map { ReviewItem(it.id, it.label, it.amount_minor, it.occurred_at, it.source) }
+        val items = rows.map { ReviewItem(it.id, it.label, it.amount_minor, it.occurred_at, it.source, it.account_id) }
         reviewChoice = null; reviewUndo = null
         val aliases = ok.captureRules.aliases()
         reviewSession = ReviewSession(ReviewSession.order(items) { app.expenses.core.domain.PayeeKey.of(it, aliases) })
@@ -3901,11 +3907,25 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     private fun publishReview(ok: AppContainer.Opened.Ok) {
         val s = reviewSession ?: return
         val cur = s.current
-        _categorise.value = CategoriseUi(cur?.let { reviewItemUi(ok, it) }, s.left, s.filed, s.skipped, s.done, reviewUndo)
+        _categorise.value = CategoriseUi(cur?.let { reviewItemUi(ok, it, s) }, s.left, s.filed, s.skipped, s.done, reviewUndo)
     }
 
-    private fun reviewItemUi(ok: AppContainer.Opened.Ok, item: ReviewItem): CategoriseItemUi {
-        val fmt = DatePattern("d MMM yyyy")
+    /** The payee key the pass groups by ([ReviewSession.order]): the same one, so "the earlier ones of this payee" are the ones right after it. */
+    private fun reviewKeyOf(ok: AppContainer.Opened.Ok): (ReviewItem) -> String? { val aliases = ok.captureRules.aliases(); return { app.expenses.core.domain.PayeeKey.of(it.label, aliases) } }
+
+    /** Whether the expense was paid to a person (a UPI name): then no "Also file N earlier" (what is paid to one person differs from time to time; the app learns from every choice already). */
+    private fun paidToAPerson(ok: AppContainer.Opened.Ok, item: ReviewItem): Boolean {
+        val payee = ok.origins.get(item.id)?.text?.let { PayeeGuess.of(it) } ?: item.label.takeIf { it.isNotBlank() }
+        return PayeeKinds.of(payee) == PayeeKind.PERSON
+    }
+
+    private val reviewDayThisYear = DatePattern("EEE d MMM")
+    private val reviewDay = DatePattern("d MMM yyyy")
+    private val reviewYear = DatePattern("yyyy")
+
+    private fun reviewItemUi(ok: AppContainer.Opened.Ok, item: ReviewItem, session: ReviewSession): CategoriseItemUi {
+        // "Wed 18 Nov" (board) this year; the year too for an older one
+        val fmt = if (reviewYear.format(item.occurredAt) == formatDate(todayLocal(), "yyyy")) reviewDayThisYear else reviewDay
         val cats = ok.categories.list().filter { !it.hidden && it.kind.forExpense }
         val names = cats.associate { it.id to it.name }
         val learnedRows = ok.captureRules.learnedRows()
@@ -3922,24 +3942,39 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             advice?.let { a -> names[a.categoryId]?.let { add(CategoriseSuggestionUi(a.categoryId, it, a.note, a.certainty == Certainty.SURE && a.source != SuggestionSource.STARTER)) } }
             advice?.alternatives?.forEach { id -> names[id]?.let { add(CategoriseSuggestionUi(id, it, "you filed it here before", false)) } }
         }
-        return CategoriseItemUi(item.id, item.label.ifBlank { "No name" }, Money(item.amountMinor, inr).formatted(), fmt.format(item.occurredAt), suggestions)
+        val earlier = if (toAPerson) 0 else session.earlier(reviewKeyOf(ok)).size
+        val account = item.accountId?.let { id -> ok.db.schemaQueries.accountById(id).executeAsOneOrNull()?.name }.orEmpty()
+        return CategoriseItemUi(
+            item.id, item.label.ifBlank { "No name" }, Money(item.amountMinor, inr).formatted(), fmt.format(item.occurredAt), suggestions,
+            accountName = account, alsoCount = earlier, alsoLabel = app.expenses.core.domain.DefaultRules.displayNameFor(label) ?: label,
+        )
     }
 
-    /** Files the shown expense under [categoryId] (the person's tap): saved as an edit, learned the way an edit of a captured entry is, and answered with the next one. Undo takes the last choice back. */
-    fun categoriseChoose(categoryId: String) = withStore { ok ->
+    /**
+     * Files the shown expense under [categoryId] (the person's tap): saved as an edit, learned the way an edit of a captured entry is, and answered with the next one. With [alsoEarlier] (decision 38,
+     * on by default) the earlier expenses of the same payee waiting in this pass are filed with it, all in one step; the one Undo takes the whole choice back.
+     */
+    fun categoriseChoose(categoryId: String, alsoEarlier: Boolean = false) = withStore { ok ->
         val s = reviewSession ?: return@withStore
         val item = s.current ?: return@withStore
         val form = EntryActions(ok).editable(item.id) as? Editable.Form
         if (form == null) { reviewSession = s.withSkipped(); publishReview(ok); return@withStore }
         val key = ok.captureRules.keyOf(ok.origins.get(item.id)?.text?.let { PayeeGuess.of(it) } ?: item.label.takeIf { it.isNotBlank() })
         val learnedBefore = key?.let { ok.captureRules.snapshotLearned(it) }
-        EntryActions(ok).save(form.draft.copy(category = categoryId))
+        val earlier = if (alsoEarlier && !paidToAPerson(ok, item)) s.earlier(reviewKeyOf(ok)) else emptyList()
+        val before = ArrayList<EntryDraft>(1 + earlier.size)
+        ok.store.atomically {
+            EntryActions(ok).save(form.draft.copy(category = categoryId)); before += form.draft
+            // the earlier ones are the same answer for the same payee: filed with it, taught once (above), not once for each
+            for (e in earlier) (EntryActions(ok).editable(e.id) as? Editable.Form)?.let { f -> EntryActions(ok).save(f.draft.copy(category = categoryId), teach = false); before += f.draft }
+        }
         // an entry that did not come from a text is not taught by the editor; here the person answered for this payee on purpose, so it is learned from the title
         if (item.source != "sms") ok.captureRules.learn(item.label, categoryId, item.label)
-        reviewChoice = ReviewChoice(item.id, form.draft, key, learnedBefore)
+        reviewChoice = ReviewChoice(item.id, before, key, learnedBefore)
         val name = ok.categories.list().firstOrNull { it.id == categoryId }?.name ?: "a category"
-        reviewUndo = ScreenUndo("categorise:${item.id}", "Filed ${item.label.ifBlank { "it" }} under $name")
-        reviewSession = s.withFiled()
+        val who = item.label.ifBlank { "it" }
+        reviewUndo = ScreenUndo("categorise:${item.id}", if (before.size > 1) "Filed ${before.size} ${app.expenses.core.domain.DefaultRules.displayNameFor(who) ?: who} expenses under $name" else "Filed $who under $name")
+        reviewSession = s.withFiled(also = earlier.size)
         categoriseCache = categoriseNudgeFor(ok)
         publishReview(ok)
         refreshQuickly(ok, undo = null)
@@ -3958,7 +3993,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         reviewChoice = null; reviewUndo = null
         withStore { ok ->
             val s = reviewSession
-            ok.store.atomically { EntryActions(ok).save(held.before, teach = false) }
+            ok.store.atomically { held.before.forEach { EntryActions(ok).save(it, teach = false) } }
             if (held.key != null) { val now = ok.captureRules.snapshotLearned(held.key); if (held.learnedBefore != null) ok.captureRules.restoreLearned(held.learnedBefore) else if (now != null) ok.captureRules.forgetKey(held.key) }
             reviewSession = s?.undone()
             categoriseCache = categoriseNudgeFor(ok)

@@ -75,24 +75,6 @@ fun ChangeToggle(id: String, changing: Boolean, onToggle: () -> Unit) {
 }
 
 /**
- * A thin bar and "3 to go": [togo] items are still waiting out of [total] this visit began with. The bar says how far through the person is; the words say how many are left and are
- * announced when they change (a polite live region); the bar carries the same in its state description. No animation: the figure and the bar change together.
- */
-@Composable
-fun ReviewProgress(togo: Int, total: Int, modifier: Modifier = Modifier, wordsTag: String = "review_togo") {
-    val all = maxOf(total, togo)
-    val done = (all - togo).coerceAtLeast(0)
-    val words = "$togo to go"
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        LinearProgressIndicator(
-            progress = { if (all <= 0) 0f else (done.toFloat() / all).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(4.dp).clip(Radius.XS).semantics { stateDescription = "$done of $all reviewed, $words" }.testTag("review_progress"),
-        )
-        Text(words, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(wordsTag))
-    }
-}
-
-/**
  * Everything is reviewed: the drawn tick (once, complete under Reduce motion) and one calm sentence. The tick is decoration (it has no description); the sentence says the result and is announced.
  * [hadWork] is true when the person cleared the list during this visit, which is when the SAVE feel is given. [iPhone] words the sentence for a phone that gets texts through a Shortcut.
  */

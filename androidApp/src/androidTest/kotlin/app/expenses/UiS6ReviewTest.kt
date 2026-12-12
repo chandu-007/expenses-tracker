@@ -132,13 +132,12 @@ class UiS6ReviewTest {
         assertTrue(!has("row_unreviewed_m"), "an entry the person typed is not marked")
         assertEquals("not reviewed", descriptionOf("row_unreviewed_u0"), "the dot says what it is in words")
         tap("categorise_nudge_review"); waitFor("categorise_screen"); waitFor("categorise_left")
-        assertEquals("4 to go", textOf("categorise_left")); assertEquals("0 of 4 reviewed, 4 to go", stateOf("review_progress"))
+        assertEquals("1 of 4", textOf("categorise_left")); assertTrue(!has("review_progress"), "Slice 162: the bar is gone, \"1 of 4\" is in the header (was \"4 to go\", \"0 of 4 reviewed\")")
         tap("categorise_chip_Groceries")
         compose.waitUntil(10_000) { listOf("m", "u0", "u1", "u2").any { categoryOf(it) != null } }
         val filed = listOf("m", "u0", "u1", "u2").first { categoryOf(it) != null }
         assertTrue(filed != "m", "the newest captured entry comes first")
-        compose.waitUntil(10_000) { has("categorise_left") && textOf("categorise_left") == "3 to go" }
-        assertEquals("1 of 4 reviewed, 3 to go", stateOf("review_progress"))
+        compose.waitUntil(10_000) { has("categorise_left") && textOf("categorise_left") == "2 of 4" }
         tap("categorise_back")
         compose.waitUntil(10_000) { has("home_top") && !has("row_unreviewed_$filed") }
         listOf("u0", "u1", "u2").filter { it != filed }.forEach { assertTrue(has("row_unreviewed_$it"), "$it is still not reviewed") }

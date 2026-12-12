@@ -774,7 +774,7 @@ SELECT COUNT(*) FROM (
 
 -- The newest uncategorised expenses (ids, titles, notes, amounts), for the one-at-a-time review screen. Same rules as the count.
 uncategorisedExpenseList:
-SELECT e.id, coalesce(nullif(trim(e.merchant), ''), e.note, '') AS label, e.amount_minor, e.occurred_at, e.source
+SELECT e.id, coalesce(nullif(trim(e.merchant), ''), e.note, '') AS label, e.amount_minor, e.occurred_at, e.source, e.account_id
 FROM spend_line s JOIN entry e ON e.id = s.entry_id
 WHERE s.currency = :currency AND s.category_id IS NULL AND s.mine_minor > 0 AND e.deleted = 0 AND e.kind = 'EXPENSE' AND e.original_amount_minor IS NULL
   AND NOT EXISTS (SELECT 1 FROM entry_share h WHERE h.entry_id = e.id) AND NOT EXISTS (SELECT 1 FROM entry r WHERE r.refunds_entry = e.id AND r.kind = 'REFUND' AND r.deleted = 0)

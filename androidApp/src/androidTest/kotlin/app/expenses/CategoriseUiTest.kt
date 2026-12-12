@@ -1,6 +1,7 @@
 package app.expenses
 
 import android.content.Intent
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -59,6 +60,12 @@ class CategoriseUiTest {
     private fun categoryOf(id: String) = runBlocking { container.write { ok -> ok.db.schemaQueries.splitsOf(id).executeAsList().singleOrNull()?.category_id } }
     private fun learned() = runBlocking { container.write { it.captureRules.learned() } }!!
 
+    /** Files the shown expense under [id]: its tile when it is one of the six (Slice 162), else through "All categories". */
+    private fun choose(id: String) { if (has("categorise_chip_$id")) tap("categorise_chip_$id") else { tap("categorise_more"); tap("category_option_$id") } }
+    private fun anySuggestion() = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("a suggested tile") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith("categorise_suggest_") == true }, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    /** Turns "Also file N earlier" off, to answer one expense at a time. */
+    private fun oneAtATime() { waitFor("categorise_also"); tap("categorise_also") }
+
     private fun freshpikAndZorbo() { bare("u0", 1_000, "FRESHPIK BANGALORE IN"); bare("u1", 1_001, "freshpik@ybl"); bare("u2", 1_002, "Freshpik"); bare("u3", 1_003, "Zorbo Stores") }
 
     @Test
@@ -90,32 +97,34 @@ class CategoriseUiTest {
         launch(); tap("categorise_nudge_review"); waitFor("categorise_screen")
         waitFor("categorise_item_u2")
         assertEquals("Freshpik", textOf("categorise_title"), "the payee with the most waiting first, its newest entry first")
-        assertEquals("4 to go", textOf("categorise_left"))
-        assertFalse(has("categorise_suggested_label"), "nothing known about this payee yet")
+        assertEquals("1 of 4", textOf("categorise_left")) // Slice 162: "1 of 4" at the right of the header (was "4 to go")
+        assertFalse(anySuggestion(), "nothing known about this payee yet")
+        oneAtATime() // the batch is alsoFilingTheEarlierOnesOfThePayeeIsOnByDefaultAndOneUndoTakesThemAllBack
         tap("categorise_chip_Groceries")
-        waitFor("categorise_item_u1"); assertEquals("3 to go", textOf("categorise_left"))
+        waitFor("categorise_item_u1"); assertEquals("2 of 4", textOf("categorise_left"))
         assertEquals("Groceries", categoryOf("u2"))
         assertEquals(mapOf("freshpik" to "Groceries"), learned(), "the choice is learned for the payee")
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Undo")).fetchSemanticsNodes().isNotEmpty() }
         // the same payee written another way is suggested what was just chosen, as a tap, never applied
         compose.onNodeWithTag("categorise_suggest_Groceries").assertTextContains("what you chose last time", substring = true)
         assertEquals(null, categoryOf("u1"), "a suggestion is not applied by itself")
-        tap("categorise_suggest_Groceries")
-        waitFor("categorise_item_u0"); assertEquals("2 to go", textOf("categorise_left"))
+        oneAtATime(); tap("categorise_suggest_Groceries")
+        waitFor("categorise_item_u0"); assertEquals("3 of 4", textOf("categorise_left"))
         compose.onNodeWithTag("categorise_suggest_Groceries").assertTextContains("you chose it 2 times", substring = true)
+        assertFalse(has("categorise_also"), "the last of its payee: nothing earlier to file")
         tap("categorise_suggest_Groceries")
-        waitFor("categorise_item_u3"); assertEquals("1 to go", textOf("categorise_left"))
+        waitFor("categorise_item_u3"); assertEquals("4 of 4", textOf("categorise_left"))
         assertEquals(listOf("Groceries", "Groceries", "Groceries"), listOf("u0", "u1", "u2").map { categoryOf(it) })
-        tap("categorise_chip_Fun")
-        waitFor("categorise_done"); assertTrue(textOf("categorise_done_text").contains("Filed 4 expenses"), textOf("categorise_done_text"))
+        choose("Fun")
+        waitFor("categorise_done"); assertEquals("Every expense has a category", textOf("categorise_done_title")); assertEquals("Reports and budgets now add up.", textOf("categorise_done_text")) // decision 41
         assertEquals("Fun", categoryOf("u3")); assertEquals(mapOf("freshpik" to "Groceries", "zorbo" to "Fun"), learned())
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Undo")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Undo").performClick()
-        waitFor("categorise_item_u3"); assertEquals("1 to go", textOf("categorise_left"))
+        waitFor("categorise_item_u3"); assertEquals("4 of 4", textOf("categorise_left"))
         compose.waitUntil(10_000) { categoryOf("u3") == null }
         assertEquals(mapOf("freshpik" to "Groceries"), learned(), "undoing the last choice also unlearns it")
         // the review goes on from there: the same expense is the current one again and can be filed again
-        tap("categorise_chip_Fun"); waitFor("categorise_done")
+        choose("Fun"); waitFor("categorise_done")
         assertEquals("Fun", categoryOf("u3"))
         tap("categorise_finish")
         waitFor("add")
@@ -126,10 +135,10 @@ class CategoriseUiTest {
         bare("a", 1_000, "Alpha Traders"); bare("b", 1_001, "Beta Traders"); bare("c", 1_002, "Gamma Traders")
         launch(); tap("categorise_nudge_review"); waitFor("categorise_screen")
         waitFor("categorise_item_c"); tap("categorise_skip")
-        waitFor("categorise_item_b"); assertEquals("2 to go", textOf("categorise_left")); tap("categorise_chip_Fun")
-        waitFor("categorise_item_a"); assertEquals("1 to go", textOf("categorise_left")); tap("categorise_skip")
+        waitFor("categorise_item_b"); assertEquals("2 of 3", textOf("categorise_left")); choose("Fun")
+        waitFor("categorise_item_a"); assertEquals("3 of 3", textOf("categorise_left")); tap("categorise_skip")
         waitFor("categorise_done")
-        assertEquals("Filed 1 expense. Left 2 as they were.", textOf("categorise_done_text"))
+        assertEquals("Filed 1 · Left 2 as they were", textOf("categorise_done_text")) // decision 41
         assertEquals(listOf(null, "Fun", null), listOf("a", "b", "c").map { categoryOf(it) })
         tap("categorise_finish"); waitFor("add")
         Thread.sleep(2_500)
@@ -156,5 +165,34 @@ class CategoriseUiTest {
         waitFor("categorise_done")
         assertEquals(target, categoryOf("s1"))
         assertEquals(mapOf("swiggy" to target), learned(), "a captured entry is taught under the key of its text's payee, like an edit")
+    }
+
+    @Test
+    fun alsoFilingTheEarlierOnesOfThePayeeIsOnByDefaultAndOneUndoTakesThemAllBack() {
+        freshpikAndZorbo()
+        launch(); tap("categorise_nudge_review"); waitFor("categorise_item_u2")
+        assertTrue(textOf("categorise_also_text").startsWith("Also file 2 earlier "), textOf("categorise_also_text"))
+        tap("categorise_chip_Groceries")
+        waitFor("categorise_item_u3"); assertEquals("4 of 4", textOf("categorise_left"), "the payee's three were one answer")
+        assertEquals(listOf("Groceries", "Groceries", "Groceries"), listOf("u0", "u1", "u2").map { categoryOf(it) }); assertEquals(null, categoryOf("u3"))
+        assertEquals(mapOf("freshpik" to "Groceries"), learned(), "learned once for the payee")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Filed 3 ", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Undo").performClick()
+        waitFor("categorise_item_u2"); assertEquals("1 of 4", textOf("categorise_left"))
+        compose.waitUntil(10_000) { listOf("u0", "u1", "u2").all { categoryOf(it) == null } }
+        assertEquals(emptyMap(), learned(), "and unlearned")
+        // skipped ones stay as they were; Zorbo is alone in the pass, so it offers nothing earlier
+        tap("categorise_skip"); waitFor("categorise_item_u1"); tap("categorise_skip"); waitFor("categorise_item_u0"); tap("categorise_skip")
+        waitFor("categorise_item_u3"); assertFalse(has("categorise_also"))
+    }
+
+    @Test
+    fun aPersonsEarlierPaymentsAreNotOfferedTogether() {
+        // a UPI id that is a mobile number is a person: what is paid to one person differs from time to time, so each is answered on its own (decision 38)
+        bare("p1", 1_000, "9876543210@ybl"); bare("p2", 1_001, "9876543210@ybl"); bare("z", 1_002, "Zorbo Stores")
+        launch(); tap("categorise_nudge_review"); waitFor("categorise_item_p2")
+        assertFalse(has("categorise_also"))
+        tap("categorise_chip_Groceries"); waitFor("categorise_item_p1")
+        assertEquals(null, categoryOf("p1"), "only the one shown was filed")
     }
 }
