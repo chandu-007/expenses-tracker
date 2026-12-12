@@ -119,4 +119,19 @@ class HomeLayoutUiTest {
         compose.onNodeWithTag("home_up_BUDGET", useUnmergedTree = true).assertIsNotEnabled()
         compose.onNodeWithTag("home_down_QUICK_ENTRIES", useUnmergedTree = true).assertIsNotEnabled()
     }
+
+    /** Slice 154 (decision 18): Reset puts the usual order and every block back, Undo returns to what it was; Reset is off while the layout is the usual one. A hidden block says so. */
+    @Test
+    fun resetRestoresTheUsualLayoutAndUndoBringsBackTheOneBefore() {
+        launch(); customise()
+        compose.onNodeWithTag("home_layout_reset", useUnmergedTree = true).assertIsNotEnabled()
+        tap("home_down_BUDGET"); compose.waitUntil(10_000) { saved().order.indexOf(HomeSection.BUDGET) == 1 }
+        tap("home_toggle_BALANCES"); compose.waitUntil(10_000) { HomeSection.BALANCES in saved().hidden }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("home_line_BALANCES") and hasText("Hidden from Home"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val changed = saved()
+        tap("home_layout_reset"); compose.waitUntil(10_000) { saved() == HomeLayout.DEFAULT }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Undo"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("Undo"), useUnmergedTree = true).performClick()
+        compose.waitUntil(10_000) { saved() == changed }
+    }
 }
