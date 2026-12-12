@@ -190,10 +190,11 @@ class EmailCaptureUiTest {
         runCatching { compose.onNodeWithTag("email_capture_switch", useUnmergedTree = true).performScrollTo() }
         fun state() = compose.onNodeWithTag("email_capture_switch", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.ToggleableState]
         assertEquals(ToggleableState.Off, state(), "off by default")
-        tap("capture_details_email") // the long explanation is folded under "Details" until asked for
+        tap("capture_details_email") // the long explanation is behind "How emails are read" (a dialog since Slice 156) until asked for
         waitFor("email_capture_note")
         val note = compose.onNodeWithTag("email_capture_note", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
         assertTrue(note.contains("Nothing is sent anywhere") && note.contains("notification"), note)
+        tap("capture_details_email_ok"); compose.waitUntil(10_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("email_capture_note"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         tap("email_capture_switch")
         compose.waitUntil(10_000) { runBlocking { container.write { it.templates.setting(Capture.SETTING_EMAIL_ON) } } == "1" }
         compose.waitUntil(10_000) { state() == ToggleableState.On }

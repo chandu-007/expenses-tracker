@@ -133,20 +133,23 @@ class UxPolishUiTest {
         tap("inbox_more_options_$asking"); waitGone("inbox_account_why_$asking")
     }
 
-    // ---- 4. Capture in sections ----
+    // ---- 4. Capture: the main card, Your banks, Also read, the links (Slice 156; was three sections Set up / Rules / Health) ----
 
     @Test
-    fun theCaptureScreenHasSetUpRulesAndHealthSectionsWithEveryControlReachable() {
+    fun theCaptureScreenHasTheMainCardYourBanksAlsoReadAndTheLinksWithEveryControlReachable() {
         launch(); compose.openMore(); tap("open_capture"); waitFor("capture_back")
-        listOf("setup", "rules", "health").forEach { waitFor("section_$it") }
-        listOf("capture_sms_switch", "capture_notif_switch", "email_capture_switch", "capture_headers", "capture_headers_save", "open_rules", "open_health").forEach { tag ->
+        listOf("capture_sms_status", "capture_found", "capture_to_review", "capture_skipped_count", "capture_intro", "capture_banks", "capture_also", "capture_links").forEach { waitFor(it) }
+        listOf("capture_sms_switch", "capture_notif_switch", "email_capture_switch", "capture_notif_settings", "capture_group_senders", "open_rules", "open_health", "open_capture_checkup", "open_capture_setup").forEach { tag ->
             waitFor(tag); compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         }
-        assertFalse(hasWords("What it does not do"), "the long explanation is folded")
-        tap("capture_details_sms"); waitFor("capture_details_sms"); assertTrue(hasWords("What it does not do"))
-        tap("capture_group_senders") // fold the sender names
-        waitGone("capture_headers")
+        assertFalse(hasWords("What it does not do"), "the long explanation is behind How?")
+        tap("capture_details_sms"); waitFor("capture_details_sms_ok"); assertTrue(hasWords("What it does not do"))
+        tap("capture_details_sms_ok"); waitGone("capture_details_sms_ok")
+        // the sender names are folded under "Senders we skipped" (owner decision 24)
+        assertFalse(has("capture_headers"))
         tap("capture_group_senders"); waitFor("capture_headers")
+        listOf("capture_headers", "capture_headers_save").forEach { compose.onNodeWithTag(it, useUnmergedTree = true).performScrollTo().assertIsDisplayed() }
+        tap("capture_group_senders"); waitGone("capture_headers")
     }
 
     // ---- 2. the bulk bar ----

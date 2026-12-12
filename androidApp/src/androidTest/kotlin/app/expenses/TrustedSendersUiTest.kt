@@ -52,7 +52,8 @@ class TrustedSendersUiTest {
         tap("capture_headers_save")
     }
     private fun stored() = runBlocking { container.write { it.templates.setting(Capture.SETTING_EXTRA_ROOTS) } }.orEmpty()
-    private fun openCapture() { compose.openMore(); tap("open_capture"); waitFor("capture_headers") }
+    /** Capture from texts, with "Senders we skipped" unfolded: the sender editor lives in that fold since Slice 156 (owner decision 24). */
+    private fun openCapture() { compose.openMore(); tap("open_capture"); tap("capture_group_senders"); waitFor("capture_headers") }
 
     @Test
     fun addingShowsAChipAndAConfirmationClearsTheBoxAndSavesTheName() {
@@ -107,7 +108,7 @@ class TrustedSendersUiTest {
         add("mycoop"); waitFor("sender_chip_MYCOOP")
         compose.waitUntil(10_000) { stored() == "MYCOOP" }
         tap("capture_back"); gone("capture_headers")
-        compose.openMore(); tap("open_capture"); waitFor("sender_chip_MYCOOP")
+        openCapture(); waitFor("sender_chip_MYCOOP")
         launch(); openCapture(); waitFor("sender_chip_MYCOOP")
         assertEquals(CaptureEventOutcome.CAPTURED, ingest("VM-MYCOOP-S", 2_000))
     }

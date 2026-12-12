@@ -79,6 +79,7 @@ import app.expenses.core.domain.CaptureCount
 import app.expenses.core.domain.CaptureHealth
 import app.expenses.core.domain.CaptureHealthReport
 import app.expenses.core.parsers.AppSources
+import app.expenses.core.parsers.BankChoices
 import app.expenses.core.parsers.SenderRules
 import app.expenses.core.domain.DupEntry
 import app.expenses.core.domain.DupStrength
@@ -353,6 +354,12 @@ data class CaptureSettingsUi(val smsOn: Boolean, val extraHeaders: String, val n
 
 /** One row of "Senders we skipped": the sender's header root, how many of its texts were skipped and when the last one arrived. The name of the sender only. */
 data class SkippedSenderUi(val root: String, val count: Long, val lastAt: Long)
+
+/**
+ * The Capture page's own figures and "Your banks" (Slices 156 and 159, owner decision 22), read when the page opens ([LedgerViewModel.loadCaptureOverview]), never on Home: [found] bank texts and bills
+ * captured since the 1st ([month] is its short name), [toReview] items waiting, the [banks] rows, and how many payees the app [learned] a category for.
+ */
+data class CaptureOverviewUi(val found: Long = 0, val month: String = "", val toReview: Int = 0, val banks: List<app.expenses.core.domain.CaptureBanks.Row> = emptyList(), val learned: Int = 0)
 
 /**
  * An account as the accounts screen needs it. [openingText] is what the form shows: for a card or loan it is the amount owed, as a
@@ -2139,6 +2146,56 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             lastReceivedText = lastAt?.let { app.expenses.core.domain.RelativeTime.ago(it, now) }, lastReceivedFresh = lastAt != null && app.expenses.core.domain.RelativeTime.within(lastAt, now, 7),
         )
         _skipped.value = skippedRows(ok, now)
+    }
+
+    private val _captureOverview = MutableStateFlow<CaptureOverviewUi?>(null)
+
+    /** See [CaptureOverviewUi]; null until the Capture page has read it once. */
+    val captureOverview: StateFlow<CaptureOverviewUi?> get() = _captureOverview
+
+    /**
+     * Reads the Capture page's counters and "Your banks" from what is stored (owner decision 22; no new stored data): the capture log (90 days), the banks picked in the setup, the accounts and their
+     * digits, the remembered bank-and-digits choices (one settings prefix), the items waiting in To review and the learned payees. Called by the Capture page as it opens, never by Home. [done] runs once
+     * the overview is published (the timing test waits on it).
+     */
+    fun loadCaptureOverview(done: () -> Unit = {}) = withStore { ok ->
+        val q = ok.db.schemaQueries
+        val zone = systemZone()
+        val today = todayLocal(zone)
+        val monthStart = LocalDate(today.year, today.month, 1).startOfDayMillis(zone)
+        val found = q.captureEventCounts(monthStart).executeAsList().filter { it.outcome == "CAPTURED" || it.outcome == "BILL" }.sumOf { it.n }
+        val banksKnown = BankChoices.issuers.toSet()
+        val lastSeenDay = HashMap<String, Long>()
+        q.captureEventCounts(0).executeAsList().forEach { r ->
+            val issuer = BankChoices.issuerOfRoot(r.sender_root) ?: return@forEach
+            val day = dateOfMillis(r.last_at ?: return@forEach, zone).epochDay()
+            lastSeenDay[issuer] = maxOf(lastSeenDay[issuer] ?: Long.MIN_VALUE, day)
+        }
+        val live = q.allAccounts().executeAsList().filter { it.archived == 0L }
+        val byId = live.associateBy { it.id }
+        val looks = ok.looks.all().associateBy { it.accountId }
+        val links = ArrayList<app.expenses.core.domain.CaptureBanks.Link>()
+        // the choices made in To review for a bank and its digits ("capture_acct:<bank>:<digits>")
+        q.settingsWithPrefix("capture_acct:").executeAsList().forEach { st ->
+            val (issuer, digits) = st.key.removePrefix("capture_acct:").split(':', limit = 2).takeIf { it.size == 2 } ?: return@forEach
+            val a = byId[st.value_] ?: return@forEach
+            if (issuer in banksKnown) links += app.expenses.core.domain.CaptureBanks.Link(issuer, digits.ifBlank { null }, a.id, a.name, a.type == "CREDIT_CARD")
+        }
+        // the accounts whose names say the bank, with their digits
+        live.filter { it.type == "BANK" || it.type == "CREDIT_CARD" }.forEach { a ->
+            val issuer = BankChoices.issuerOfAccountName(a.name) ?: return@forEach
+            links += app.expenses.core.domain.CaptureBanks.Link(issuer, looks[a.id]?.last4?.takeIf { it.isNotBlank() }, a.id, a.name, a.type == "CREDIT_CARD")
+        }
+        // the texts waiting in To review whose card asks which account (the same question as the card: AccountAsk)
+        val items = ok.inbox.list()
+        val resolver = AccountResolver(ok, byId.keys)
+        val names = live.associate { it.id to it.name }
+        val waiting = items.filter { it.issuer in banksKnown }.filter { i ->
+            AccountAsk.of(resolver.resolve(i.issuer, i.accountLast4, preferCard = i.body.orEmpty().contains("card", ignoreCase = true)), i.issuer, i.accountLast4, names) != null
+        }.groupingBy { it.issuer }.eachCount()
+        val rows = app.expenses.core.domain.CaptureBanks.rows(CaptureSetupKeys.chosenBanks(ok.templates.setting(CaptureSetupKeys.BANKS)), lastSeenDay, links, waiting, today.epochDay())
+        _captureOverview.value = CaptureOverviewUi(found, DatePattern("MMM").format(nowMillis()), items.size, rows, ok.captureRules.learnedRows().size)
+        done()
     }
 
     fun setSmsCapture(on: Boolean) = withStore { ok ->

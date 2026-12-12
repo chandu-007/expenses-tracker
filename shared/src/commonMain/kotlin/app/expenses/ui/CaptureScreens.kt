@@ -1,17 +1,12 @@
 package app.expenses.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -708,76 +702,6 @@ private fun Callout(text: String, color: androidx.compose.ui.graphics.Color, mod
     Text(text, style = MaterialTheme.typography.bodyMedium, modifier = modifier.fillMaxWidth().clip(Radius.S).background(color.copy(alpha = 0.12f)).padding(12.dp))
 }
 
-/** Turning SMS capture on or off, and what it does and does not do, before Android asks for the permission. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CaptureSettingsScreen(
-    settings: CaptureSettingsUi, permissionGranted: Boolean, notifAccess: Boolean, onToggle: (Boolean) -> Unit, onToggleNotif: (Boolean) -> Unit, onToggleEmail: (Boolean) -> Unit, onOpenAccessSettings: () -> Unit, onHeaders: (String) -> Unit, onOpenRules: () -> Unit, onOpenHealth: () -> Unit, onBack: () -> Unit,
-    /** Runs a text through the same reading as a message from the Shortcuts automation (iPhone's setup page uses it for "Send a test now"). */
-    onTestMessage: ((String, (app.expenses.PasteOutcome) -> Unit) -> Unit)? = null,
-    /** Payment-looking texts skipped from senders not on the list, with a one-tap "Treat NAME as my bank" ([SkippedSendersSection]); empty when there are none. */
-    skipped: List<app.expenses.SkippedSenderUi> = emptyList(), onTrustSkipped: (String) -> Unit = {},
-    /** "Why isn't capture working?" (the checkup) and "Set up step by step" (the guided setup): a prominent button each; null where there is none. */
-    onOpenCheckup: (() -> Unit)? = null, onOpenSetup: (() -> Unit)? = null,
-) {
-    if (LocalPlatform.current.supportsShortcutsCapture) { ShortcutsCaptureScreen(settings, onHeaders, onOpenRules, onOpenHealth, onBack, onTestMessage, skipped, onTrustSkipped, onOpenCheckup, onOpenSetup); return }
-    // the Google Play build has no SMS permission: only the payment-app notifications are offered there (every other build keeps the text switch)
-    val readsTexts = LocalPlatform.current.supportsSmsCapture
-    // Google Play's rule for the text permission: a prominent disclosure, answered with a tap, before Android's own permission question
-    var disclosing by rememberSaveable { mutableStateOf(false) }
-    if (disclosing) SmsDisclosure(onAgree = { disclosing = false; onToggle(true) }, onDecline = { disclosing = false })
-    Scaffold(topBar = { ScreenHeader(if (readsTexts) "Capture from texts" else "Capture from payment apps", onBack, "capture_back") }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Capture finds payments in the alerts your phone gets and lists them in To review. Nothing is added until you approve it.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("capture_intro"))
-            CheckupButtons(onOpenCheckup, onOpenSetup)
-            CaptureSection("Set up", "What this app may read. Each one is off until you turn it on.", "setup") {
-                if (readsTexts) {
-                    CaptureSource("Read bank texts", "Finds payments, credits and bills in texts from your bank, card or biller. Read on this phone, never sent anywhere.", settings.smsOn && permissionGranted, { on -> if (on && !permissionGranted) disclosing = true else onToggle(on) }, "capture_sms_switch", "sms", notes = {
-                        if (settings.smsOn && !permissionGranted) Text("Android has not allowed this app to receive texts. Turn the switch on again to be asked.", color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("capture_permission_missing"))
-                    }) {
-                        Text("What this does", style = MaterialTheme.typography.labelMedium)
-                        Text("When a text arrives from a bank or card sender, this app reads it on your phone and, if it is a payment or a credit, puts it in your To review list. If it says a bill is due (a card statement, electricity, water, gas, mobile, broadband, an EMI, an insurance premium), it is shown on the Bills page and you are told. You decide whether to add either.", style = MaterialTheme.typography.bodyMedium)
-                        Text("What it does not do", style = MaterialTheme.typography.labelMedium)
-                        Text("Texts from people, one-time passwords and anything from a sender that is not on the list below are ignored without being read; the sender is checked first. The list is banks, cards and a few billers (for example BESCOM, Airtel, Jio, LIC); a bill's text is kept only until you add or skip it. Nothing is sent anywhere: the reading happens on this phone. A text is kept only until you add or skip it; after that only the amount, date and reference stay.", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                CaptureSource("Read payment app notifications", "Finds payments in Google Pay, PhonePe, Paytm and BHIM alerts. Needs the phone's Notification access.", settings.notifOn && notifAccess, onToggleNotif, "capture_notif_switch", "notif", notes = {
-                    if (settings.notifOn && !notifAccess) Text("Notification access is not given to this app yet.", color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("capture_notif_access_missing"))
-                    OutlinedButton(onClick = onOpenAccessSettings, modifier = Modifier.testTag("capture_notif_settings")) { Text("Open notification access settings") }
-                }) {
-                    Text("Reads the notification a payment app shows after a payment (Google Pay, PhonePe, Paytm, BHIM) and puts it in To review. Notifications from every other app are never read. This needs the phone's Notification access, which you turn on in its settings.", style = MaterialTheme.typography.bodyMedium)
-                }
-                CaptureSource("Read bank alert emails", "Off by default. Finds bank alert emails from the notification Gmail or Outlook shows. Uses the same Notification access.", settings.emailOn && notifAccess, onToggleEmail, "email_capture_switch", "email", notes = {
-                    if (settings.emailOn && !notifAccess) Text("Notification access is not given to this app yet.", color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("email_capture_access_missing"))
-                }) {
-                    Text("Off by default. When a bank sends you an email, Gmail, Outlook or Yahoo Mail shows a notification, and this reads that notification (the sender's name, the subject and the start of the message the email app shows) on this phone. Only a notification from a bank or card issuer on the built-in list (or a name you add below) whose words read like a payment, a credit or a bill is kept, and it goes to To review for you to add or skip. Every other email, one-time passwords and mail from people are ignored. Nothing is sent anywhere. The email app's own notification has to show the text: Gmail shows the subject and the start of the message, so an alert whose amount comes later in the email, or a phone set to hide notification contents, is missed. This uses the same Notification access as above.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("email_capture_note"))
-                }
-                Collapsible("Bank sender names", "senders", startOpen = true) {
-                    Text("Only senders on the built-in list of banks and billers are read. If your bank's texts are missing, add its name here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TrustedSendersEditor(settings.extraHeaders, onHeaders)
-                    Text("Add the name that appears after the first dash, for example HDFCBK from AX-HDFCBK-S.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SkippedSendersSection(settings.extraHeaders, skipped, onTrustSkipped)
-                }
-            }
-            CaptureSection("Rules", "Your own words for putting a payment in a category, and what the app learned from your choices.", "rules") {
-                OutlinedButton(onClick = onOpenRules, modifier = Modifier.testTag("open_rules")) { Text("Category rules") }
-            }
-            CaptureSection("Health", "Whether texts and alerts are reaching the app, and what was skipped and why.", "health") {
-                OutlinedButton(onClick = onOpenHealth, modifier = Modifier.testTag("open_health")) { Text("How capture is doing") }
-            }
-        }
-    }
-}
-
-/** One part of the capture screens: a heading, a line saying what it is, then its controls. */
-@Composable
-internal fun CaptureSection(title: String, what: String, tag: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().testTag("capture_section_$tag"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHead(title, what, tag)
-        content()
-    }
-}
-
 /** The heading of a part of a screen, and one line saying what the part is. */
 @Composable
 internal fun SectionHead(title: String, what: String, tag: String) {
@@ -789,38 +713,6 @@ internal fun SectionHead(title: String, what: String, tag: String) {
 
 /** More learned choices than this start folded. */
 internal const val LEARNED_OPEN_MAX = 8
-
-/** A group that folds: its [title] with an arrow, and [content] while open. [startOpen] is only where it starts; what the person chose is kept while the screen lives. */
-@Composable
-internal fun Collapsible(title: String, tag: String, startOpen: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    var open by rememberSaveable(tag) { mutableStateOf(startOpen) }
-    Column(Modifier.fillMaxWidth().clip(Radius.S).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.heightIn(min = 48.dp).semantics(mergeDescendants = true) { stateDescription = if (open) "Open" else "Folded" }.testTag("capture_group_$tag"), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
-        }
-        if (open) Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
-    }
-}
-
-/** One thing capture can read: its title with the switch, one line saying what it is, what must be said at once ([notes]) and the long explanation folded under "Details". */
-@Composable
-private fun CaptureSource(
-    title: String, summary: String, on: Boolean, onChange: (Boolean) -> Unit, switchTag: String, key: String,
-    notes: @Composable () -> Unit, details: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().clip(Radius.S).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.testTag(switchTag))
-        }
-        Text(summary, style = MaterialTheme.typography.bodyMedium)
-        notes()
-        var open by rememberSaveable(key) { mutableStateOf(false) }
-        TextButton(onClick = { open = !open }, modifier = Modifier.testTag("capture_details_$key")) { Text(if (open) "Hide details" else "Details: what it reads and what it does not") }
-        if (open) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { details() }
-    }
-}
 
 /** The person's own rules: "when the payee or text mentions X, use this category", tried top to bottom, tested against past entries before saving. */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

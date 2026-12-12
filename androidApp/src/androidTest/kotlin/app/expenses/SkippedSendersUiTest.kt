@@ -47,7 +47,8 @@ class SkippedSendersUiTest {
     private fun tap(tag: String) { waitFor(tag); val n = compose.onNodeWithTag(tag, useUnmergedTree = true); runCatching { n.performScrollTo() }; n.performClick() }
     private fun textOf(tag: String): String { waitFor(tag); return compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.let { c -> if (c.contains(SemanticsProperties.Text)) c[SemanticsProperties.Text].joinToString { it.text } else "" } }
     private fun stored() = runBlocking { container.write { it.templates.setting(Capture.SETTING_EXTRA_ROOTS) } }.orEmpty()
-    private fun openCapture() { compose.openMore(); tap("open_capture"); waitFor("capture_headers") }
+    /** Capture from texts, with "Senders we skipped" unfolded (Slice 156, owner decision 24: the skipped list and the sender editor live in that fold). */
+    private fun openCapture() { compose.openMore(); tap("open_capture"); tap("capture_group_senders"); waitFor("capture_headers") }
     private fun pendingIssuers() = runBlocking { container.write { it.inbox.list() } }!!.map { it.issuer }
 
     @Test

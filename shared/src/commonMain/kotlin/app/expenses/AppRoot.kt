@@ -676,6 +676,9 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                     }
                     k == 7 -> {
                         ScreenBackHandler { captureOpen = false }
+                        // the page's counters and "Your banks": read on this page's open only, never on Home (Slices 156 and 159)
+                        val captureOverview by viewModel.captureOverview.collectAsStateWithLifecycle(context = MAIN)
+                        LaunchedEffect(Unit) { viewModel.loadCaptureOverview() }
                         CaptureSettingsScreen(
                             captureSettings, smsPermission, notifAccess.value,
                             onToggle = { on -> if (!on) viewModel.setSmsCapture(false) else if (smsPermission) viewModel.setSmsCapture(true) else sms.request() },
@@ -683,9 +686,11 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onToggleEmail = { on -> viewModel.setEmailCapture(on); if (on && !notifAccess.value) host.openNotificationAccessSettings() },
                             onOpenAccessSettings = { host.openNotificationAccessSettings() },
                             onHeaders = viewModel::setExtraHeaders, onOpenRules = { rulesOpen = true; viewModel.loadCaptureRules() }, onOpenHealth = { healthOpen = true; viewModel.loadCaptureHealth(smsPermission) }, onBack = { captureOpen = false },
-                            onTestMessage = { text, done -> viewModel.pasteMessage(text) { r -> done(r); viewModel.loadCaptureSettings() } },
+                            onTestMessage = { text, done -> viewModel.pasteMessage(text) { r -> done(r); viewModel.loadCaptureSettings(); viewModel.loadCaptureOverview() } },
                             skipped = skippedSenders, onTrustSkipped = viewModel::trustSkippedSender,
                             onOpenCheckup = { captureOpen = false; checkupOpen = true }, onOpenSetup = { captureOpen = false; openSetup() },
+                            overview = captureOverview, onOpenInbox = { inboxOpen = true; viewModel.loadInbox() },
+                            onAddBank = { captureOpen = false; setupStep = app.expenses.core.domain.SetupStep.BANKS.name; setupOpen = true },
                         )
                     }
                     k == 28 -> {

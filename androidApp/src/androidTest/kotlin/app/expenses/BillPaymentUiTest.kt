@@ -395,7 +395,8 @@ class BillPaymentUiTest {
         val sender = "AX-KOTAK811-S"
         assertEquals(CaptureEventOutcome.NOT_ALLOWLISTED, ingest(owner, now, sender), "nothing of the text is read: the header is not on the list")
         assertEquals(emptyList(), runBlocking { container.write { it.inbox.list() } }); assertEquals(0, billsCount())
-        launch(); compose.openMore(); tap("open_capture"); waitFor("skipped_sender_KOTAK811")
+        // "Senders we skipped" is folded at first since Slice 156 (owner decision 24): unfold it to see the skipped sender
+        launch(); compose.openMore(); tap("open_capture"); tap("capture_group_senders"); waitFor("skipped_sender_KOTAK811")
         assertEquals("KOTAK811", textOf("skipped_sender_KOTAK811")); assertEquals("1 text skipped", textOf("skipped_count_KOTAK811"))
         tapUntil("skipped_trust_KOTAK811") { has("sender_chip_KOTAK811") }
         assertEquals(CaptureEventOutcome.CAPTURED, ingest("$owner ", now + 60_000, sender), "from now on its payment text is read: a payment, never a bill")
