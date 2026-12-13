@@ -126,6 +126,14 @@ class FrameLogDriveTest {
             measure("To review open") { node("open_inbox").performClick(); waitFor("inbox_list") }
             compose.waitForIdle(); Thread.sleep(500)
             node("inbox_back").performClick(); compose.waitUntil(10_000) { !has("inbox_list") }
+            // Capture open and Bills open (0.19: both pages redesigned): from More to the page's first content, then Back to More (not measured). The same driver runs against every build
+            waitFor("more_page"); runCatching { node("open_capture").performScrollTo() }
+            measure("Capture open") { node("open_capture").performClick(); waitFor("capture_sms_switch") }
+            compose.waitForIdle(); Thread.sleep(500); compose.backUntilGone("capture_sms_switch"); waitFor("more_page")
+            runCatching { node("open_bills").performScrollTo() }
+            // the page's header: the seeded ledger has no bill, so the page may show its empty state rather than the list
+            measure("Bills open") { node("open_bills").performClick(); waitFor("bills_back"); compose.waitForIdle() }
+            compose.waitForIdle(); Thread.sleep(500); compose.backUntilGone("bills_back"); waitFor("more_page")
             node("more_menu").performClick(); compose.waitUntil(10_000) { !has("more_page") }; waitFor("add"); compose.waitForIdle()
         }
         var any = false
