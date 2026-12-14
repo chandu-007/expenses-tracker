@@ -512,14 +512,14 @@ fun EntryListScreen(
             }
             if (state.rows.isEmpty()) {
                 item(key = "home_empty", contentType = "empty") {
+                    // one line and one action (decision 42), as every empty page
                     if (filtered != null) {
-                        Box(Modifier.fillParentMaxWidth().heightIn(min = 200.dp), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(if (state.homePeriod == app.expenses.HomePeriod.ALL) "Nothing in ${filtered.name} yet." else "Nothing in ${filtered.name} in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("account_filter_empty"))
-                                if (state.homePeriod == app.expenses.HomePeriod.ALL) androidx.compose.material3.OutlinedButton(onClick = onAdd, modifier = Modifier.testTag("account_filter_empty_add")) { Text("Add an expense") }
-                                else androidx.compose.material3.OutlinedButton(onClick = { onSetHomePeriod(app.expenses.HomePeriod.ALL) }, modifier = Modifier.testTag("account_filter_empty_all")) { Text("Show all time") }
-                            }
-                        }
+                        val all = state.homePeriod == app.expenses.HomePeriod.ALL
+                        EmptyLine(
+                            if (all) "Nothing in ${filtered.name} yet" else "Nothing in ${filtered.name} in this period", tag = "account_filter_empty", modifier = Modifier.padding(top = Space.XXL),
+                            action = if (all) "Add an expense" else "Show all time", onAction = if (all) onAdd else { { onSetHomePeriod(app.expenses.HomePeriod.ALL) } },
+                            actionTag = if (all) "account_filter_empty_add" else "account_filter_empty_all",
+                        )
                     } else if (state.showWelcome) {
                         // the board's order: the promise, the dimmed Example card (only a drawing: it is never stored, see ExampleMonthBlock), then the buttons
                         WelcomeCard(
@@ -527,12 +527,7 @@ fun EntryListScreen(
                             example = if (state.showExample) { { ExampleMonthBlock(state.baseCurrency, onRow = onExampleRow, onHide = onHideExample) } } else null,
                         )
                     } else {
-                        Box(Modifier.fillParentMaxWidth().heightIn(min = 240.dp), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                EmptyArt(EmptyKind.HOME, Modifier.size(140.dp))
-                                Text("No expenses yet. Tap Add.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                        EmptyLine("No expenses yet", tag = "home_empty_line", modifier = Modifier.padding(top = Space.XXL), action = "Add an expense", onAction = onAdd, actionTag = "home_empty_add")
                     }
                 }
             } else {

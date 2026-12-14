@@ -201,8 +201,8 @@ fun ReportsScreen(
                     )
                     HorizontalDivider(Modifier.padding(top = 4.dp))
                     if (if (report.group == ReportGroup.CATEGORY) report.rows.isEmpty() else report.groupRows.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) { EmptyArt(EmptyKind.REPORTS) }
-                        Text("Nothing spent in this period. Pick another period above.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp).testTag("report_empty"))
+                        // one line (decision 42); the periods are right above it
+                        EmptyLine("Nothing spent in this period", tag = "report_empty")
                     }
                 }
             }
