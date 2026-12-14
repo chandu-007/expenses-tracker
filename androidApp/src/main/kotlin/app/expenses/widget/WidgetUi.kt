@@ -42,7 +42,6 @@ import app.expenses.core.domain.Accent
 import app.expenses.core.domain.Appearances
 import app.expenses.core.domain.DeltaDirection
 import app.expenses.core.domain.WidgetCategoryBar
-import app.expenses.core.domain.PaceLevel
 import app.expenses.core.domain.WidgetBudget
 import app.expenses.core.domain.WidgetDelta
 import app.expenses.core.domain.WidgetHave
@@ -52,19 +51,30 @@ import app.expenses.core.domain.WidgetTier
 
 // ---- the widgets' look ----
 //
-// One calm card: the surface colour, a tonal container for chips and the comparison, ONE ACCENT for "+ Add" and the bars, muted text for captions. The colours are the app's own palette (violet by
-// default) in light and dark, and the accent is the one chosen in the app (More, Appearance): it is read with the figures ([WidgetModel.accent]) and mapped here to a drawable and a text colour
+// One calm card (board Widgets, 0.20): the surface colour, a tonal container for chips and the comparison, ONE ACCENT for the "+" and the bars, muted text for captions, red only past a limit. The
+// colours are the app's own palette (teal by default) in light and dark, and the accent is the one chosen in the app (More, Appearance): it is read with the figures ([WidgetModel.accent]) and mapped here to a drawable and a text colour
 // pair taken from the same functions the app's theme uses ([Appearances.primaryFor], [Appearances.onColor]), so the widget and the app agree. The widget does NOT use the phone's Material You
 // colours: the app has no "dynamic colour" setting, so its look is its own and the widget keeps to it. Money text comes in already masked when it has to be (see [WidgetModel]): nothing here decides
 // what may be shown, it only draws.
 //
 // ---- touch targets ----
 // Every control that can be tapped is at least [TARGET] dp (48) in both directions at every size, and the widgets declare minimum heights of 56 dp so that one always fits (see res/xml). The
-// controls are: the eye, "+ Add", a quick-entry chip, the Undo word, and (2 x 1 only) the figure that reveals the amount. The visible shapes are smaller than their targets (the eye icon is 20 dp,
-// the round Add 40 dp), so the card looks as before. Anything else on the widget (captions, figures, bars, empty space) opens the app: the whole card is one tap target (the root), and the controls
+// controls are: the eye, the "+", a quick-entry chip, the Undo word, and (2 x 1 only) the figure that reveals the amount. The visible shapes are smaller than their targets (the eye icon is 20 dp,
+// the "+" 44 dp), so the card looks as drawn. Anything else on the widget (captions, figures, bars, empty space) opens the app: the whole card is one tap target (the root), and the controls
 // above sit on top of it. The target sizes are measured on a device with the real views (WidgetTargetsTest).
 
 internal const val TARGET = WidgetSummary.Room.TARGET
+
+/** Text on a widget grows with the phone's text size only up to 130% (its cells do not grow; at 200% the figure and the chips were cut), as the bottom bar's labels do in the app. */
+@Composable
+internal fun capped(sp: Float, max: Float = 1.3f): androidx.compose.ui.unit.TextUnit {
+    // the system configuration, not LocalContext: a widget drawn in a test (or before its context is set) has no context, and the text size is the phone's either way
+    val fs = android.content.res.Resources.getSystem().configuration.fontScale.coerceAtLeast(0.1f)
+    return (sp * minOf(fs, max) / fs).sp
+}
+
+@Composable
+internal fun capped(sp: Int): androidx.compose.ui.unit.TextUnit = capped(sp.toFloat())
 
 // Glance marks ColorProvider(@ColorRes) as library-group-only, but it is the way to give a widget a colour that follows light and dark from resources; used since 0.10, drawn on every device test.
 @SuppressLint("RestrictedApi")
@@ -73,20 +83,19 @@ internal object WidgetColors {
     val muted = ColorProvider(R.color.widget_muted)
     val positive = ColorProvider(R.color.widget_positive)
     val negative = ColorProvider(R.color.widget_negative)
-    /** UI S8: the pace word "A little ahead" / "Ahead of pace" (amber, 4.5:1 or better on the card in light and dark). */
-    val ahead = ColorProvider(R.color.widget_ahead)
 }
 
-/** The colour of a pace word: green on pace, amber ahead, red over, muted while the period has only just started. */
-internal fun paceColor(level: PaceLevel): androidx.glance.unit.ColorProvider = when (level) {
-    PaceLevel.EARLY -> WidgetColors.muted
-    PaceLevel.ON_PACE -> WidgetColors.positive
-    PaceLevel.A_LITTLE_AHEAD, PaceLevel.AHEAD -> WidgetColors.ahead
-    PaceLevel.OVER -> WidgetColors.negative
-}
 
 /** The accent as the widget draws it: a pill/bar drawable of that accent's colour and the colour of the text on it, both light and dark. Unknown keys fall back to the app's default (teal). */
 internal object WidgetAccents {
+    /** The "+" (board Widgets: an accent square with rounded corners). */
+    fun add(a: Accent): Int = when (a.key) {
+        "indigo" -> R.drawable.widget_add_indigo
+        "plum" -> R.drawable.widget_add_plum
+        "ochre" -> R.drawable.widget_add_ochre
+        else -> R.drawable.widget_add_teal
+    }
+
     fun fill(a: Accent): Int = when (a.key) {
         "indigo" -> R.drawable.widget_pill_indigo
         "plum" -> R.drawable.widget_pill_plum
@@ -101,17 +110,27 @@ internal object WidgetAccents {
         day = color(Appearances.onColor(Appearances.primaryFor(a, dark = false))),
         night = color(Appearances.onColor(Appearances.primaryFor(a, dark = true))),
     )
+
+    /** The accent as a text colour (income's "+₹" in Latest, REDESIGN D1): the app's primary for that accent in each mode. */
+    fun text(a: Accent): androidx.glance.unit.ColorProvider = ColorProvider(
+        day = color(Appearances.primaryFor(a, dark = false)),
+        night = color(Appearances.primaryFor(a, dark = true)),
+    )
 }
 
 /**
- * The small caption above the figure. When the app itself keeps the figure masked it says why ("App lock is on", "Amounts hidden"), and when the data could not be read at all it is just the app's
- * name, so that a masked or empty widget never looks broken; tapping the figure or the caption opens the app.
+ * The small caption above the figure ("Left this month", "Spent this month"; "Left", "This month" on the small sizes: [WidgetModel.caption]). When the app itself keeps the figure masked the small sizes
+ * say why ("App lock is on", "Amounts hidden") and the one-row 4 x 1 adds it ([withWhy]); the card says it in a line of its own under the bar. When the data could not be read at all it is just the
+ * app's name, so that a masked or empty widget never looks broken; tapping the figure or the caption opens the app.
  */
-internal fun caption(model: WidgetModel, long: Boolean): String {
-    val base = if (model.monthSpend == null) "Expenses" else if (long) "Spent this month" else "This month"
+internal fun caption(model: WidgetModel, long: Boolean, withWhy: Boolean = false): String {
+    val base = if (model.monthSpend == null) "Expenses" else if (long) model.caption else model.shortCaption
     val why = model.hiddenBy ?: return base
-    return if (long) "$base · ${why.caption}" else why.caption
+    return if (!long) why.caption else if (withWhy) "$base · ${why.caption}" else base
 }
+
+/** The figure's colour: red only past the limit ("₹2,140 over"). */
+internal fun figureColor(model: WidgetModel) = if (model.over) WidgetColors.negative else WidgetColors.text
 
 /** The figure line: this month's total as the widget may show it, and "Open the app" (which a tap does) when the database could not be read. */
 internal fun figure(model: WidgetModel): String = model.monthSpend ?: if (model.needsApp) "Open the app" else "Quick add"
@@ -130,7 +149,9 @@ fun WidgetContent(model: WidgetModel) {
     val size = LocalSize.current
     val w = size.width.value.toInt(); val h = size.height.value.toInt()
     val ins = model.insights
-    val plan = WidgetSummary.plan(w, h, WidgetHave(model.buttons.size, ins.categories.size, ins.recent.size, ins.delta != null, ins.budget != null, model.undo != null, model.revealed))
+    val have = WidgetHave(model.buttons.size, ins.categories.size, ins.recent.size, ins.delta != null, model.limited, model.undo != null, model.revealed, forced = model.hiddenBy != null)
+    // the card's header grows with the caption's text size ([cardHeaderExtraDp]); the sections under it are planned in what is left
+    val plan = WidgetSummary.plan(w, h, have).let { p -> if (p.tier == WidgetTier.CARD && cardHeaderExtraDp() > 0) WidgetSummary.plan(w, h - cardHeaderExtraDp(), have).takeIf { it.tier == WidgetTier.CARD } ?: p else p }
     // The padding is the card's inset; a tier that needs the width or the height for 48 dp controls takes the inset from the controls' own transparent margin instead (see the tiers).
     val (horizontal, vertical) = when (plan.tier) {
         WidgetTier.TINY -> 0 to 4
@@ -145,7 +166,7 @@ fun WidgetContent(model: WidgetModel) {
         when (plan.tier) {
             WidgetTier.TINY -> Tiny(model, w)
             WidgetTier.SQUARE -> Square(model, plan.showDelta, w, h)
-            WidgetTier.WIDE -> Wide(model, plan.chips, plan.wideAdd, w)
+            WidgetTier.WIDE -> Wide(model, plan.chips, w)
             WidgetTier.CARD -> Card(model, plan, w, h)
         }
     }
@@ -170,11 +191,11 @@ private fun Tiny(model: WidgetModel, widthDp: Int) {
                 .semantics { contentDescription = if (model.revealed) "Hide the amount" else if (asking) "Tap again to show the amount" else "Show the amount" }
         }
         Column(column, verticalAlignment = Alignment.CenterVertically) {
-            Text(if (asking) "Confirm" else caption(model, long = false), style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp), maxLines = 1)
+            Text(if (asking) "Confirm" else caption(model, long = false), style = TextStyle(color = WidgetColors.muted, fontSize = capped(11)), maxLines = 1)
             val text = if (asking) "Show?" else figure(model).removeSuffix(".00")
-            Text(text, style = TextStyle(color = WidgetColors.text, fontSize = amountSp(text, widthDp - 12f - 48f - 8f, 18f, 12f).sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(text, style = TextStyle(color = if (asking) WidgetColors.text else figureColor(model), fontSize = capped(amountSp(text, widthDp - 12f - 48f - 8f, 18f, 12f), max = 1f), fontWeight = FontWeight.Bold), maxLines = 1)
         }
-        AddButton(wide = false, accent = model.accent)
+        AddButton(accent = model.accent)
     }
 }
 
@@ -191,72 +212,78 @@ private fun Square(model: WidgetModel, showDelta: Boolean, widthDp: Int, heightD
     if (widthDp < SQUARE_NARROW) {
         Column(GlanceModifier.fillMaxSize()) {
             Column(GlanceModifier.padding(horizontal = 12.dp)) {
-                Text(caption, style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp), maxLines = 1)
-                Text(text, style = TextStyle(color = WidgetColors.text, fontSize = amountSp(text, widthDp - 24f, 20f, 13f).sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                Text(caption, style = TextStyle(color = WidgetColors.muted, fontSize = capped(11)), maxLines = 1)
+                Text(text, style = TextStyle(color = figureColor(model), fontSize = capped(amountSp(text, widthDp - 24f, 20f, 13f), max = 1f), fontWeight = FontWeight.Bold), maxLines = 1)
             }
             Spacer(GlanceModifier.defaultWeight())
             // full width, so that two 48 dp targets fit at 110 dp: the margin is what is left, up to 8 dp
             Row(GlanceModifier.fillMaxWidth().padding(horizontal = ((widthDp - 2 * TARGET) / 2).coerceIn(0, 8).dp), verticalAlignment = Alignment.CenterVertically) {
                 if (eye) Eye(model.revealed)
                 Spacer(GlanceModifier.defaultWeight())
-                AddButton(wide = false, accent = model.accent)
+                AddButton(accent = model.accent)
             }
         }
         return
     }
     Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(GlanceModifier.fillMaxWidth().height(TARGET.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(caption, style = TextStyle(color = WidgetColors.muted, fontSize = 12.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+            Text(caption, style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), maxLines = 1, modifier = GlanceModifier.defaultWeight())
             if (eye) Eye(model.revealed)
         }
         if (showDelta && heightDp >= 130) model.insights.delta?.let { Delta(it, withWords = false) }
         Spacer(GlanceModifier.defaultWeight())
         Row(GlanceModifier.fillMaxWidth().height(TARGET.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = TextStyle(color = WidgetColors.text, fontSize = amountSp(text, widthDp - 24f - 48f, 22f, 14f).sp, fontWeight = FontWeight.Bold), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-            AddButton(wide = false, accent = model.accent)
+            Text(text, style = TextStyle(color = figureColor(model), fontSize = capped(amountSp(text, widthDp - 24f - 48f, 24f, 14f), max = 1f), fontWeight = FontWeight.Bold), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+            AddButton(accent = model.accent)
         }
     }
 }
 
-/** About 4 x 1: one row: caption and figure, the eye, a chip or two when the width allows, Add. */
+/** About 4 x 1: one row: caption and figure, the eye, a chip or two when the width allows, the "+". */
 @Composable
-private fun Wide(model: WidgetModel, chips: Int, wideAdd: Boolean, widthDp: Int) {
+private fun Wide(model: WidgetModel, chips: Int, widthDp: Int) {
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         Column(GlanceModifier.defaultWeight()) {
-            Text(caption(model, long = true), style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp), maxLines = 1)
+            Text(caption(model, long = true, withWhy = true), style = TextStyle(color = WidgetColors.muted, fontSize = capped(11)), maxLines = 1)
             val text = figure(model)
-            Text(text, style = TextStyle(color = WidgetColors.text, fontSize = amountSp(text, widthDp - 24f - 48f - (if (wideAdd) 90f else 48f) - chips * 90f, 22f, 15f).sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(text, style = TextStyle(color = figureColor(model), fontSize = capped(amountSp(text, widthDp - 24f - 48f - 48f - chips * 90f, 22f, 15f), max = 1f), fontWeight = FontWeight.Bold), maxLines = 1)
         }
         if (model.monthSpend != null && model.canToggle) Eye(model.revealed)
         model.buttons.take(chips).forEach { b -> Spacer(GlanceModifier.width(6.dp)); Chip(b, GlanceModifier, showDetail = false) }
         Spacer(GlanceModifier.width(4.dp))
-        AddButton(wide = wideAdd, accent = model.accent)
+        AddButton(accent = model.accent)
     }
 }
 
-/** Everything wider than two cells and taller than one: a header row, then as many of the sections as the height holds, in [WidgetSummary.plan]'s order. */
+/**
+ * Everything wider than two cells and taller than one (board Widgets, "Month and quick add · 4 x 2"): a header row (caption, figure, the eye, the "+"), the bar of a monthly limit with today's tick (no
+ * length while the figures are hidden; full and red past the limit), the line that says why the figures are hidden, then as many of the other sections as the height holds, in [WidgetSummary.plan]'s order.
+ */
 @Composable
 private fun Card(model: WidgetModel, plan: app.expenses.core.domain.WidgetPlan, widthDp: Int, heightDp: Int) {
     val ins = model.insights
     val inner = widthDp - 2 * 14f
     Column(GlanceModifier.fillMaxSize()) {
         // header: caption (and the comparison), the figure, the eye, Add
-        Row(GlanceModifier.fillMaxWidth().height(WidgetSummary.Room.HEADER.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(GlanceModifier.fillMaxWidth().height((WidgetSummary.Room.HEADER + cardHeaderExtraDp()).dp), verticalAlignment = Alignment.CenterVertically) {
             Column(GlanceModifier.defaultWeight()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(caption(model, long = true), style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp), maxLines = 1)
+                    // why the figures are hidden is a line of its own under the bar; where there is no room for it, the caption says it
+                    Text(caption(model, long = true, withWhy = !plan.hiddenNote), style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), maxLines = 1)
                     if (plan.showDelta) ins.delta?.let { Spacer(GlanceModifier.width(8.dp)); Delta(it, withWords = widthDp >= 400) }
                 }
                 val text = figure(model)
-                val avail = widthDp - 2 * 14f - (if (model.monthSpend != null && model.canToggle) 48f else 0f) - (if (plan.wideAdd) 96f else 52f)
-                Text(text, style = TextStyle(color = WidgetColors.text, fontSize = amountSp(text, avail, 24f, 15f).sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                val avail = widthDp - 2 * 14f - (if (model.monthSpend != null && model.canToggle) 48f else 0f) - 52f
+                Text(text, style = TextStyle(color = figureColor(model), fontSize = capped(amountSp(text, avail, 26f, 15f), max = 1f), fontWeight = FontWeight.Bold), maxLines = 1)
             }
             if (model.monthSpend != null && model.canToggle) Eye(model.revealed)
-            AddButton(wide = plan.wideAdd, accent = model.accent)
+            AddButton(accent = model.accent)
         }
         when {
-            model.needsApp -> Text("Open the app to unlock your data", style = TextStyle(color = WidgetColors.muted, fontSize = 12.sp), modifier = GlanceModifier.padding(top = 6.dp))
+            model.needsApp -> Text("Open the app to unlock your data", style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), modifier = GlanceModifier.padding(top = 6.dp))
             else -> {
+                if (plan.showBudget) MonthBar(inner, ins.budget, model.accent)
+                if (plan.hiddenNote) model.hiddenBy?.let { WhyLine(it.note) } ?: Text("Tap the eye to see this month in detail", style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), modifier = GlanceModifier.padding(top = 6.dp))
                 if (plan.showUndo) model.undo?.let { Undo(it) }
                 if (plan.chips > 0) Row(GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
                     val shown = model.buttons.take(plan.chips)
@@ -265,21 +292,28 @@ private fun Card(model: WidgetModel, plan: app.expenses.core.domain.WidgetPlan, 
                         Chip(b, GlanceModifier.defaultWeight(), showDetail = (inner - 8 * (shown.size - 1)) / shown.size >= 96f)
                     }
                 }
-                if (plan.showHint && model.hiddenBy != HiddenBy.WIDGETS_OFF) Text("Save a quick entry in the app to see it here", style = TextStyle(color = WidgetColors.muted, fontSize = 12.sp), modifier = GlanceModifier.padding(top = 8.dp))
-                if (plan.showBudget) ins.budget?.let { b -> PaceBar(inner, b, model.accent, words = true) }
+                if (plan.showHint && model.hiddenBy != HiddenBy.WIDGETS_OFF) Text("Save a quick entry in the app to see it here", style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), modifier = GlanceModifier.padding(top = 8.dp))
                 if (plan.categories > 0) {
                     Section("Where it went")
                     ins.categories.take(plan.categories).forEach { CategoryRow(it, inner, model.accent) }
                 }
                 if (plan.recent > 0) {
                     Section("Latest")
-                    ins.recent.take(plan.recent).forEach { RecentRow(it) }
+                    ins.recent.take(plan.recent).forEach { RecentRow(it, model.accent) }
                 }
-                if (model.revealed && model.nothingYet && plan.categories == 0 && heightDp >= 146) Text("Nothing spent yet this month", style = TextStyle(color = WidgetColors.muted, fontSize = 12.sp), modifier = GlanceModifier.padding(top = 8.dp))
-                if (plan.hiddenNote) Text(model.hiddenBy?.note ?: "Tap the eye to see this month in detail", style = TextStyle(color = WidgetColors.muted, fontSize = 12.sp), modifier = GlanceModifier.padding(top = 8.dp))
+                if (model.revealed && model.nothingYet && plan.categories == 0 && heightDp >= 146) Text("Nothing spent yet this month", style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), modifier = GlanceModifier.padding(top = 8.dp))
             }
         }
     }
+}
+
+/**
+ * How much taller than [WidgetSummary.Room.HEADER] the card's header is: its 12 sp caption grows with the phone's text size (up to [capped]'s 130%) above a figure that does not, and at
+ * large text sizes the two no longer fitted in 48 dp, so the figure's foot was cut off (the comma of ₹25,695 lost its tail and read as a decimal point). 0 at the default text size.
+ */
+internal fun cardHeaderExtraDp(): Int {
+    val fs = android.content.res.Resources.getSystem().configuration.fontScale
+    return kotlin.math.ceil(12f * (minOf(fs, 1.3f) - 1f).coerceAtLeast(0f) * 1.5f).toInt()
 }
 
 // ---- the parts ----
@@ -296,14 +330,12 @@ internal fun Eye(revealed: Boolean, target: Dp = TARGET.dp) {
     }
 }
 
-/** The accent button: "+ Add" where there is width, a round "+" where there is not. Either way the touch area is 48 dp high (and 48 wide when round). */
+/** The "+" (board Widgets): an accent square with rounded corners, 44 dp in its 48 dp touch area, at every size; it opens a new expense whatever hides the figures. */
 @Composable
-internal fun AddButton(wide: Boolean, accent: Accent, modifier: GlanceModifier = GlanceModifier, target: Dp = TARGET.dp) {
-    Box(modifier.height(target).then(if (wide) GlanceModifier else GlanceModifier.width(target)).clickable(actionStartActivity(addIntent())), contentAlignment = Alignment.Center) {
-        if (wide) Box(GlanceModifier.background(ImageProvider(WidgetAccents.fill(accent))).padding(horizontal = 18.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-            Text("+ Add", style = TextStyle(color = WidgetAccents.onAccent(accent), fontSize = 14.sp, fontWeight = FontWeight.Bold))
-        } else Box(GlanceModifier.size(target - 8.dp).background(ImageProvider(WidgetAccents.fill(accent))), contentAlignment = Alignment.Center) {
-            Image(ImageProvider(R.drawable.ic_add), contentDescription = "Add an expense", colorFilter = ColorFilter.tint(WidgetAccents.onAccent(accent)), modifier = GlanceModifier.size(22.dp))
+internal fun AddButton(accent: Accent, modifier: GlanceModifier = GlanceModifier, target: Dp = TARGET.dp) {
+    Box(modifier.size(target).clickable(actionStartActivity(addIntent())), contentAlignment = Alignment.Center) {
+        Box(GlanceModifier.size(target - 4.dp).background(ImageProvider(WidgetAccents.add(accent))), contentAlignment = Alignment.Center) {
+            Image(ImageProvider(R.drawable.ic_add), contentDescription = "Add an expense", colorFilter = ColorFilter.tint(WidgetAccents.onAccent(accent)), modifier = GlanceModifier.size(24.dp))
         }
     }
 }
@@ -311,7 +343,7 @@ internal fun AddButton(wide: Boolean, accent: Accent, modifier: GlanceModifier =
 /** The room a chip's label needs at the very least, to keep a one-letter name from making a chip narrower than [TARGET]: [label]'s characters are never narrower than about 3.5 dp each. */
 internal fun chipSidePad(label: String): Float = ((TARGET - label.length * 3.5f) / 2f).coerceAtLeast(12f)
 
-/** One quick entry: its name and, when the chip is wide enough, its amount. 48 dp high, and at least 48 dp wide (see [chipSidePad]). */
+/** One quick entry: "+", its name and, when the chip is wide enough, its amount. 48 dp high, and at least 48 dp wide (see [chipSidePad]). */
 @Composable
 internal fun Chip(b: WidgetButton, modifier: GlanceModifier, showDetail: Boolean = true) {
     Row(
@@ -319,8 +351,10 @@ internal fun Chip(b: WidgetButton, modifier: GlanceModifier, showDetail: Boolean
             .clickable(actionRunCallback<QuickAddAction>(actionParametersOf(TEMPLATE_ID to b.templateId))),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(b.label, style = TextStyle(color = WidgetColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-        if (showDetail && b.detail.isNotEmpty()) Text(b.detail, style = TextStyle(color = WidgetColors.muted, fontSize = 12.sp), maxLines = 1, modifier = GlanceModifier.padding(start = 6.dp))
+        // board Widgets: "+ Chai ₹20"
+        Image(ImageProvider(R.drawable.ic_add), contentDescription = null, colorFilter = ColorFilter.tint(WidgetColors.text), modifier = GlanceModifier.size(14.dp).padding(end = 2.dp))
+        Text(b.label, style = TextStyle(color = WidgetColors.text, fontSize = capped(13), fontWeight = FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+        if (showDetail && b.detail.isNotEmpty()) Text(b.detail, style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), maxLines = 1, modifier = GlanceModifier.padding(start = 6.dp))
     }
 }
 
@@ -329,40 +363,52 @@ internal fun Chip(b: WidgetButton, modifier: GlanceModifier, showDetail: Boolean
 private fun Delta(d: WidgetDelta, withWords: Boolean) {
     val tone = when (d.direction) { DeltaDirection.LESS -> WidgetColors.positive; DeltaDirection.MORE -> WidgetColors.negative; DeltaDirection.SAME -> WidgetColors.muted }
     Row(GlanceModifier.background(ImageProvider(R.drawable.widget_delta_bg)).padding(horizontal = 8.dp, vertical = 1.dp).semantics { contentDescription = d.spoken }, verticalAlignment = Alignment.CenterVertically) {
-        Text(d.arrow, style = TextStyle(color = tone, fontSize = 12.sp, fontWeight = FontWeight.Bold))
-        Text(" " + d.percent + if (withWords) " vs last month" else "", style = TextStyle(color = WidgetColors.text, fontSize = 11.sp), maxLines = 1)
+        Text(d.arrow, style = TextStyle(color = tone, fontSize = capped(12), fontWeight = FontWeight.Bold))
+        Text(" " + d.percent + if (withWords) " vs last month" else "", style = TextStyle(color = WidgetColors.text, fontSize = capped(11)), maxLines = 1)
     }
 }
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.fillMaxWidth().padding(top = 6.dp))
+    Text(title, style = TextStyle(color = WidgetColors.muted, fontSize = capped(11), fontWeight = FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.fillMaxWidth().padding(top = 6.dp))
 }
 
 /**
- * The budget as the widgets draw it (UI S8): with [words], "₹5K left of ₹20K" and the pace word ("A little ahead") above the bar; the bar is the share of the limit spent, with a marker where today
- * is in the period. A screen reader hears [WidgetBudget.spoken] (the exact amounts), once, for the whole bar.
+ * The bar under a figure (board Widgets): [b]'s share of the limit spent, today's tick where spending would be if it went evenly through the period, full and red past the limit. Without [b] (the
+ * figures are hidden) the track alone: no length (REDESIGN rule 6). A screen reader hears [WidgetBudget.spoken] (the exact amounts), once, for the whole bar.
  */
 @Composable
-internal fun PaceBar(widthDp: Float, b: WidgetBudget, accent: Accent, words: Boolean) {
-    Column(GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
-        if (words) Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(b.text, style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-            b.pace?.let { Text(it.word, style = TextStyle(color = paceColor(it.level), fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.padding(start = 6.dp)) }
-        }
-        Box(GlanceModifier.semantics { contentDescription = b.spoken }) { Bar(widthDp, b.permille, over = b.over, height = 6.dp, accent = accent, todayPermille = b.pace?.todayPermille) }
+internal fun MonthBar(widthDp: Float, b: WidgetBudget?, accent: Accent, height: Dp = 8.dp) {
+    Box(GlanceModifier.fillMaxWidth().padding(top = 4.dp).let { m -> if (b != null) m.semantics { contentDescription = b.spoken } else m }) {
+        Bar(widthDp, b?.permille ?: 0, over = b?.over == true, height = height, accent = accent, todayPermille = b?.pace?.todayPermille, watch = b?.watch == true)
     }
 }
 
+/** Why the figures are hidden (decision 47: "Amounts hidden while the app is locked", "Amounts hidden", "Widgets are off"), after a lock, in the muted colour. */
+@Composable
+internal fun WhyLine(text: String, top: Dp = 4.dp) {
+    Row(GlanceModifier.fillMaxWidth().padding(top = top), verticalAlignment = Alignment.CenterVertically) {
+        Image(ImageProvider(R.drawable.ic_widget_lock), contentDescription = null, colorFilter = ColorFilter.tint(WidgetColors.muted), modifier = GlanceModifier.size(14.dp))
+        Text(text, style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), maxLines = 2, modifier = GlanceModifier.padding(start = 6.dp))
+    }
+}
+
+/** The bar's fill: red past a limit, amber ([WidgetBudget.watch], the theme's watch colour) past a share that is not a limit, else the accent. */
+internal fun barFill(over: Boolean, watch: Boolean, accent: Accent): Int = when {
+    over -> R.drawable.widget_fill_over_bg
+    watch -> R.drawable.widget_fill_watch_bg
+    else -> WidgetAccents.fill(accent)
+}
+
 /**
- * A slim bar [widthDp] wide with [permille] of it filled; the fill is red when [over]. Drawn from two boxes, so its length is true to the width the widget really has. [todayPermille] (UI S8) draws a
+ * A slim bar [widthDp] wide with [permille] of it filled in [barFill]'s colour. Drawn from two boxes, so its length is true to the width the widget really has. [todayPermille] (UI S8) draws a
  * 2 dp marker in the text colour at that point of the bar: where spending would be if it went evenly through the period.
  */
 @Composable
-private fun Bar(widthDp: Float, permille: Int, over: Boolean, height: Dp, accent: Accent, todayPermille: Int? = null) {
+private fun Bar(widthDp: Float, permille: Int, over: Boolean, height: Dp, accent: Accent, todayPermille: Int? = null, watch: Boolean = false) {
     Box(GlanceModifier.padding(top = 3.dp)) {
         Box(GlanceModifier.width(widthDp.dp).height(height).background(ImageProvider(R.drawable.widget_track_bg))) {
-            if (permille > 0) Box(GlanceModifier.width(maxOf(height.value, widthDp * permille / 1000f).dp).height(height).background(ImageProvider(if (over) R.drawable.widget_fill_over_bg else WidgetAccents.fill(accent)))) {}
+            if (permille > 0) Box(GlanceModifier.width(maxOf(height.value, widthDp * permille / 1000f).dp).height(height).background(ImageProvider(barFill(over, watch, accent)))) {}
         }
         if (todayPermille != null && widthDp > 4f) Row(GlanceModifier.width(widthDp.dp).height(height)) {
             Spacer(GlanceModifier.width((widthDp * todayPermille / 1000f - 1f).coerceIn(0f, widthDp - 2f).dp))
@@ -376,21 +422,22 @@ private fun Bar(widthDp: Float, permille: Int, over: Boolean, height: Dp, accent
 private fun CategoryRow(c: WidgetCategoryBar, innerDp: Float, accent: Accent) {
     val nameW = 72f; val amountW = 54f; val gap = 8f
     Row(GlanceModifier.fillMaxWidth().height(WidgetSummary.Room.CATEGORY_ROW.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(c.name, style = TextStyle(color = WidgetColors.text, fontSize = 12.sp), maxLines = 1, modifier = GlanceModifier.width(nameW.dp))
+        Text(c.name, style = TextStyle(color = WidgetColors.text, fontSize = capped(12)), maxLines = 1, modifier = GlanceModifier.width(nameW.dp))
         Spacer(GlanceModifier.width(gap.dp))
         Box(GlanceModifier.semantics { contentDescription = "${c.name}: ${c.permille / 10} percent of this month" }) { Bar(innerDp - nameW - amountW - 2 * gap, c.permille, over = false, height = 6.dp, accent = accent) }
         Spacer(GlanceModifier.width(gap.dp))
-        Text(c.amountText, style = TextStyle(color = WidgetColors.muted, fontSize = 12.sp, textAlign = TextAlign.End), maxLines = 1, modifier = GlanceModifier.width(amountW.dp))
+        Text(c.amountText, style = TextStyle(color = WidgetColors.muted, fontSize = capped(12), textAlign = TextAlign.End), maxLines = 1, modifier = GlanceModifier.width(amountW.dp))
     }
 }
 
-/** One of the newest entries: shop or note, when, signed amount (green for income). */
+/** One of the newest entries: shop or note, when, amount per D1 (an expense plain, income "+₹" in the accent, an expense in red with a minus when "Show spending in red" is on). */
 @Composable
-private fun RecentRow(r: WidgetRecent) {
+private fun RecentRow(r: WidgetRecent, accent: Accent) {
     Row(GlanceModifier.fillMaxWidth().height(WidgetSummary.Room.RECENT_ROW.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(r.title, style = TextStyle(color = WidgetColors.text, fontSize = 13.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-        Text(r.whenText, style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.padding(horizontal = 8.dp))
-        Text(r.amountText, style = TextStyle(color = if (r.income) WidgetColors.positive else WidgetColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End), maxLines = 1)
+        Text(r.title, style = TextStyle(color = WidgetColors.text, fontSize = capped(13)), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+        Text(r.whenText, style = TextStyle(color = WidgetColors.muted, fontSize = capped(11)), maxLines = 1, modifier = GlanceModifier.padding(horizontal = 8.dp))
+        val color = when { r.income -> WidgetAccents.text(accent); r.red -> WidgetColors.negative; else -> WidgetColors.text }
+        Text(r.amountText, style = TextStyle(color = color, fontSize = capped(13), fontWeight = FontWeight.Medium, textAlign = TextAlign.End), maxLines = 1)
     }
 }
 
@@ -399,9 +446,9 @@ private fun RecentRow(r: WidgetRecent) {
 internal fun Undo(u: WidgetUndo, top: Dp = 6.dp) {
     Box(GlanceModifier.fillMaxWidth().padding(top = top)) {
         Row(GlanceModifier.fillMaxWidth().height(TARGET.dp).background(ImageProvider(R.drawable.widget_undo_bg)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(u.text, style = TextStyle(color = WidgetColors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+            Text(u.text, style = TextStyle(color = WidgetColors.text, fontSize = capped(12), fontWeight = FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
             Box(GlanceModifier.fillMaxHeight().padding(horizontal = 14.dp).clickable(actionRunCallback<UndoAction>(actionParametersOf(UNDO_ENTRY_ID to u.entryId))), contentAlignment = Alignment.Center) {
-                Text("Undo", style = TextStyle(color = WidgetColors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                Text("Undo", style = TextStyle(color = WidgetColors.text, fontSize = capped(13), fontWeight = FontWeight.Bold))
             }
         }
     }

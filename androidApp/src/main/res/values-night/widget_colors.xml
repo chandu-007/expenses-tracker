@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_surface">#FF1C1B1F</color>
-    <color name="widget_container">#FF2B2930</color>
-    <color name="widget_chip">#FF2B2930</color>
-    <color name="widget_text">#FFE6E1E5</color>
-    <color name="widget_muted">#FFCAC4D0</color>
-    <color name="widget_track">#FF49454F</color>
+    <color name="widget_surface">#FF181B1D</color>
+    <color name="widget_container">#FF24282B</color>
+    <color name="widget_chip">#FF24282B</color>
+    <color name="widget_text">#FFECEDEA</color>
+    <color name="widget_muted">#FFA3A8AD</color>
+    <color name="widget_track">#FF2E3336</color>
     <color name="widget_positive">#FF6FD3A0</color>
-    <color name="widget_negative">#FFFF8A80</color>
+    <color name="widget_negative">#FFF28B82</color>
+    <color name="widget_watch">#FFF2A65A</color>
     <color name="widget_undo">#FF4A3A28</color>
-    <color name="widget_ahead">#FFFFB95C</color>
 </resources>

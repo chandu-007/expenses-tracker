@@ -34,6 +34,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -55,7 +56,7 @@ class WidgetDesignTest {
         delta = WidgetDelta(DeltaDirection.LESS, "↓", "12%", "12% less than last month so far"),
         budget = WidgetBudget(750, false, "₹5K left of ₹20K"),
         categories = listOf(WidgetCategoryBar("Food", "₹4K", 400), WidgetCategoryBar("Bills", "₹3K", 300), WidgetCategoryBar("Travel", "₹1.5K", 150)),
-        recent = listOf(WidgetRecent("Greencart", "-₹482.00", "Today", false), WidgetRecent("Salary", "+₹50,000.00", "Yesterday", true)),
+        recent = listOf(WidgetRecent("Greencart", "₹482.00", "Today", false), WidgetRecent("Salary", "+₹50,000.00", "Yesterday", true)),
     )
     private fun shown(canToggle: Boolean = true, ins: WidgetInsights = insights, nothingYet: Boolean = false) =
         WidgetModel(listOf(chai, auto, lunch), null, needsApp = false, monthSpend = "₹12,345.00", revealed = true, canToggle = canToggle, insights = ins, nothingYet = nothingYet)
@@ -69,11 +70,10 @@ class WidgetDesignTest {
         provideComposable { WidgetContent(shown()) }
         onNode(hasText("Spent this month")).assertExists(); onNode(hasText("₹12,345.00")).assertExists()
         onNode(hasText(" 12%")).assertExists(); onNode(hasContentDescription("12% less than last month so far")).assertExists()
-        onNode(hasText("₹5K left of ₹20K")).assertExists()
         onNode(hasText("Where it went")).assertExists(); onNode(hasText("Food")).assertExists(); onNode(hasText("₹4K")).assertExists(); onNode(hasText("Bills")).assertExists()
-        onNode(hasText("Latest")).assertExists(); onNode(hasText("Greencart")).assertExists(); onNode(hasText("-₹482.00")).assertExists(); onNode(hasText("Today")).assertExists()
+        onNode(hasText("Latest")).assertExists(); onNode(hasText("Greencart")).assertExists(); onNode(hasText("₹482.00")).assertExists(); onNode(hasText("Today")).assertExists()
         for (n in listOf("Chai", "Auto", "Lunch")) onNode(hasText(n)).assertExists()
-        onNode(hasContentDescription("Hide the amount")).assertExists(); onNode(hasText("+ Add")).assertExists()
+        onNode(hasContentDescription("Hide the amount")).assertExists(); onNode(hasContentDescription("Add an expense")).assertExists()
     }
 
     @Test
@@ -113,7 +113,7 @@ class WidgetDesignTest {
         setAppWidgetSize(DpSize(320.dp, 294.dp))
         provideComposable { WidgetContent(hidden(canToggle = false).copy(hiddenBy = HiddenBy.APP_LOCK)) }
         onNode(hasContentDescription("Show the amount")).assertDoesNotExist(); onNode(hasContentDescription("Hide the amount")).assertDoesNotExist()
-        onNode(hasText(HiddenBy.APP_LOCK.note)).assertExists(); onNode(hasText("Spent this month · App lock is on")).assertExists()
+        onNode(hasText(HiddenBy.APP_LOCK.note)).assertExists(); onNode(hasText("Spent this month")).assertExists()
         onNode(hasText("Tap the eye to see this month in detail")).assertDoesNotExist()
     }
 
@@ -121,7 +121,7 @@ class WidgetDesignTest {
     fun hideAmountsIsNamedToo() = runGlanceAppWidgetUnitTest {
         setAppWidgetSize(DpSize(320.dp, 294.dp))
         provideComposable { WidgetContent(hidden(canToggle = false).copy(hiddenBy = HiddenBy.HIDE_AMOUNTS)) }
-        onNode(hasText(HiddenBy.HIDE_AMOUNTS.note)).assertExists(); onNode(hasText("Spent this month · Amounts hidden")).assertExists()
+        onNode(hasText(HiddenBy.HIDE_AMOUNTS.note)).assertExists(); onNode(hasText("Spent this month")).assertExists()
     }
 
     @Test
@@ -129,11 +129,12 @@ class WidgetDesignTest {
         for ((w, h) in listOf(110 to 60, 110 to 110, 250 to 80, 320 to 110, 320 to 294)) for (why in HiddenBy.values()) runGlanceAppWidgetUnitTest {
             setAppWidgetSize(DpSize(w.dp, h.dp))
             provideComposable { WidgetContent(hidden(canToggle = false).copy(hiddenBy = why)) }
-            val words = if (w >= 180) "Spent this month · ${why.caption}" else why.caption
+            // the small sizes say it in their caption, the one-row 4 x 1 and a card with no room for a line add it to theirs, a card with room says it in a line under the bar (decision 47)
+            val words = if (w < 180) why.caption else if (h >= 100) why.note else "Spent this month · ${why.caption}"
             onNode(hasText(words)).assertExists()
             onNode(hasContentDescription("Show the amount")).assertDoesNotExist()
-            // adding stays possible, whatever hides the figure: the round "+" under 300 dp wide, the "+ Add" pill from there
-            if (w >= 300) onNode(hasText("+ Add")).assertExists() else onNode(hasContentDescription("Add an expense")).assertExists()
+            // adding stays possible, whatever hides the figure: the "+" at every size
+            onNode(hasContentDescription("Add an expense")).assertExists()
         }
     }
 
@@ -214,8 +215,33 @@ class WidgetDesignTest {
     @Test
     fun aBudgetPastItsLimitIsSaidInWordsAndNotOnlyInRed() = runGlanceAppWidgetUnitTest {
         setAppWidgetSize(DpSize(320.dp, 294.dp))
-        provideComposable { WidgetContent(shown(ins = insights.copy(budget = WidgetBudget(1000, true, "₹3.5K over ₹20K")))) }
-        onNode(hasText("₹3.5K over ₹20K")).assertExists()
+        val over = WidgetBudget(1000, true, "₹3.5K over ₹20K", spoken = "₹3,500.00 over ₹20,000.00")
+        provideComposable { WidgetContent(shown(ins = insights.copy(budget = over)).copy(monthSpend = "₹3,500 over", caption = "Over budget", over = true, limited = true)) }
+        onNode(hasText("Over budget")).assertExists(); onNode(hasText("₹3,500 over")).assertExists(); onNode(hasContentDescription(over.spoken)).assertExists()
+    }
+
+    // ---- 0.20: the board's 4 x 2 and its hidden or locked state (decisions 43, 47) ----
+
+    @Test
+    fun theFourByTwoIsWhatIsLeftThisMonthTheBarTheChipsAndThePlus() = runGlanceAppWidgetUnitTest {
+        setAppWidgetSize(DpSize(320.dp, 146.dp))
+        provideComposable { WidgetContent(shown().copy(monthSpend = "₹25,695", caption = "Left this month", shortCaption = "Left", limited = true)) }
+        onNode(hasText("Left this month")).assertExists(); onNode(hasText("₹25,695")).assertExists()
+        onNode(hasContentDescription(insights.budget!!.spoken)).assertExists()
+        for (n in listOf("Chai", "Auto", "Lunch")) onNode(hasText(n)).assertExists()
+        onNode(hasContentDescription("Add an expense")).assertExists()
+        onNode(hasText("₹5K left of ₹20K")).assertDoesNotExist() // the figure says what is left: no second line of it
+    }
+
+    @Test
+    fun lockedTheFourByTwoHasNoFigureAnEmptyBarTheLockLineAndStillThePlus() = runGlanceAppWidgetUnitTest {
+        setAppWidgetSize(DpSize(320.dp, 146.dp))
+        provideComposable { WidgetContent(hidden(canToggle = false).copy(hiddenBy = HiddenBy.APP_LOCK, caption = "Left this month", shortCaption = "Left", limited = true)) }
+        onNode(hasText("Left this month")).assertExists(); onNode(hasText("₹••••")).assertExists()
+        onNode(hasText("Amounts hidden while the app is locked")).assertExists()
+        onNode(hasContentDescription(insights.budget!!.spoken)).assertDoesNotExist() // the bar has no length and says nothing
+        onNode(hasContentDescription("Add an expense")).assertExists()
+        onNode(hasContentDescription("Show the amount")).assertDoesNotExist()
     }
 
     // ---- what it reads ----
@@ -242,7 +268,8 @@ class WidgetDesignTest {
         seedTwoMonths()
         runBlocking { container.write { it.templates.putSetting("widget_show_total", "1") } }
         val d = runBlocking { QuickAddWidget().load(context) }!!
-        assertTrue(d.revealed && d.canToggle); assertEquals("₹1,000.00", d.monthSpend)
+        // 0.20 (decision 43): with a monthly limit the figure is what is left of it, in whole rupees
+        assertTrue(d.revealed && d.canToggle); assertEquals("₹4,000", d.monthSpend); assertEquals("Left this month", d.figure.caption); assertTrue(d.figure.limited && !d.figure.over)
         val i = d.insights
         val today = java.time.LocalDate.now()
         // the comparison counts last month only up to today's day number: the 1,000 on its 1st, never the 5,000 on its last day (except when today is itself the last day)
@@ -252,7 +279,11 @@ class WidgetDesignTest {
         assertEquals("₹4K left of ₹5K", i.budget!!.text)
         assertEquals(200, i.budget!!.permille)
         assertEquals(listOf("Food", "Bills"), i.categories.map { it.name }); assertEquals(listOf(800, 200), i.categories.map { it.permille })
-        assertEquals(listOf("Power Co", "Greencart"), i.recent.take(2).map { it.title }); assertEquals("-₹200.00", i.recent.first().amountText)
+        // REDESIGN D1: an expense unsigned; the app's "Show spending in red" switch gives it the minus and red
+        assertEquals(listOf("Power Co", "Greencart"), i.recent.take(2).map { it.title }); assertEquals("₹200.00", i.recent.first().amountText); assertFalse(i.recent.first().red)
+        runBlocking { container.write { it.templates.putSetting("show_spending_red", "1") } }
+        val red = runBlocking { QuickAddWidget().load(context) }!!.insights.recent.first()
+        assertEquals("-₹200.00", red.amountText); assertTrue(red.red)
     }
 
     @Test
@@ -263,13 +294,31 @@ class WidgetDesignTest {
         runBlocking { container.write { it.templates.putSetting("widget_show_total", "1"); it.templates.putSetting("hide_amounts", "1") } }
         val d = runBlocking { QuickAddWidget().load(context) }!!
         assertEquals(WidgetInsights.NONE, d.insights); assertTrue(!d.revealed && !d.canToggle); assertTrue(d.monthSpend.contains("••••"))
+        assertEquals("Left this month", d.figure.caption, "masked, the caption still says what the figure is (board Widgets)")
     }
 
     @Test
     fun aMonthWithoutSpendingIsSaidToBeEmptyAndHasNoComparison() {
         runBlocking { container.write { it.templates.putSetting("widget_show_total", "1") } }
         val d = runBlocking { QuickAddWidget().load(context) }!!
-        assertTrue(d.nothingYet); assertEquals("₹0.00", d.monthSpend); assertEquals(null, d.insights.delta); assertEquals(emptyList(), d.insights.categories)
+        assertTrue(d.nothingYet); assertEquals("₹0", d.monthSpend); assertEquals(null, d.insights.delta); assertEquals(emptyList(), d.insights.categories)
+    }
+
+    @Test
+    fun pastTheLimitTheFigureSaysHowFarOverOnlyWhileItIsShownAndAWeeklyBudgetOrWidgetsOffSayWhatWasSpent() {
+        spend("o1", "Shop", "Food", 700_000, System.currentTimeMillis() - 1_000)
+        runBlocking { container.write { it.budgets.setLimit(null, Money(500_000, inr)) } }
+        val masked = runBlocking { QuickAddWidget().load(context) }!!
+        assertEquals("Left this month", masked.figure.caption, "masked, nothing says the limit is passed"); assertTrue(!masked.figure.over && masked.monthSpend.none { it.isDigit() })
+        runBlocking { container.write { it.templates.putSetting("widget_show_total", "1") } }
+        val shown = runBlocking { QuickAddWidget().load(context) }!!
+        assertEquals("Over budget", shown.figure.caption); assertEquals("₹2,000 over", shown.monthSpend); assertTrue(shown.figure.over && shown.insights.budget!!.over)
+        runBlocking { container.write { it.budgets.setPeriod(app.expenses.core.domain.BudgetPeriod.Weekly()) } }
+        val weekly = runBlocking { QuickAddWidget().load(context) }!!
+        assertEquals("Spent this month", weekly.figure.caption, "a weekly budget is not a monthly limit"); assertEquals("₹7,000", weekly.monthSpend)
+        runBlocking { container.write { it.budgets.setPeriod(app.expenses.core.domain.BudgetPeriod.Monthly(1)); it.templates.putSetting(app.expenses.core.domain.WidgetAccess.SETTING, "0") } }
+        val off = runBlocking { QuickAddWidget().load(context) }!!
+        assertEquals("Spent this month", off.figure.caption, "with widgets off nothing of the budget is said"); assertTrue(!off.figure.limited)
     }
 
     // ---- the accent ----
@@ -295,7 +344,7 @@ class WidgetDesignTest {
             setAppWidgetSize(DpSize(w.dp, h.dp))
             provideComposable { WidgetContent(shown().copy(accent = a)) }
             onNode(hasContentDescription("Hide the amount")).assertExists()
-            if (w >= 300) onNode(hasText("+ Add")).assertExists() else onNode(hasContentDescription("Add an expense")).assertExists()
+            onNode(hasContentDescription("Add an expense")).assertExists()
         }
     }
 
@@ -316,8 +365,6 @@ class WidgetDesignTest {
                 "widget_text" to "widget_surface", "widget_muted" to "widget_surface", "widget_text" to "widget_container", "widget_muted" to "widget_container",
                 "widget_positive" to "widget_container", "widget_negative" to "widget_container",
                 "widget_positive" to "widget_surface", "widget_negative" to "widget_surface", "widget_text" to "widget_undo",
-                // UI S8: the pace word when spending is ahead
-                "widget_ahead" to "widget_surface",
             )
             for ((fg, bg) in pairs) assertTrue(Appearances.contrast(c(fg), c(bg)) >= 4.5, "${if (night) "dark" else "light"}: $fg on $bg is ${Appearances.contrast(c(fg), c(bg))}")
         }
@@ -339,6 +386,30 @@ class WidgetDesignTest {
                 assertTrue(Appearances.contrast(on, accent) >= 4.5, "$mode: text on the Add button is ${Appearances.contrast(on, accent)}")
                 assertTrue(Appearances.contrast(accent, surface) >= 3.0, "$mode: the button against the card is ${Appearances.contrast(accent, surface)}, under the 3:1 of a graphic")
             }
+        }
+    }
+
+    @Test
+    fun theTodayBarPastTheDaysAmountIsTheThemesAmberAndUnderItTheAccent() {
+        val a = Appearances.ACCENTS.first()
+        val over = app.expenses.core.domain.WidgetSummary.today(Money(400_000, inr), Money(303_100, inr)).bar!!
+        val under = app.expenses.core.domain.WidgetSummary.today(Money(236_300, inr), Money(303_100, inr)).bar!!
+        assertEquals(R.drawable.widget_fill_watch_bg, app.expenses.widget.barFill(over.over, over.watch, a), "₹4,000 of ₹3,031 a day: amber")
+        assertEquals(app.expenses.widget.WidgetAccents.fill(a), app.expenses.widget.barFill(under.over, under.watch, a), "₹2,363 of ₹3,031 a day: the accent")
+        for (night in listOf(false, true)) {
+            val conf = Configuration(context.resources.configuration)
+            conf.uiMode = (conf.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+            val c = context.createConfigurationContext(conf)
+            fun res(name: String) = c.getColor(c.resources.getIdentifier(name, "color", context.packageName)) and 0xFFFFFF
+            val mode = if (night) "dark" else "light"
+            assertEquals(app.expenses.core.domain.Signals.watch(night), res("widget_watch"), "$mode: the widget's amber is the theme's watch colour (the due card's)")
+            assertTrue(Appearances.contrast(res("widget_watch"), res("widget_surface")) >= 3.0, "$mode: the amber bar against the card is under the 3:1 of a graphic")
+        }
+        // a whole Today card past the day's amount still draws and says the exact amounts
+        runGlanceAppWidgetUnitTest {
+            setAppWidgetSize(DpSize(170.dp, 170.dp))
+            provideComposable { app.expenses.widget.TodayContent(app.expenses.widget.TodayData("₹4,000", "of ₹3,031 a day", revealed = true, canToggle = true, accent = a, budget = over, chip = null, caption = "Today"), 170, 170) }
+            onNode(hasContentDescription(over.spoken)).assertExists()
         }
     }
 }

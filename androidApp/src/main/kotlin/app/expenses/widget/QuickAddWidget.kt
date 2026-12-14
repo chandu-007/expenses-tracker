@@ -53,6 +53,9 @@ import app.expenses.core.domain.AmountMask
 import app.expenses.core.domain.Appearances
 import app.expenses.core.domain.RecentInput
 import app.expenses.core.domain.WidgetInsights
+import app.expenses.core.domain.WidgetFigure
+import app.expenses.core.domain.BudgetPeriod
+import kotlinx.datetime.plus
 import app.expenses.core.domain.WidgetSummary
 import app.expenses.core.domain.WidgetAccess
 import app.expenses.core.domain.WidgetFeeds
@@ -94,14 +97,14 @@ data class WidgetButton(val templateId: String, val label: String, val detail: S
 data class WidgetUndo(val entryId: String, val text: String)
 
 /**
- * Why the app keeps the month's figure masked whatever the eye says, in the words the widget shows so that a masked widget never looks broken. [caption] replaces "This month" (short: it has to
- * fit above the figure of a 2 x 2), [note] is the full sentence the bigger sizes add. Tapping either opens the app.
+ * Why the app keeps the month's figure masked whatever the eye says, in the words the widget shows so that a masked widget never looks broken. [caption] replaces the caption of the small sizes (short:
+ * it has to fit above the figure of a 2 x 2), [note] is the line the card draws under its bar (0.20, decision 47). Tapping either opens the app.
  */
 enum class HiddenBy(val caption: String, val note: String) {
     /** UI S8: "Allow widgets" is off in the app (App lock screen): nothing from the ledger at all, no eye, no quick entries; Add still opens the app. */
-    WIDGETS_OFF("Widgets are off", "Widgets are off in the app (More, App lock). Tap to open the app."),
-    APP_LOCK("App lock is on", "Amounts stay hidden while the App lock is on. Tap to open the app."),
-    HIDE_AMOUNTS("Amounts hidden", "Hide amounts is on in the app (More). Tap to open the app."),
+    WIDGETS_OFF("Widgets are off", "Widgets are off"),
+    APP_LOCK("App lock is on", "Amounts hidden while the app is locked"),
+    HIDE_AMOUNTS("Amounts hidden", "Amounts hidden"),
 }
 
 /**
@@ -120,10 +123,19 @@ data class WidgetModel(
     val accent: Accent = Appearances.ACCENTS.first(),
     /** The 2 x 1 widget asked "Show?" a moment ago and waits for the second tap (see [ArmRevealAction]); false everywhere else. */
     val armed: Boolean = false,
+    /** 0.20 (decision 43): the caption of [monthSpend] ("Left this month", "Over budget", "Spent this month") and of the small sizes ("Left", "Over", "This month"); see [WidgetSummary.figure]. */
+    val caption: String = "Spent this month", val shortCaption: String = "This month",
+    /** [monthSpend] is past the monthly limit ("₹2,140 over"): red, with a full red bar. */
+    val over: Boolean = false,
+    /** There is a monthly limit: the card draws its bar (with no length while the figures are hidden). */
+    val limited: Boolean = false,
 )
 
-/** What the widget reads from the database. */
-data class WidgetData(val buttons: List<WidgetButton>, val monthSpend: String, val revealed: Boolean, val canToggle: Boolean, val insights: WidgetInsights = WidgetInsights.NONE, val nothingYet: Boolean = false, val hiddenBy: HiddenBy? = null, val accent: Accent = Appearances.ACCENTS.first())
+/** What the widget reads from the database. [monthSpend] is the figure of [figure] (whole units), masked when it has to be. */
+data class WidgetData(
+    val buttons: List<WidgetButton>, val monthSpend: String, val revealed: Boolean, val canToggle: Boolean, val insights: WidgetInsights = WidgetInsights.NONE, val nothingYet: Boolean = false, val hiddenBy: HiddenBy? = null, val accent: Accent = Appearances.ACCENTS.first(),
+    val figure: WidgetFigure = WidgetFigure("Spent this month", "This month", monthSpend, over = false, limited = false),
+)
 
 /**
  * One tag for everything the widgets log, so that a widget that does nothing on a phone can be diagnosed from `adb logcat -s ExpensesWidget`. It never logs an amount, a name or any text from the ledger:
@@ -201,7 +213,7 @@ class QuickAddWidget : GlanceAppWidget() {
         provideContent {
             val prefs = currentState<Preferences>()
             val loaded = reloadedOnRefresh(first, stamp) { load(context) }
-            WidgetContent(model(loaded?.buttons, prefs, System.currentTimeMillis(), loaded?.monthSpend, loaded?.revealed ?: false, loaded?.canToggle ?: false, loaded?.insights ?: WidgetInsights.NONE, loaded?.nothingYet ?: false, loaded?.hiddenBy, loaded?.accent ?: Appearances.ACCENTS.first()))
+            WidgetContent(model(loaded?.buttons, prefs, System.currentTimeMillis(), loaded?.monthSpend, loaded?.revealed ?: false, loaded?.canToggle ?: false, loaded?.insights ?: WidgetInsights.NONE, loaded?.nothingYet ?: false, loaded?.hiddenBy, loaded?.accent ?: Appearances.ACCENTS.first(), loaded?.figure))
         }
     }
 
@@ -228,9 +240,20 @@ class QuickAddWidget : GlanceAppWidget() {
                 val spent = byCategory.values.fold(Money.zero(currency)) { a, m -> a + m }
                 val canToggle = allowed && !hide && !locked
                 val revealed = canToggle && ok.templates.setting(SETTING_WIDGET_SHOW_TOTAL) == "1"
-                // the rest of what the bigger sizes show is read only when it may be shown at all: a hidden widget costs what it always did
-                val insights = if (revealed) insights(ok, today, zone, currency, spent, byCategory) else WidgetInsights.NONE
-                WidgetData(buttons, monthFigure(spent.formatted(), hide, locked, revealed), revealed, canToggle, insights, nothingYet = allowed && spent.minorUnits <= 0L && byCategory.isEmpty(), hiddenBy = hiddenBy(hide, locked, off = !allowed), accent = Appearances.decode(ok.templates.setting(SETTING_APPEARANCE)).accent)
+                // 0.20 (decision 43): with a monthly overall limit the figure is what is left of it. The limit and the period are two small reads (the budget's rows, its period); with widgets
+                // not allowed nothing of the budget is read, so not even its caption says there is one
+                // the rest of what the bigger sizes show is read only when it may be shown at all: a hidden widget costs what it always did, and the two reads above
+                val (insights, overall, period) = if (revealed) insights(ok, today, zone, currency, spent, byCategory) else Triple(WidgetInsights.NONE, null, null)
+                // the limit and whether the budget is monthly: shown, from the status the insights already read (nothing more); hidden, the two small reads of the limit and the period
+                val limit = if (!allowed) null else if (revealed) overall?.limit else ok.budgets.limits().firstOrNull { it.categoryId == null && it.limit.currency == currency }?.limit
+                val startDay = if (limit == null) null else if (period != null) period.start.dayOfMonth.takeIf { period.start.plus(1, kotlinx.datetime.DateTimeUnit.MONTH) == period.endExclusive }
+                    else (ok.budgets.period() as? BudgetPeriod.Monthly)?.startDay
+                // masked, nothing over the limit is said (see WidgetSummary.figure): what counts against the limit is read only with the figures shown
+                val figure = WidgetSummary.figure(spent, limit, overall?.spent ?: Money.zero(currency), startDay)
+                WidgetData(
+                    buttons, monthFigure(figure.amount, hide, locked, revealed), revealed, canToggle, insights, nothingYet = allowed && spent.minorUnits <= 0L && byCategory.isEmpty(),
+                    hiddenBy = hiddenBy(hide, locked, off = !allowed), accent = Appearances.decode(ok.templates.setting(SETTING_APPEARANCE)).accent, figure = figure,
+                )
             }
         } catch (e: CancellationException) {
             throw e
@@ -242,8 +265,11 @@ class QuickAddWidget : GlanceAppWidget() {
         return data
     }
 
-    /** The comparison with last month up to the same day, the overall budget, the top categories and the newest entries: a few indexed reads, all after the total itself was allowed to show. */
-    private fun insights(ok: AppContainer.Opened.Ok, today: java.time.LocalDate, zone: java.time.ZoneId, currency: app.expenses.core.domain.Currency, spent: Money, byCategory: Map<app.expenses.core.domain.ledger.CategoryId?, Money>): WidgetInsights {
+    /**
+     * The comparison with last month up to the same day, the overall budget, the top categories and the newest entries: a few indexed reads, all after the total itself was allowed to show. With them the
+     * overall limit's progress (the limit with what rolled over, and what counts against it in its period), for the figure.
+     */
+    private fun insights(ok: AppContainer.Opened.Ok, today: java.time.LocalDate, zone: java.time.ZoneId, currency: app.expenses.core.domain.Currency, spent: Money, byCategory: Map<app.expenses.core.domain.ledger.CategoryId?, Money>): Triple<WidgetInsights, app.expenses.core.domain.BudgetProgress?, app.expenses.core.domain.DatePeriod> {
         val lastFirst = today.withDayOfMonth(1).minusMonths(1)
         val sameDays = minOf(today.dayOfMonth, lastFirst.lengthOfMonth())
         val lastFrom = lastFirst.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -262,8 +288,9 @@ class QuickAddWidget : GlanceAppWidget() {
             .map { RecentInput(it.kind, it.merchant ?: it.note, it.category_id?.let(names::get), Money(it.amount_minor, currency), it.occurred_at) }
         return WidgetSummary.insights(
             revealed = true, delta = WidgetSummary.delta(spent, lastSoFar), budget = WidgetSummary.budget(overall?.limit, overall?.spent ?: Money.zero(currency), pace),
-            categories = bar, recent = WidgetSummary.recent(recent, System.currentTimeMillis(), kotlinx.datetime.TimeZone.currentSystemDefault(), WidgetSummary.Room.MAX_RECENT),
-        )
+            categories = bar,
+            recent = WidgetSummary.recent(recent, System.currentTimeMillis(), kotlinx.datetime.TimeZone.currentSystemDefault(), WidgetSummary.Room.MAX_RECENT, spendingInRed = ok.templates.setting("show_spending_red") == "1"),
+        ).let { Triple(it, overall, status.period) }
     }
 
     companion object {
@@ -271,13 +298,16 @@ class QuickAddWidget : GlanceAppWidget() {
         fun monthFigure(spent: String, hide: Boolean, locked: Boolean, revealed: Boolean = true): String = if (hide || locked || !revealed) AmountMask.mask(spent) else spent
 
         /** Builds what to draw. The undo line is shown only while it is still allowed to work. */
-        fun model(buttons: List<WidgetButton>?, prefs: Preferences, now: Long, monthSpend: String? = null, revealed: Boolean = false, canToggle: Boolean = false, insights: WidgetInsights = WidgetInsights.NONE, nothingYet: Boolean = false, hiddenBy: HiddenBy? = null, accent: Accent = Appearances.ACCENTS.first()): WidgetModel {
+        fun model(buttons: List<WidgetButton>?, prefs: Preferences, now: Long, monthSpend: String? = null, revealed: Boolean = false, canToggle: Boolean = false, insights: WidgetInsights = WidgetInsights.NONE, nothingYet: Boolean = false, hiddenBy: HiddenBy? = null, accent: Accent = Appearances.ACCENTS.first(), figure: WidgetFigure? = null): WidgetModel {
             val id = prefs[LAST_ID]
             val at = prefs[LAST_AT]
             val undo = if (id != null && at != null && now - at in 0..UNDO_WINDOW_MILLIS) WidgetUndo(id, prefs[LAST_TEXT] ?: "Added") else null
             val armedAt = prefs[ARMED_AT]
             val armed = !revealed && armedAt != null && now - armedAt in 0..ARM_WINDOW_MILLIS
-            return WidgetModel(buttons.orEmpty(), undo, needsApp = buttons == null, monthSpend = monthSpend, revealed = revealed, canToggle = canToggle, insights = insights, nothingYet = nothingYet, hiddenBy = hiddenBy, accent = accent, armed = armed)
+            return WidgetModel(
+                buttons.orEmpty(), undo, needsApp = buttons == null, monthSpend = monthSpend, revealed = revealed, canToggle = canToggle, insights = insights, nothingYet = nothingYet, hiddenBy = hiddenBy, accent = accent, armed = armed,
+                caption = figure?.caption ?: "Spent this month", shortCaption = figure?.short ?: "This month", over = revealed && figure?.over == true, limited = figure?.limited == true,
+            )
         }
     }
 }

@@ -64,17 +64,18 @@ class UiS8WidgetsTest {
     private val budget = WidgetBudget(600, false, "₹24K left of ₹60K", pace, "₹24,000.00 left of ₹60,000.00. A little ahead. Today is 53 percent of the way through the period.")
     private val chai = WidgetButton("chai", "Chai", "₹20.00")
     private fun today(revealed: Boolean, hiddenBy: HiddenBy? = null, chip: WidgetButton? = chai) = TodayData(
-        spentToday = if (revealed) "₹1,240.00" else "₹••••", perDayLine = if (revealed) "₹1,565.00 a day keeps you on pace" else "₹•••• a day keeps you on pace",
-        revealed = revealed, canToggle = hiddenBy == null, hiddenBy = hiddenBy, budget = if (revealed) budget else null, chip = if (revealed || hiddenBy == HiddenBy.WIDGETS_OFF) null else chip,
+        spentToday = if (revealed) "₹1,240" else "₹••••", perDayLine = if (revealed) "of ₹1,565 a day" else "of ₹•••• a day",
+        revealed = revealed, canToggle = hiddenBy == null, hiddenBy = hiddenBy, budget = if (revealed) todayBar else null, chip = if (revealed || hiddenBy == HiddenBy.WIDGETS_OFF) null else chip, caption = "Today",
     )
+    private val todayBar = WidgetBudget(792, false, "of ₹1,565 a day", spoken = "₹1,240.00 spent today of ₹1,565.00 a day")
 
     @Test
-    fun shownTheTodayWidgetIsOneNumberThePaceLineAndThePaceBarWithTheExactAmountsSpoken() = runGlanceAppWidgetUnitTest {
+    fun shownTheTodayWidgetIsOneNumberTheADayShareAndItsBarWithTheExactAmountsSpoken() = runGlanceAppWidgetUnitTest {
         setAppWidgetSize(DpSize(170.dp, 170.dp))
         provideComposable { TodayContent(today(revealed = true), 170, 170) }
-        onNode(hasText("₹1,240.00")).assertExists()
-        onNode(hasText("₹1,565.00 a day keeps you on pace")).assertExists()
-        onNode(hasContentDescription(budget.spoken)).assertExists()
+        onNode(hasText("Today")).assertExists(); onNode(hasText("₹1,240")).assertExists()
+        onNode(hasText("of ₹1,565 a day")).assertExists()
+        onNode(hasContentDescription(todayBar.spoken)).assertExists()
         onNode(hasContentDescription("Hide the amount")).assertExists(); onNode(hasContentDescription("Add an expense")).assertExists()
         onNode(hasText("Chai")).assertDoesNotExist()
         onNode(hasText(TODAY_HIDDEN)).assertDoesNotExist()
@@ -89,8 +90,8 @@ class UiS8WidgetsTest {
         onNode(hasText("Chai")).assertExists()
         onNode(hasText("₹20.00")).assertDoesNotExist() // the chip is the name only
         onNode(hasContentDescription("Show the amount")).assertExists(); onNode(hasContentDescription("Add an expense")).assertExists()
-        onNode(hasText("₹•••• a day keeps you on pace")).assertDoesNotExist()
-        onNode(hasContentDescription(budget.spoken)).assertDoesNotExist()
+        onNode(hasText("of ₹•••• a day")).assertDoesNotExist()
+        onNode(hasContentDescription(todayBar.spoken)).assertDoesNotExist()
     }
 
     @Test
@@ -119,13 +120,14 @@ class UiS8WidgetsTest {
     }
 
     @Test
-    fun theFourByTwoAddsThePaceWordAndBarBesideItsChips() = runGlanceAppWidgetUnitTest {
+    fun theFourByTwoIsWhatIsLeftThePaceBarWithItsSpokenWordAndItsChips() = runGlanceAppWidgetUnitTest {
         setAppWidgetSize(DpSize(320.dp, 160.dp))
-        val model = WidgetModel(listOf(chai, WidgetButton("auto", "Auto", "₹80.00")), null, needsApp = false, monthSpend = "₹36,000.00", revealed = true, canToggle = true,
-            insights = WidgetInsights(null, budget, emptyList(), emptyList()))
+        val model = WidgetModel(listOf(chai, WidgetButton("auto", "Auto", "₹80.00")), null, needsApp = false, monthSpend = "₹24,000", revealed = true, canToggle = true,
+            insights = WidgetInsights(null, budget, emptyList(), emptyList()), caption = "Left this month", shortCaption = "Left", limited = true)
         provideComposable { WidgetContent(model) }
-        onNode(hasText("₹36,000.00")).assertExists()
-        onNode(hasText("₹24K left of ₹60K")).assertExists(); onNode(hasText("A little ahead")).assertExists()
+        onNode(hasText("Left this month")).assertExists(); onNode(hasText("₹24,000")).assertExists()
+        // 0.20 (board Widgets): the bar alone under the figure; the pace word is in what a screen reader hears for it
+        onNode(hasText("₹24K left of ₹60K")).assertDoesNotExist()
         onNode(hasContentDescription(budget.spoken)).assertExists()
         onNode(hasText("Chai")).assertExists(); onNode(hasText("Auto")).assertExists()
     }
@@ -137,7 +139,7 @@ class UiS8WidgetsTest {
         onNode(hasText(HiddenBy.WIDGETS_OFF.note)).assertExists()
         onNode(hasText("Save a quick entry in the app to see it here")).assertDoesNotExist()
         onNode(hasContentDescription("Show the amount")).assertDoesNotExist()
-        onNode(hasText("+ Add")).assertExists()
+        onNode(hasContentDescription("Add an expense")).assertExists()
     }
 }
 
