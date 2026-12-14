@@ -1,5 +1,6 @@
 package app.expenses
 
+import app.expenses.core.domain.Appearances
 import app.expenses.core.domain.BaseCurrency
 import app.expenses.core.domain.Money
 import app.expenses.core.domain.WidgetAccess
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import platform.Foundation.NSUserDefaults
 import kotlin.time.Clock
@@ -52,22 +54,38 @@ internal object IosWidgetData {
             val overall = status.progress.firstOrNull { it.categoryId == null }
             val monthStart = today.let { kotlinx.datetime.LocalDate(it.year, it.month, 1) }.atStartOfDayIn(zone).toEpochMilliseconds()
             val month = ok.store.spendByCategory(currency, from = monthStart).values.fold(Money.zero(currency)) { a, m -> a + m }
+            // 0.20 (decisions 48, 50): nothing new is read for the figure: a monthly budget is one whose period, already read with the status, runs a month; the accent is one setting
+            val period = status.period
+            val monthly = period.start.plus(1, kotlinx.datetime.DateTimeUnit.MONTH) == period.endExclusive
             val f = WidgetFeeds.of(
                 allowed = WidgetAccess.allowed(ok.templates.setting(WidgetAccess.SETTING)), hide = ok.templates.setting("hide_amounts") == "1", locked = lockEnabled,
                 spentToday = spent, month = month, perDay = status.safeToSpend?.perDay, limit = overall?.limit, budgetSpent = overall?.spent ?: Money.zero(currency),
                 pace = overall?.let { WidgetFeeds.pace(it.spent, it.limit, status.period, today, status.safeToSpend?.upcoming) }, templates = ok.templates.list(),
+                monthStartDay = if (overall != null && monthly) period.start.dayOfMonth else null, accent = Appearances.decode(ok.templates.setting("appearance")).accent,
             )
             defaults.setObject(f.todaySpent, forKey = "today_spent")
-            defaults.setObject(f.todayPerDay, forKey = "today_per_day")
             defaults.setObject(f.todaySpentMasked, forKey = "today_spent_masked")
-            defaults.setObject(f.todayPerDayMasked, forKey = "today_per_day_masked")
             defaults.setObject(f.monthSpent, forKey = "month_spent")
             defaults.setObject(f.monthSpentMasked, forKey = "month_spent_masked")
             defaults.setObject(f.buttons, forKey = "quick_buttons")
-            // UI S8: the budget's pace for the Quick add, Today and Lock Screen widgets (empty / -1 without a limit, or while anything hides the figures)
-            defaults.setObject(f.budgetLine, forKey = "budget_line")
-            defaults.setObject(f.budgetLeftShort, forKey = "budget_left_short")
-            defaults.setObject(f.paceWord, forKey = "pace_word")
+            // the figure of the Quick add and Lock Screen widgets, the Today widget's words, why the figures are hidden, and the app's colours (board Widgets)
+            defaults.setObject(f.figureCaption, forKey = "figure_caption")
+            defaults.setObject(f.figure, forKey = "figure")
+            defaults.setObject(f.figureMasked, forKey = "figure_masked")
+            defaults.setBool(f.figureOver, forKey = "figure_over")
+            defaults.setBool(f.figureLimited, forKey = "figure_limited")
+            defaults.setObject(f.todayCaption, forKey = "today_caption")
+            defaults.setObject(f.todayLine, forKey = "today_line")
+            defaults.setObject(f.todayLineMasked, forKey = "today_line_masked")
+            defaults.setInteger(f.todayPermille.toLong(), forKey = "today_permille")
+            defaults.setObject(f.hiddenBy, forKey = "hidden_by")
+            defaults.setInteger(f.accentLight.toLong(), forKey = "accent_light")
+            defaults.setInteger(f.accentDark.toLong(), forKey = "accent_dark")
+            defaults.setInteger(f.onAccentLight.toLong(), forKey = "on_accent_light")
+            defaults.setInteger(f.onAccentDark.toLong(), forKey = "on_accent_dark")
+            defaults.setInteger(f.overLight.toLong(), forKey = "over_light")
+            defaults.setInteger(f.overDark.toLong(), forKey = "over_dark")
+            // UI S8: the budget's pace for the bar (empty / -1 without a limit, or while anything hides the figures)
             defaults.setObject(f.paceLevel, forKey = "pace_level")
             defaults.setObject(f.paceSpoken, forKey = "pace_spoken")
             defaults.setInteger(f.paceUsedPermille.toLong(), forKey = "pace_used_permille")
