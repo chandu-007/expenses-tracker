@@ -3234,3 +3234,385 @@ Content since 0.17.0: the redesign, Slices 137 to 150 (entry detail, To review p
 | FULL device suite, API 34, on `caac704` (179 classes, chunks of 24, cold boot each) | **PASS after classification** | **1,190 passed, 4 failed, 1 ignored** (195, 171, 163, 136, 143, 137, 161, 84). The four are `ChangeTypeUiTest` in one batch: the first test's activity never reached DESTROYED ("last lifecycle transition = PAUSED"), and the next three found no Compose hierarchy after it. Each passed **2 of 2 alone on `caac704` and 2 of 2 alone on `main` `aa99824`**, and the whole class passed on `caac704` (19 of 19): the emulator, not the code. UiS135, SuggestedCategories and TripMode, which failed in the first pass, all passed. |
 | FULL device suite, API 26, on `caac704` | **PASS after classification** | **1,189 passed, 1 failed, 5 ignored** (194, 175, 163, 134, 143, 137, 160, 83). The one: `UxPolishUiTest.theBarThatSaysARuleWasAddedIsUnderTheScreenAndDoesNotCatchTheNextTap`, the known rule-bar flake; 2 of 2 alone on `caac704` and on `aa99824`. |
 | Frame A/B, "Home to entry" and "Add close" (they grew in the first frame A/B: 28 → 43 and 27 → 42) | **EQUAL: the growth does not hold** | (1) `FrameLogDriveTest` again, API 34, 8 cold boots each alternating with `aa99824`, load 4.3 to 11.1: frames over 100 ms, sum of 8 runs, base / new: **Home to entry 43 / 48** (per run 7, 4, 4, 9, 5, 3, 6, 5 / 7, 2, 6, 6, 4, 10, 8, 5), **Add close 30 / 36** (2, 3, 4, 3, 2, 3, 5, 8 / 1, 5, 8, 5, 5, 5, 3, 4); Add open 29 / 33, Detail to Edit 29 / 23. Base itself went from 28 to 43 between the two series. Per repetition (5 per run) the slow frames are not grouped in any round. (2) That driver is not the same in both builds: 0.18's version puts 30 bank texts in To review after its first round (so Home carries a To review card from then on), chooses All time on Activity and opens To review. So the same throwaway driver (`FrameScratchTest`, never committed: 1,500 entries, 10 × Home to entry, back, Add open, Add close) was compiled into both builds and run 8 cold boots each, alternating, API 34, load 5.3 to 16.2: **Home to entry 51 / 37** over 100 ms (over 700 ms 9 / 8; 1,706 / 1,776 frames), **Add close 50 / 42** (over 700 ms 9 / 2), Add open 44 / 38. New is not slower, so no cause was looked for and nothing was changed. Records: `release_gate/rc_0.18.0/caac704/`. |
+
+## Slice 151: redesign 0.19, P11 settings parts and Appearance (built on branch `redesign-0.19-a`, integrated on `redesign-0.19` as `af80230`; built in parallel with B and C)
+
+**Built.** Board `Appearance.dc.html`, `docs/REDESIGN.md` §3 row 2, 0.19 decisions 1 to 6.
+- **Settings parts** (new file `ui/SettingsParts.kt`, settings pages only; nothing in Add, Home, Reports or Activity uses them; `SegmentedChoice`, `FilterChip`, `ScreenHeader`, `PickChip` and the fonts are unchanged, decision 1):
+  - `SettingsCard` (the standard card, hairline border, `Radius.M`) with `SettingsDivider` between rows;
+  - `SettingsSwitchRow`: title, one muted line, the switch at the right; the whole row is one `Role.Switch` stop, at least 56 dp; the words wrap at large text and the switch stays at the right;
+  - `SettingsRow`: title and line with a chevron (opens something), a value or chip (`trailing`), an optional icon tile, or nothing (an information row);
+  - `SettingsGroupLabel`: the upper-case group label, a heading that a screen reader hears as written;
+  - `SettingsSegmented`: label, the app's `SegmentedChoice` as it is, and a one-line hint that follows the choice (polite live region);
+  - `HowLink`: the "How?" link and its dialog (decision 2), tags on the link, the dialog's words and OK.
+- **Appearance** (`AppearanceScreen.kt`):
+  - Preview card on top: "PREVIEW", "₹25,695 left" in the headline face with "On pace", the bar, one row (category tile, "Barbeque Nation", ₹1,240, which turns "-₹1,240" in red with the red switch; its padding follows List spacing). Under Hide amounts the figures are masked and the bar is empty (decision 6). A screen reader still hears only "Example of the look you chose, not your data".
+  - Theme (System / Light / Dark: the core label "Follow the phone" became "System", decision 5), List spacing and Motion as segmented controls with the board's hints; Motion keeps four speeds in the board's order Relaxed, Quick, Slow, Off (decision 4); "Simplify for this phone" kept as a fourth control under Motion with its line as the hint (decision 3).
+  - Accent: 48 dp swatches (a ring in the swatch's colour, the chosen one ringed in ink), the chosen name under them ("Teal (default)", new tag `accent_name`); the wallpaper swatch only where the phone has one, real colour with the palette mark, named "From your wallpaper" (no gradient, decision 5).
+  - One card of three switch rows with the board's words: True black when dark, Haptics, Show spending in red ("Off keeps spending in the normal text colour": no "overdue", decision 33).
+  - "Show tips again" as an accent text link.
+  - Removed: the summary sentence and the Details fold (their words are the hints now). Tags kept: `appearance_summary` on the page's column, `appearance_details` on the Motion hint (the fold's first sentence was about motion).
+- New tags: `theme_hint`, `density_hint`, `accent_name`.
+
+**Tests (moved, not deleted), old → new.**
+- `UiS9Test.theWallpaperAccentIsOfferedFromAndroid12AndBecomesTheChoice`: "Wallpaper, chosen" → "From your wallpaper, chosen".
+- **New** `AppearanceUiTest.theHintUnderEachControlAndTheAccentNameFollowTheChoice`: the theme and spacing hints change with the choice, "System" is selected by default, the accent name follows the swatch.
+- Unchanged and still valid by tag (grep of the changed tags and words over `androidApp/src/androidTest` and `iosApp/UITests`): AppearanceUiTest, UiS9Test (`black_row`, `appearance_preview`), UiS7Test and UiS7BackTest (`haptics_row`, `simplify_*`, `simplify_line`), UiS3Test (`spend_red_row`), UiS4Test and MotionUiTest (`motion_*`), UiS6TipsTest (`tips_reset`, `tips_reset_done`), AccessibilityUiTest (`appearance_preview`), MoreMenuUiTest (`appearance_back`); iOS `ExpensesUITests.testEveryMoreScreenOpens` (`open_appearance` only). No test read the removed summary, the Details text or "Follow the phone".
+
+**Ran.** `./gradlew check`: BUILD SUCCESSFUL (incl. `UiConventionsTest`). `:androidApp:compileDebugAndroidTestKotlin`: OK.
+
+**Device tests and pictures: integration pass.** The UI classes of the touched screens run once on API 34 at the end of slices 151 to 155 (see the group's report); pictures (16 configs) and iOS unit at integration.
+
+**Decided in the owner's absence (recommended or safest).**
+- Hints for the choices the board does not word: Motion "Slow" "Longer, gentler movement."; "Off" says what the code does ("Everything changes at once, as the phone's \"Remove animations\" does.") rather than the board's "cross-fade".
+- The swatches stay 48 dp (rule 3), the visible circle inside the ring; no tick in the chosen swatch (the ring and the name below say it, as the board).
+- The wallpaper line shortened to "Changes when the wallpaper does. Money colours stay the same."
+
+**NOT verified.** Device runs, pictures, TalkBack, the iPhone view (integration pass).
+
+
+**Integration fix (owner rule: text wraps only between words; what cannot fit goes below).** `TrailingOrBelow` (`LargeText.kt`): an item at the end of a row (an amount, a state, a chip) goes under the words when their longest word would not fit beside it. The Appearance preview uses it: at 200% text on 360 dp "left" goes under the figure, On pace under both, and ₹1,240 under "Barbeque Nation" (they broke mid-word: "le ft", "Barbequ e").
+
+## Slice 152: redesign 0.19, P11 Notifications (built on branch `redesign-0.19-a`, integrated on `redesign-0.19` as `0f6d49b`)
+
+**Built.** Board `Notifications.dc.html`, `docs/REDESIGN.md` §3 row 3, 0.19 decisions 7 to 11 (and 2: no Details fold).
+- **Pause suggestions** card first (decision 11; tags unchanged): the switch row "Pause suggestions" with the line "Home cards and nudges that only suggest something", or while paused "Paused until 2 Dec" / "Paused" in the accent (`pause_nudges_status`); the lengths "A week / A month / Until I turn it back on" (`pause_nudges_week`/`_month`/`_forever`); "Bills that are due, card due dates and budget alerts always come through." (true: `NudgePause.pausesNotice`).
+- **"Send me"**: one card of rows, the timing under each built from the settings (decision 7, new `NotificationTimings` in core):
+  - "Bills, repeating expenses and card due dates" (decision 8: no new setting, the card dues ride on it): "3 days before, the day before and on the day, from 9 am";
+  - "Card statements" and "Near the credit limit": two rows as before (disabled while bills is off);
+  - "Budget near or over": "At 80% and when you go over";
+  - "Spending ahead of the month" and "Month-end note": "A suggestion · paused with suggestions" / "How last month went · paused with suggestions" (disabled while budgets is off);
+  - "A bill found in a text": a row with no switch (decision 9), "A suggestion · paused with suggestions" (`notif_bill_found`, new);
+  - "Weekly recap": "Early in the week, from 9 am: last week in three lines" (what the code does, not "Sunday evening");
+  - "Quiet hours": "22:00 to 07:00 · held until it ends".
+- **"When" sheets** (new settings part `SettingsSheet` in `SettingsParts.kt`: the app's one sheet, handle, scrim, Done, Back closes it): a tap on the words of Bills, Budget or Quiet hours opens their controls with today's tags: `notif_bill_hour*`, `notif_ahead3`, `notif_ahead1` / `notif_near_50..90` / `notif_quiet_start*`, `notif_quiet_end*`. On those three rows the words are the button ("Change when") and the switch is its own control (named by the title for a screen reader); `SettingsSwitchRow` gained `onOpen`/`openTag` for this.
+- **"On Home"** group: "Occasional milestones · A calm note on Home, never a notification" (decision 10, `milestones_switch`).
+- "Notifications are off for this app…" (`notif_blocked`, `notif_allow`) in amber, not red (rule 1).
+- "Send a test notification" full width (`notif_test`), then "How do they arrive?" (`notif_details`, a How? dialog, `notif_details_text`) with the old Details words.
+- Tags kept: `notif_summary` on the page column (the summary sentence left), `notif_details` on the How link. New tags: `notif_bills_row`, `notif_bills_when`, `notif_budgets_row`, `notif_budgets_when`, `notif_quiet_row`, `notif_quiet_when`, `notif_when_sheet` (`_done`, `_scrim`), `notif_bill_found`, `notif_details_text`, `pause_nudges_row`, `milestones_row`.
+- `SwitchRow` and `PauseAndMilestones` (Notifications only) removed: the page uses the settings parts. iPhone without notices (dead branch today) keeps the pause, the milestones and `notif_unavailable`.
+- `docs/HOME_NUDGES.md` (and `REAL_DEVICE_CHECKLIST.md`) say "Pause suggestions" with the board's lengths and lines; tags unchanged.
+
+**Tests (moved, not deleted), old → new.**
+- `AlertsUiTest.theNewSwitchesAndWarningLevelAreSavedAndTheBillOnesFollowTheBillSwitch`: the warning level is set in the Budget "When" sheet, the days ahead in the Bills sheet; the row lines are asserted to follow ("At 50% …", "On the day, from 9 am"); the disabled checks open the sheets.
+- `NotificationsTest.switchesAndQuietHoursAreSavedAndWrapAroundMidnight`: the hour and quiet hours are reached through `notif_bills_when` / `notif_quiet_when`; the quiet row's line is asserted ("22:00 to 07:00", then "01:00 to 23:00").
+- Unchanged by tag: UiS6MomentsTest (`pause_nudges_*`, `milestones_switch`, "Occasional milestones"), AaaNotifPermissionResumeUiTest (`notif_blocked`, `notif_bills`), UiS9Test (`notif_summary`, `notif_details`), GuideUiTest (`notif_back`); iOS NotificationsUITests (`notif_allow`, `notif_bills`, `notif_blocked`, `notif_unavailable`).
+- **New host** `NotificationTimingsTest` (core): the bills, budget, recap and quiet lines for each combination of the settings.
+
+**Ran.** `./gradlew check` + `:androidApp:compileDebugAndroidTestKotlin`: BUILD SUCCESSFUL.
+
+**Device tests and pictures: integration pass** (the API 26 run this slice needs: the sheet, the permission path).
+
+**Decided in the owner's absence.**
+- The pause lengths stay visible when not paused (a length tap pauses at once, as before and as UiS6MomentsTest does); the board shows them only while paused.
+- The Bills row's title names the card due dates ("Bills, repeating expenses and card due dates").
+- The month-end note's line: "How last month went · paused with suggestions" (it is paused, `NudgePause`).
+
+**NOT verified.** Device runs, pictures, TalkBack on the split rows, iPhone.
+
+## Slice 153: redesign 0.19, P11 Your data (built on branch `redesign-0.19-a`, integrated on `redesign-0.19` as `c4459c4`)
+
+**Built.** Board `Data.dc.html`, `docs/REDESIGN.md` §3 row 5, 0.19 decisions 12 to 15 (and 2).
+- **Backup card**: "Backup" with the chip at the right: "Due" (amber) by the same rule as More's backup row, without the reminder's snooze; "Safe" (accent) otherwise; no chip with no backup yet unless one is due (decision 15, new `BackupNudge.chip`, host-tested). The headline "Last backup 12 days ago" / "No backup yet" in the headline face (`backup_status_line`, now `BackupStatus.headline`), "12 entries added since" under it (new `backup_since`, `BackupStatus.since`), then "506 entries, 3 accounts and your settings, in one file you keep. Without one, a lost phone or uninstalling the app means lost entries." (`backup_holds`; the account count is passed from the app state, `accountCount`). As before, the headline waits for the entry count.
+- **"Back up now"** (full width, new tag `backup_now`) opens the **Back up now sheet** (decision 12; `SettingsSheet`, tag `backup_sheet`): Include photos and files (`backup_files_switch`, now the toggleable row) with its line (`backup_files_info`), Passphrase (optional) and Type it again (`backup_pass`, `backup_pass2`), "Save to a file" (`create_backup`; the sheet closes when the file is chosen, so the result is seen at the top), the Drive hint (`backup_drive_hint`), "Send to…" (`share_backup`) with its note, and "What is in a backup?" (`data_backup_details`, a How? dialog).
+- **"Back up every week"** (decision 13): a switch row in the card (`auto_weekly_row`, `auto_weekly_switch`): on = Every week of the automatic copies, asking for the folder the first time; off = Off. Its line says what is true: "Every week to Drive · not protected", "Every day to … · protected", "To a folder you choose" when off; a failed copy's status in amber (`auto_weekly_line`). "Folder, how often, passphrase ›" (`auto_settings`) opens the **Automatic copies sheet** (`auto_sheet`) with today's controls and tags: `auto_folder`, `auto_freq_*`, `auto_protect_switch` (row; its line is `auto_protect_status`), `auto_protect_info`, `auto_protect_change`, `auto_protect_old_excel` and `auto_protect_delete_old_excel` (amber, not red), `auto_last`, `auto_status` (amber when it failed), `auto_now`, and `data_auto_details` (How?).
+- **"Open in a spreadsheet"** group: Excel (.xlsx) (`export_xlsx`), CSV (`export_csv`), Financial year summary "Apr 2026 – Mar 2027, by category and month" (new `export_fy`) opening a dialog with "This year · Apr 2026 – Mar 2027" (`export_fy_this`) and "Last year · …" (`export_fy_last`) (decision 14; `export_fy_dialog`, `export_fy_cancel`). "How?" at the label's right (`data_spreadsheet_details`).
+- **"Bring back"** group: Restore a backup ("Adds what is missing, after you confirm": what restore does, not the board's "Replaces"; `open_backup`), Test a backup (`test_backup`), Import a statement (`import_statement`); "How?" (`data_import_details`) with the restore, test and import words.
+- Rows with a neutral icon tile (settings part `SettingsRow` icon tile changed to the neutral colour, as the board). Results (`data_status` with `backup_done_check`, `test_backup_busy`, `test_backup_result`, `data_busy`) are told under the card; the page still scrolls up to them. Error colours on this page are amber (rule 1).
+- Footer "Nothing leaves this phone unless you choose where it goes." (`data_summary`, the summary sentence's tag). The iPhone keeps `SigningNotice` first; `auto_unavailable` (dead branch on iPhone today) is an information row.
+- Dialogs (protect passphrase, restore preview, open/test passphrase) unchanged.
+- `BackupStatus.text` replaced by `headline` and `since` (its one caller was this page).
+
+**Tests (moved, not deleted), old → new.**
+- `DataTest`: new helpers `openBackupSheet()` / `openAutoSheet()`; `theBackupButtonStaysOffUntilThePassphrasesMatch` and `aBackupForTheShareSheet…` open the backup sheet first; the three automatic-copy tests (`theProtectSwitch…`, `aCouldNotProtectNotice…`, `theOlderExcelNote…`) open the automatic copies sheet; `theFinancialYearSummary…` opens the FY row's dialog for `export_fy_this`/`_last` and cancels it.
+- `BackupFilesTest` (two tests on `backup_files_*`): open the backup sheet first.
+- `UiS6VerifyTest.theBackupStatusLineSays…`: "Last backup: just now · nothing new since" → headline "Last backup just now" + `backup_since` "Nothing new since" / "2 entries added since". "No backup yet" unchanged.
+- `UiFeat016BackupTestTest.theButtonIsBesideTheBackupStatusLine` → `theTestRowIsUnderRestoreInBringBack` (board: Test a backup is a row of Bring back).
+- `UiS9Test.theLongPagesLead…`: `data_import_details` is a How? link (dialog, `_ok`), no Expanded state; the must-not-miss sentence is now "uninstalling the app means lost entries" in the card.
+- `MoreMenuUiTest` (Data's inside tag `create_backup` → `backup_now`), `OnboardingTest.backUpNowOpensTheDataScreen…` (`create_backup` → `backup_now`).
+- iOS `ExpensesUITests.testMoreAndDataScreens` (`create_backup` → `backup_now`; the auto controls after `auto_settings`, closed with `auto_sheet_done`, extra shot `data-auto`), `testBackupIsOfferedWithPassphraseFields` (taps `backup_now` first).
+- Host: `BackupStatusTest` moved to `headline`/`since`; new `theChipIsDueByMoresRuleAndSafeOtherwise`.
+- Unchanged by tag: ReplacedBackupUiTest, ImportUiTest, PdfImportUiTest, PresetImportUiTest, CardPaymentImportUiTest, EarlierSpendingUiTest (`import_statement`, `data_back`), FirstWeekUiTest, GuideUiTest, UiS149MoreTest, AccessibilityUiTest (`data_summary`).
+
+**Ran.** `./gradlew check` + `:androidApp:compileDebugAndroidTestKotlin`: BUILD SUCCESSFUL. iOS UITests not compiled here (integration).
+
+**Device tests and pictures: integration pass** (the API 26 run this slice needs: the sheet's keyboard with the passphrase fields, the passphrase and restore dialogs). If the sheet's keyboard misbehaves on API 26, decision 12 allows a small full page instead.
+
+**Decided in the owner's absence.**
+- The weekly switch reads On for any frequency other than Off; its line names the real frequency.
+- Restore's line says what restore does ("Adds what is missing…"), not the board's "Replaces what is on this phone".
+- Each group's "How?" sits at the right of its label; the backup and automatic-copy explanations are How? links inside their sheets.
+
+**NOT verified.** Device runs, the API 26 keyboard in the sheet, pictures, TalkBack, iPhone.
+
+## Slice 154: redesign 0.19, P11 Customise home (built on branch `redesign-0.19-a`, integrated on `redesign-0.19` as `7ee4125`; Home unchanged)
+
+**Built.** Board `HomeLayout.dc.html`, `docs/REDESIGN.md` §3 row 6, 0.19 decisions 16 to 18.
+- **Two locked rows** (grey, a lock icon, one screen-reader stop "…, always shown"): on top "Month and Hide amounts" (`home_locked_top`), at the bottom "Entries by day" (`home_locked_entries`). Decision 16: Home is not changed; the month card is the Budget block and still moves with it, so the top locked row is the header, not a "Month summary".
+- **Four block cards** (`home_row_*`, the standard card): the drag handle (48 dp, `home_drag_*`, long-press drag as before; a step is now the card plus the gap), the title and one line, ▲ ▼ as icon buttons (`home_up_*`, `home_down_*`, "Move X up/down", disabled at the ends, not hidden), the show switch (`home_toggle_*`, "Show X"). Lines: Budget "The month card: left to spend, pace, the two a-day figures" (decision 16); Bills "Repeating expenses due today, with Post and Skip" (decision 17); Balances "Three small tiles; a card shows what is owed"; Quick entries "One-tap chips for things you add often" (`home_line_*`, new). A hidden block is faded and says "Hidden from Home". From 150% text the arrows and the switch go on a second row under the words.
+- **Reset** (decision 18): a header text button (`home_layout_reset`, new), disabled while the layout is the usual one; it puts `HomeLayout.DEFAULT` back with an Undo bar ("Home is back to the usual layout").
+- Intro: "Drag a block by its handle, or use the arrows. Your entries always come last." (no "the month summary always stays on top", decision 16). `TipSlot("home_layout")` kept. Page column tag `home_layout_page` (new).
+- No Home change: nothing on Home open or in the entry list (rule 5); no timing A/B needed.
+
+**Tests (moved, not deleted), old → new.**
+- **New** `HomeLayoutUiTest.resetRestoresTheUsualLayoutAndUndoBringsBackTheOneBefore`: Reset is off at the usual layout; after a move and a hide it puts the usual layout back, the hidden block said "Hidden from Home", Undo brings the changed layout back.
+- Unchanged by tag: `HomeLayoutUiTest` (`home_toggle_*`, `home_up/down_*`, `home_layout_back`), `UiS5Test` drag (`home_drag_*`, `home_row_*`: the drag of 1.1 card heights still moves one place with the gap counted).
+
+**Ran.** `./gradlew check` + `:androidApp:compileDebugAndroidTestKotlin`: BUILD SUCCESSFUL.
+
+**Device tests and pictures: integration pass.**
+
+**Decided in the owner's absence.**
+- The top locked row's words: "Month and Hide amounts" (what Home's header always shows).
+- The handle is the board's dotted grip (`DragIndicator`), 48 dp.
+
+**NOT verified.** Device runs (HomeLayoutUiTest, UiS5Test), the drag with the new card spacing on a phone, pictures, TalkBack, iPhone.
+
+## Slice 155: redesign 0.19, P11 App lock (built on branch `redesign-0.19-a`, integrated on `redesign-0.19` as `05835f9`; the lock screen and the App lock settings page)
+
+**Built.** Board `Locked.dc.html`, `docs/REDESIGN.md` §3 row 7, 0.19 decisions 19 and 20 (and 2).
+- **Lock screen** (`LockedScreen`, `locked_screen`): the lock in a soft accent tile, "Expenses is locked" in the headline face (`lock_title`, new; a heading), "Your entries stay hidden until you unlock. Widgets show no amounts while locked." (true: the widgets hide every figure while the lock is on), a full-width Unlock with the fingerprint mark (`unlock`), and under it "Fingerprint, face or phone PIN" (`lock_how`, new). Decision 19: no "Use phone PIN instead" link (the system prompt already offers the PIN or passcode; Android 8 to 10 cannot ask for the PIN alone).
+- **After an attempt that did not unlock** (decision 20): "Didn't match", "Try your fingerprint or face again, or use your phone PIN.", the button "Try again", all in ink (no red); the system's own message stays under `lock_message` in ink (a lockout says "Too many attempts…"). Backing out of the prompt is not a failure: no message, the locked words stay.
+- **App lock settings** (`SecurityScreen`; no board, built from the settings parts): "Lock the app" switch row ("Fingerprint, face or phone PIN, when the app is opened"; `lock_switch` is now the toggleable row); the no-screen-lock notice in an amber card (`lock_needs_screen_lock`, `open_system_security`; was red); `security_message` in amber (was red); "LOCK AGAIN" with "How?" (`lock_how_covers`, new; the four-sentence paragraph is its dialog, `lock_covers_text`) and one card of four radio rows (`lock_timeout_*`, now selectable rows with `Role.RadioButton`, was filter chips); "WIDGETS" with the "Allow widgets" switch row (`widgets_allowed_switch` on the toggleable row, `widgets_allowed_line`, the card keeps `widgets_allowed_row`). iPhone without the lock (dead branch today) keeps `lock_unavailable`.
+
+**Tests (moved, not deleted), old → new.**
+- `AppLockTest.cancellingOrFailingStaysLockedAndTheButtonTriesAgain`: also asserts "Expenses is locked" before, "Didn't match" (`lock_title`) and the "Try again" button after a failed attempt; "Too many attempts" under `lock_message` unchanged.
+- Unchanged by tag: `AppLockTest` (`lock_switch` enabled/disabled and clicks, `lock_needs_screen_lock`, `security_message`, `lock_timeout_FIVE_MINUTES`, `locked_screen`, `unlock`), `UiS8Test` (`widgets_allowed_switch` assertIsOn/Off and taps: the tag is on the toggleable row), `QuickAddWidgetTest` (widget text, not this screen); iOS `ExpensesUITests.testAppLockScreenIsAvailableOnIPhone` (`lock_unavailable` absent).
+
+**Ran.** `./gradlew check` + `:androidApp:compileDebugAndroidTestKotlin`: BUILD SUCCESSFUL.
+
+**Device tests and pictures: integration pass** (the API 26 run this slice needs: BiometricPrompt and the device credential on API 26).
+
+**Decided in the owner's absence.**
+- Every non-cancelled failure shows "Didn't match" with the system's words under it; the app does not get the prompt's error code, so a lockout and other errors (a timeout, a sensor error) read the same title and the system's line says which. Changing that needs the error kind through `AppLockPort` (Android and iPhone hosts); not done in 0.19.
+- The failure line names the face too ("fingerprint or face"); the board names only the fingerprint.
+
+**NOT verified.** Device runs, BiometricPrompt on API 26, pictures (the locked screen is drawn instead of the app: pictures need the lock on), TalkBack, iPhone.
+
+**Group device run (slices 151 to 155, API 34, once, at the end of the group; cold boot, `tools/emulator_setup.sh`; branch tip `af9de7f`).** 33 classes, one `am instrument` per class: AaaNotifPermissionResumeUi 1/1, AppearanceUi 4/4, UiS9Theme 4/4, UiS7HapticTable 2/2, UiS7Device 7/7, UiS7Back 7/7, UiS3 11/11, UiS4 13/13, MotionUi 12/12, UiS6Tips 7/7, MoreMenuUi 4/4, UiS1Tokens 6/6, NotificationsTest 9/9, UiS6Moments 17/17, GuideUi 15/15, DataTest 14/14, BackupFiles 19/19, ReplacedBackupUi 4/4, UiFeat016BackupTest 4/4, UiS6Verify 6/6, Onboarding 12/12, ImportUi 16/16, PdfImportUi 4/4, PresetImportUi 9/9, CardPaymentImportUi 10/10, EarlierSpendingUi 6/6, FirstWeekUi 7/7, UiS149More 5/5, HomeLayoutUi 7/7, UiS5 13/13, AppLock 12/12, UiS8Device 3/3, UiS8Widgets 7/7, QuickAddWidget 28/28, AccessibilityUi 20/20.
+- AlertsUiTest: first run 8/9 (the moved test read the row's line in the unmerged tree; fixed in Slice 152's commit to read the merged row). Rerun: the moved test passed; 2 notice tests failed (`aBillNoticeCarriesMarkPaid…`, `markPaidOnTheNotice…`: no notification shown) because the rerun was a fresh install on an AVD other workers had used, without the notification permission that `AaaNotifPermissionResumeUiTest` grants when it runs first (both passed in the first run). To confirm at integration with Aaa first in the batch.
+- Not run: API 26 (sheets, keyboard in the Back up now sheet, BiometricPrompt), pictures, iOS.
+
+## Slice 156: redesign 0.19, P12 Capture from texts, Android (built on branch `redesign-0.19-b`, integrated on `redesign-0.19` as `09b312a`; owner decisions 2, 21, 22, 23, 24)
+
+**Built.** Board `CaptureSettings.dc.html`, `docs/REDESIGN.md` §4 row 1. The page is a new file `CaptureSettingsScreen.kt` (moved out of `CaptureScreens.kt`), drawn with Worker A's settings parts (Slice 151: `SettingsSwitchRow`, `SettingsRow`, `SettingsCard`, `SettingsDivider`, `SettingsGroupLabel`, `HowLink`) and the Capture page parts of Slice 159 (`CapturePage.kt`). The data is Slice 159's `loadCaptureOverview` (read on the page's open only).
+- **Main card** (24 dp corners): "Read bank texts" as one switch row (`capture_sms_switch` is now the whole row, a `Role.Switch` stop; the Play rule's disclosure still comes first) with its state under it in words (`capture_sms_status`): "On · last bank message 3 days ago" / "On · no bank message yet" in the accent, "Off · nothing is read" muted, and "Android has not allowed it · turn it on again to be asked" in **amber** (was red; `capture_permission_missing`). Then the three counters (found this month, to review, senders skipped), the promise (`capture_intro`: "Nothing is added on its own: every text waits in To review until you say yes. Texts from people and OTPs are skipped unread.") and "How it reads texts" (`capture_details_sms`, the old Details words in a dialog, decision 2).
+  - **Play build (no SMS, decision 21):** the title stays "Capture from payment apps" and the main card's switch is the payment-app one (`capture_notif_switch`), with "How it reads alerts" (`capture_details_notif`).
+- **Your banks** (decision 22): Slice 159's rows; "Choose account" opens To review; "Add a bank" (`capture_add_bank`) opens the setup on its bank step.
+- **Also read** (decision 21): one card with "Payment app alerts" (`capture_notif_switch`; not on the Play build, where it is the main card) and "Bank alert emails" (`email_capture_switch`), each a switch row whose line turns amber when the access is missing (`capture_notif_access_missing`, `email_capture_access_missing`; were red notes), and a "Notification access · Given / Not given" row that opens the system list (`capture_notif_settings`). Under it "How alerts are read" (`capture_details_notif`) and "How emails are read" (`capture_details_email`, the words keep `email_capture_note`).
+- **Links** (one card): "Senders we skipped" unfolds under its row (decision 24; `capture_group_senders`, its state read out; folded at first) with the sender editor (`capture_headers`, `capture_headers_save`, `sender_chip_*`) and the skipped list (`skipped_*`); "What the app has learned" (`open_rules`, "41 shops filed under a category", decision 23); "How capture is doing · Last 30 days, and what was skipped" (`open_health`, decision 23); "Why isn't capture working?" (`open_capture_checkup`); "Set up again, step by step" (`open_capture_setup`).
+- Removed (obsolete): the intro sentence, the two big buttons (`CheckupButtons`), the Set up / Rules / Health sections (`CaptureSection`, `section_setup`, `section_rules`, `section_health`, `capture_section_*`), the source boxes with Details folds (`CaptureSource`) and the generic fold (`Collapsible`; its one tag `capture_group_senders` moved to the new fold). `SectionHead` stays (Category rules).
+- **Timing (amendment):** new `CaptureOverviewPerfTest` times the page's new reads on the debug seed (100,000 entries + 120 bank texts); the reads before 0.19 (`loadCaptureSettings`) are unchanged. `loadCaptureOverview` takes an optional `done` for it. Nothing is read on Home open.
+
+**Tests (moved, not deleted), old → new.**
+- `UxPolishUiTest.theCaptureScreenHasSetUpRulesAndHealthSectionsWithEveryControlReachable` → `theCaptureScreenHasTheMainCardYourBanksAlsoReadAndTheLinksWithEveryControlReachable`: the main card's status, counters and promise, Your banks, Also read and the links instead of the three sections; every switch, the access row and every link reachable; "What it does not do" only in the "How it reads texts" dialog (closed with OK); the sender editor folded under "Senders we skipped", unfolded and folded again.
+- `EmailCaptureUiTest.theCaptureScreenHasAnEmailSwitch…`: "Details" → the "How emails are read" dialog (`capture_details_email`, words `email_capture_note`), closed with OK before the switch is tapped.
+- `TrustedSendersUiTest.openCapture()` and its inline open, `SkippedSendersUiTest.openCapture()`: tap `capture_group_senders` to unfold before the editor and the skipped list (they were open at the start).
+- Unchanged and still valid (same tags, the switch tag now on the whole row, which carries the on/off state): `SmsDisclosureUiTest`, `ZzSmsResumeUiTest`, `ZzzSmsGrantedUiTest`, `PermissionResumeUiTest`, `CaptureRulesUiTest` and the other `open_rules` classes, `HealthPrivacyUiTest`, `ReportAndAliasUiTest`, `GuidedSetupUiTest`, `UiS149MoreTest`, `AccessibilityUiTest`, `CaptureCheckupUiTest`, `FirstWeekUiTest`, `GuideUiTest`, `IncomeCaptureUiTest`, `IncomeCategoriesUiTest`, `LearnedChoicesUiTest`, `RulesUndoUiTest`, `SameShopUiTest`, `BillPaymentUiTest`, `UxPolishUiTest` (others).
+- New: `CapturePageUiTest` (two tests: Your banks with a bank whose text found its account, "Account ··1234 → HDFC Savings · Seen today", and one whose waiting text has none, "Choose account", first, opening To review; the counters "2 found in …" / "2 to review"; with nothing captured the counters are 0, a picked bank is "Not seen in 90 days" with "No account linked yet", and "Add a bank" opens the setup's bank step). `CaptureOverviewPerfTest` (timing).
+- `tools/`, `FrameLogDriveTest`, `MoreTestSupport.kt`: no use of the removed sections or wording (grep).
+
+**Ran.** `./gradlew check` and `:androidApp:compileDebugAndroidTestKotlin`: BUILD SUCCESSFUL; debug and test APKs build. NOT run: the device classes and `CaptureOverviewPerfTest` (the emulator lock was held by another worker when my budget ran out).
+
+**Decided in the owner's absence.** "Senders we skipped" starts folded (the board's page is a list of links; the editor is one tap away); the notification access is its own row in Also read (it was a button under the payment-app box); the status line says "last bank message" (the capture log's last event is any source, not only texts).
+
+**Device tests and pictures: integration pass.**
+
+
+**Integration fix (owner rule: text wraps only between words).** "Your banks": the state ("Seen today") goes under the bank and its account line when a word of them would break beside it or they would get less than 140 dp (200% text: "Amazo n Pay", and a column of one word per line at 393 dp), with `TrailingOrBelow` from Slice 151.
+
+**Integration (one commit per slice in slice order).** Worker B built 159 before 156, and 156 draws Slice 159's data and parts. So that every commit builds in slice order, the shared half of 159 (`CaptureBanks` and its host tests, `CapturePage.kt`, `LedgerViewModel.loadCaptureOverview`, the Capture route's read on open) is in Slice 156's commit; Slice 159's commit holds the iPhone page, the Shortcuts stepper, the setup parts it shares and `CaptureUITests`. The final code is byte for byte the branch's.
+
+## Slice 157: redesign 0.19, P12 Guided setup (built on branch `redesign-0.19-b`, integrated on `redesign-0.19` as `41a9f55`; owner decisions 25, 26, 27)
+
+**Built.** Board `Setup.dc.html`, `docs/REDESIGN.md` §4 row 2. `GuidedSetup.kt` (and one argument in `AppRoot.kt`'s setup route).
+- **Header** says the step ("Step 1 of 4") with the close (`setup_close`, label "Close"; `ScreenHeader` unchanged, decision 1). Under it **four segment bars**, the steps done and this one in the accent; the bars carry `setup_progress` and are read as "Step 1 of 4" (a progress value for screen readers). The Material progress bar is gone.
+- Each step: a **title in the headline face** (`setup_title`) and one muted line, in the board's words: "Let the app see bank texts as they arrive" / "Which banks text you?" / "Add the last digits of each account" (**decision 25**) / "All set · Everything was checked just now, on this phone.".
+- **Step 1** (texts): a white card of **four ticked promises** (`setup_promises`, new): "Only texts from banks are read, on this phone", "Texts from people and OTPs are skipped unread", "Nothing is added until you approve it", "Old texts on your phone are never looked at"; then the state in words (`setup_permission_state`, unchanged words). The Play build (payment apps) and the iPhone (Shortcuts) keep their own words, shortened; the iPhone's "See the steps" (`setup_open_steps`) stays in the step.
+- **Step 2:** the banks as **pills** (the app's `FilterChip` with the pill shape passed in; `setup_bank_<name>`), "More banks (N)" (`setup_more_banks`) and "My bank isn't listed" (`setup_bank_not_listed`) as pill buttons; the sender lines (`setup_bank_names`) and the sender editor box (`setup_not_listed_box`) as before.
+- **Step 3 (decision 25):** per account, the board's row: a white card with the name, "No digits yet" / "Digits ending 123" (`setup_account_state_<id>`), and, while it has none, the digits box with a "··" prefix (`setup_digits_<id>`) and Save (`setup_digits_save_<id>`); the problem line (`setup_digits_problem_<id>`). "Add or change accounts" (`setup_open_accounts`) as a text link.
+- **Step 4 (decision 26):** one white card of ticked lines (✓ on the accent's soft tint, or a neutral i for "not yet"): reading (`setup_summary_reading`), banks, accounts, names you added (tags unchanged), and **"A bank text reached the app 3 days ago" (`setup_summary_received`, new) only when the capture log has one** (`CaptureSettingsUi.lastReceivedText`, already read by the route; new `SetupFacts.lastReceived`); no "test text was parsed" claim. "Check that everything works" (`setup_open_checkup`) under it.
+- **Pinned bottom bar (decision 27):** the step's primary, full width, 54 dp, over Back and "Skip this step". Step 1: "Turn on and give access" (`setup_allow_texts`; Play build `setup_allow_apps`; iPhone "Open Shortcuts" `setup_open_shortcuts`) until capture is on, then "Next" (`setup_next`). Step 3: "Save and continue" (`setup_next`) while digits are typed and not saved: it saves them and moves on once all are in (a problem stays on its row). Step 4: "Done" (`setup_done`). **Back (`setup_back_step`) is always there, disabled on step 1; "Skip this step" (`setup_skip_step`) on steps 1 to 3** (step 4 has nothing to skip). The activity resizes for the keyboard (`adjustResize`), so the bar sits on the keyboard and the focused box scrolls into view above it. The digits typed survive a rotation (saved state).
+- The "no pressure" line (`setup_no_pressure`) is one short sentence at the end of the scroll.
+
+**Tests (moved, not deleted), old → new.**
+- `GuidedSetupUiTest.theFourStepsRun…`: step 1 asserted `setup_back_step` absent → asserts it is there and disabled, and that `setup_next` is not offered before capture is on.
+- `GuidedSetupUiTest.allowedByAndroidButSwitchedOff…`: after turning it on, the primary is Next (taps it to step 2).
+- `GuidedSetupUiTest.atTwiceTheFontSize…`: step 1 moves on with Skip this step (its primary asks for the permission), steps 2 and 3 with Next, 4 with Done.
+- New: `GuidedSetupUiTest.atStepThreeTheFocusedDigitsBoxStaysAboveThePinnedBarAndSaveAndContinueSavesTheDigits` (decision 27's API 26 check: the focused box is above the pinned bar with the keyboard up; "Save and continue" saves the digits and moves to step 4).
+- Unchanged and still valid: `AccessibilityUiTest.captureCheckupSetupAndEarlierSpending` (skip, next, done), `GuideUiTest`, `UiS149MoreTest`, `UiS6FirstRunTest`, `HomeBaseUiTest` (the Home card is unchanged). No iPhone UI test names a `setup_*` tag; `tools/` and `FrameLogDriveTest` name none.
+
+**Ran.** `./gradlew check` and `:androidApp:compileDebugAndroidTestKotlin`: BUILD SUCCESSFUL. Fixed in this slice's commit after the iPhone run of Slice 159: the bars' tag `setup_progress` is written before `clearAndSetSemantics` (after it, it is cleared with the rest).
+
+**Decided in the owner's absence.** The header's title is the step (board), so the setup's name is no longer said on the page (the Home card, More and the checkup still name it); step 4 has no Skip; a not-yet line on step 4 is a neutral i, not amber (nothing is wrong); the digits problem stays the field's error colour (an input error, not a state).
+
+**Device tests and pictures: integration pass** (API 26 for the keyboard under the pinned bar, step 3 and 200%).
+
+## Slice 158: redesign 0.19, P12 Check-up (built on branch `redesign-0.19-b`, integrated on `redesign-0.19` as `6fb668a`; owner decisions 2, 28, 29, 30)
+
+**Built.** Board `Checkup.dc.html`, `docs/REDESIGN.md` §4 row 3. `CaptureCheckupScreen.kt` only (plus the headline words in core `CaptureCheckup.headline`).
+- **Header** "Capture check-up" (**decision 28**). More's row, the heartbeat chip, the setup's button and `CheckupButtons` keep "Why isn't capture working?".
+- **Headline** in the headline face: "2 things to fix" / "1 thing to fix" / "Everything looks fine" (`capture_checkup_headline`; core `CaptureCheckup.headline` said "N things need attention"), with "Checked just now, on this phone. Nothing was sent anywhere." under it and, when there are notes, "N notes below. Nothing is broken." (`capture_checkup_notes`). The block keeps `capture_checkup_status` and stays a polite live region. The tinted red/teal status box and the long privacy paragraph are gone (rule 5).
+- **One white card of rows** (hairlines between), `capture_checkup_row_<id>`: a round 24 dp mark, ✓ on the accent's soft tint (OK), ! on the amber's soft tint (Fix this; **amber, not red**, rule 1), i on a neutral tint (Note): **three levels kept (decision 29)**. The level word is no longer drawn; it is the mark's text for screen readers and tests (`capture_checkup_level_<id>`, "OK" / "Fix this" / "Note"). Title (`capture_checkup_title_<id>`), one muted line (`capture_checkup_detail_<id>`), the person's tick where there is one (`capture_checkup_tick_<key>`), then **one fix button**: filled in ink (the board's dark button) on a problem, outlined on a note or an OK row; any second action is a text button (`capture_checkup_action_<row>_<ACT>` on each, unchanged).
+- **"Test a text that was missed"** (`capture_checkup_check_title`) as a white card: "How?" (`capture_checkup_check_how`) opens a dialog with the old long intro (`capture_checkup_check_intro`, **decision 2**); the field "Paste the bank's text" (`capture_checkup_message`); **the sender folded under "Add the sender (optional)"** (`capture_checkup_sender_open`, new; the field keeps `capture_checkup_sender`; **decision 30**); Paste and Check side by side, 48 dp, the input radius; the result (`capture_checkup_result`, every `capture_checkup_result_*` tag kept) in the accent's soft tint (neutral when the text would be ignored), brought into view as before; Clear (`capture_checkup_clear`) as a text button shown while there is something to clear.
+- Amounts in the result stay drawn with the app's masking `Text` (UiConventionsTest's checkup rule still holds).
+
+**Tests (moved, not deleted), old → new.**
+- core `CaptureCheckupTest` headline: "1 thing needs attention" / "3 things need attention" → "1 thing to fix" / "3 things to fix".
+- `CaptureCheckupUiTest.theTextPermissionAndTheSwitch…`: the headline ends with "to fix" (was "need(s) attention").
+- `CaptureCheckupUiTest.checkAMessageShowsHowItWouldBeRead…`, `aSenderNameOnNoListIsSkippedUnread…` (three places): tap `capture_checkup_sender_open` before typing the sender. The first also asserts the intro is behind "How?" (opens, closes) and that the sender field is folded at first.
+- `AccessibilityUiTest.captureCheckupSetupAndEarlierSpending`: taps `capture_checkup_sender_open` before the sender.
+- Unchanged: `ZzCheckupResumeUiTest` (level words read from the mark), `AppLockTest`, `GuidedSetupUiTest`, `UiS6ReviewTest`, the 200% and two-pane tests (`capture_checkup_status`, `capture_checkup_row_*`).
+- `tools/release_smoke.py`, `FrameLogDriveTest`, `MoreTestSupport.kt`: no use of the header or the moved controls (grep), nothing to update.
+
+**Ran.** `./gradlew check` and `:androidApp:compileDebugAndroidTestKotlin`: BUILD SUCCESSFUL. Fixed in this slice's commit after the iPhone run of Slice 159 showed the pattern: the mark's tag is written before `clearAndSetSemantics` (a tag after it is cleared with the rest, so `capture_checkup_level_<id>` would not have been found).
+
+**Decided in the owner's absence.** The fix on an OK or a note row is outlined, not ink (ink only where something is to fix, as the board); the notes count stays as a muted line; Clear stays (as a text button) because the tests and the "Clear takes the words away" promise use it.
+
+**Device tests and pictures: integration pass.**
+
+## Slice 159: redesign 0.19, P12 iPhone Capture page and the Shortcuts stepper (built on branch `redesign-0.19-b`, integrated on `redesign-0.19` as `c490dc4`; owner decisions 2, 22, 24, 31)
+
+**Built.** No board (`docs/REDESIGN.md` §4 row 6); the iPhone page takes Capture from texts' layout (board `CaptureSettings.dc.html`) with the setup's stepper parts. Uses Worker A's settings parts (Slice 151, `SettingsParts.kt`, cherry-picked onto this branch as its own commit: `SettingsCard`, `SettingsRow`, `SettingsDivider`, `SettingsGroupLabel`).
+- **Shared data, read on the Capture page's open only (never on Home):** `LedgerViewModel.loadCaptureOverview()` → `CaptureOverviewUi` (found this month = CAPTURED + BILL events of the capture log since the 1st; waiting in To review; "Your banks"; the learned-payee count). Called by the Capture route's `LaunchedEffect` and again after "Send a test now". The reads: the capture log's grouped counts (twice, since the 1st and all 90 days), the accounts and their digits, ONE settings prefix (`capture_acct:`, the remembered bank+digits choices), the pending To review items with the same account question as their card (`AccountResolver` + `AccountAsk`), the learned rows. No new stored data.
+- **"Your banks" (decision 22)**, pure in core: `CaptureBanks.rows` (host tests `CaptureBanksTest`, 6 cases): the banks picked in the setup ∪ the banks whose sender names are in the 90-day log ∪ the banks the accounts are named after ∪ those a remembered choice or a waiting text names; per bank the two-letter mark, "Account ··4417 → Bank" / "Card ··9012 → ICICI Amazon Pay" (two shown, then "· N more"; none: "No account linked yet"), and the state: amber "Choose account" while a text of that bank waits in To review with no single account (a tap opens To review; these rows come first), else "Seen today / yesterday / N days ago" in the accent by local day, else "Not seen in 90 days". "Add a bank" (`capture_add_bank`) opens the setup at its bank step.
+- **The page parts** (`CapturePage.kt`, shared with Android's page in Slice 156): the main card (24 dp corners), the state line, three counters (`capture_found`, `capture_to_review`, `capture_skipped_count`; side by side, one under another from 150% text; one stop each, "38 found in Dec"), the promise (`capture_intro`), `YourBanks` (`capture_banks`, `capture_bank_<bank>`, `capture_bank_state_<bank>`), the "Senders we skipped" fold (`capture_group_senders`, decision 24) and the learned line.
+- **The iPhone page (decision 31):** "Bank texts on iPhone" (`shortcuts_title`) with no switch and "Last message through Shortcuts 3 days ago" (`shortcuts_status`, the accent within 7 days); "How?" (`shortcuts_how`) opens one scrolling dialog with the iOS explanation, bank emails and their steps (`shortcuts_email_title`, `shortcuts_email_steps`, `shortcuts_email_step_<n>`), the share sheet, what happens to the words (`shortcuts_privacy`) and what iPhone does not allow (`shortcuts_limits`) (decision 2); the counters and the promise; Your banks; one card of links: Shortcuts steps (`shortcuts_open_steps`, new), Senders we skipped (the sender editor, `shortcuts_senders` on its line, the skipped list), What the app has learned (`open_rules`, "41 shops filed under a category"), How capture is doing (`open_health`), Why isn't capture working? (`open_capture_checkup`), Set up again, step by step (`open_capture_setup`). The Siri / Action button line stays as the page's footer. The old "SET UP / Senders / Rules / Health" sections and the two big buttons are gone.
+- **The Shortcuts stepper:** "Step 1 of 3" with the close (`shortcuts_steps_close`), the segment bars (`shortcuts_progress`), a title in the headline face, the step's numbered instructions in a white card, the pinned bar (Next `shortcuts_next` / Done `shortcuts_done`, Back `shortcuts_back_step` disabled on step 1). 1 "Add the shortcut" (`shortcuts_stage_1`, steps 1 to 3, Open Shortcuts `shortcuts_open`, Copy the name), 2 "Create the automation" (`shortcuts_stage_2`, steps 4 to 7, the trigger words to copy), 3 "Test" (`shortcuts_stage_3`, Send a test now `shortcuts_test`, its result). Every `shortcuts_*` tag is on the step that holds it (the column is `shortcuts_steps`). The setup's "See the steps" opens the page straight on the stepper (`AppRoot`: `captureSteps`).
+- **The setup's parts made shared** (`GuidedSetup.kt`): `StepperBars`, `StepperBar`, `StepperPrimary`, `StepHeading` (the setup draws the same as in Slice 157).
+- Android's page is unchanged in this slice except that it is passed the overview (Slice 156 draws it).
+
+**Tests (moved, not deleted), old → new.**
+- iOS `CaptureUITests.testTheSetupPageCopiesTriggerWordsAndSendsATest`: opens the stepper (`shortcuts_open_steps`), Next to step 2 for the trigger words, Next to step 3 for the test, Done back to the page, whose counter now says "1 to review"; then To review as before.
+- iOS `CaptureUITests.testTheSetupGuideShowsOnIPhone`: the page has the status and the three counters and no Android switch; the stepper shows "Step 1 of 3", `shortcuts_open`, step 2's words, Next to step 5's words, Back, Close; the emails, privacy and limits are read from "How?" and the dialog closes with OK.
+- New host tests: `CaptureBanksTest` (which banks are rows; "Choose account" first; "Seen …" by local day; the account line; one account reached twice is one link; the mark).
+- No Android test draws the iPhone page.
+
+**Ran.**
+- `./gradlew check` and `:androidApp:compileDebugAndroidTestKotlin`: BUILD SUCCESSFUL.
+- iOS simulator, full suite (`xcodebuild test`, iPhone 17) on the first build of the slice: cut off by my one-hour limit after 14 of the 22 UI tests (the host was slow: 60 to 200 s per UI test). Of those 14: the known baseline failures (`BillPhotoUITests` ×2, `testAnAddedTextShowsWhereItCameFrom`, `testAddingAnExpenseShowsTheRowAndTheMonthTotal`) failed as on `main`; the two moved tests failed because a test tag written after `clearAndSetSemantics` is cleared with it (the counters' tags, and, found by the same reading, the setup's `setup_progress` and the check-up's `capture_checkup_level_*`: fixed in Slices 157 and 158's own commits); `testPastingABankMessageAndAnOrdinaryText` failed at `inbox_paste_result` (To review's paste box, not changed). Rerun on the fixed tree (`-only-testing`): iOS unit 43 of 43 passed; `CaptureUITests.testTheSetupGuideShowsOnIPhone`, `testTheSetupPageCopiesTriggerWordsAndSendsATest` and `testPastingABankMessageAndAnOrdinaryText` passed (the last one's earlier failure was not reproduced); `ExpensesUITests.testEveryMoreScreenOpens` passed (TEST SUCCEEDED for the whole rerun). The full 22-test suite on the final tree is left to the integration pass.
+
+**Decided in the owner's absence.** The Shortcuts steps are a link on the page rather than the page itself (the board's page first, the how-to one tap away); the long iPhone words share one "How?" dialog; the iPhone page keeps "Set up again, step by step" (its step 1 is Shortcuts).
+
+**Device tests and pictures: integration pass** (the iPhone pictures of this run are in `expenses_builds/redesign_build/159/ios/`).
+
+**Integration (one commit per slice in slice order).** Worker B built 159 before 156, and 156 draws Slice 159's data and parts. So that every commit builds in slice order, the shared half of 159 (`CaptureBanks` and its host tests, `CapturePage.kt`, `LedgerViewModel.loadCaptureOverview`, the Capture route's read on open) is in Slice 156's commit; Slice 159's commit holds the iPhone page, the Shortcuts stepper, the setup parts it shares and `CaptureUITests`. The final code is byte for byte the branch's.
+
+## Slice 160: redesign 0.19, P13 Bills layout (built on branch `redesign-0.19-c`, integrated on `redesign-0.19` as `06fb97f`; the tick still opens the dialog: the one-tap tick is Slice 161)
+
+**Built.** Board `Bills.dc.html`, `docs/REDESIGN.md` §4 row 4, owner decisions 33 to 37 (0.19 plan), survey P13-1.
+- **The headline:** "3 bills left this week" (`bills_week_line`, new) over the total in the figure face, whole rupees (`bills_week_total`, new; the node keeps the exact "₹3,666.00"). Count and total are Home's Bills card's own (`weekAhead`, the same function), so the two always agree; with nothing due, "Nothing due this week" and no figure.
+- **Due this week** (`bills_coming_title`), one card of rows (the Home entry-card clip and fill, `CardPos`): a 44 dp date block ("WED" over "25"; amber soft when due within three days or overdue, else the neutral tile), the name, one line ("Due today · from Bank · repeats monthly", "3 days overdue · from Bank"; the account only when it is the bill's own), the amount, a round 48 dp tick and the ⋯ menu. From 150% text the amount goes under the name.
+- **Decision 33:** overdue is amber with the word "overdue" (the line and the date block), never red. The Appearance line's "overdue" is worker A's file (Slice 151) and A drops it there.
+- **Decision 34:** "Later" (`bills_later_title`, new) under Due this week for what is due after the week or has no date; when nothing is due this week its heading reads "Coming up" and carries `bills_coming_title`; with only card statements, "Card statements" carries it.
+- **Card statements** (`bills_cards_title`, new): one card per statement: the name with the due date as a chip (`bill_due_<id>`; amber when soon or overdue, "Overdue · 28 Nov"), Total (`bill_amount_<id>`) and Minimum (`bill_min_<id>`), the share of the credit limit used as a bar with "15% of ₹50,000 limit used" (`bill_limit_<id>`, new; red only over the limit; under Hide amounts the bar has no length and the share stays), and "Record a payment" (dark, `bill_pay_<id>`, the payment dialog). The limit and the share come from `CardStore.summary`, read on the page's open only (`cardDueRows` now reads `summary` in place of `standing`, which it contains); a card bill from a text shows its card's limit when its card is known.
+- **Found in your texts** (`bills_found_title`): a dashed card per bill, "Tata Play · ₹449", "Due 1 Dec · in 18 days · from a text on 22 Nov", the minimum and the automatic debit when there are, then ⋯, Skip (`bill_skip_<id>`) and Track it (`bill_add_<id>`, was "Add to my bills").
+- **Decision 35:** no "+" in the header.
+- **Decision 36:** a ⋯ menu per row (`bill_menu_<id>`, new) with Set / Change the due date (`bill_setdate_<id>`), Remove (`bill_remove_<id>`), Skip this time for a repeating item (`bill_remove_<id>`), Show message (`bill_text_toggle_<id>`); Skip and Track it stay visible on found bills.
+- **Decision 37:** "Paid this month: Rent, Netflix, Gas" (`bills_paid_title`) with See all (`bills_paid_all`, new) that unfolds the paid bills with "Not paid after all" (`bill_unpay_<id>`). The list holds this month's paid bills and the five latest before it (a bounded read of the PAID rows, sorted by when they were paid; it was the five latest by id). A bill paid while the page is open stays in its place struck through, its tick filled with the drawn tick (`bill_paid_check_<id>`), until the page is left (`BillsUi` gains the visit's paid bills); there its tick is "Not paid after all" (`bill_unpay_<id>`).
+- `docs/HOME_NUDGES.md`: the Paid tick line says where the tick is now.
+- No query on Home: `billRow` (also used by Home's banner) gains only formatting from what it already had; every new read is on the page's open.
+
+**Tests moved (old → new).**
+- `BillsUiTest.aBillWithNoDateInItsTextOffersToSetOne`: `bill_setdate_<id>` is reached through `bill_menu_<id>`.
+- `BillsRepeatingUiTest.aBannerThatCountsOnlyRent…`: "Post it and Skip" → the tick (`bill_pay_<id>`) and Skip this time in the menu; `skipDropsTheOccurrence…` opens the menu first.
+- `SkipUndoUiTest.removingATrackedBillAndUndoingIt…`: Remove through the menu.
+- `BillPaymentUiTest.markPaidMakesATransferToTheCard…`: the paid bill is listed after See all.
+- Unchanged and still valid by tag: `BillsUiTest` (card bill → Card statements, `bill_pay_` is Record a payment; a bill marked paid on the page is struck through with `bill_unpay_`), `UiS0BillUndoTest`, `MotionUiTest`, `UiS6MomentsTest` (`bill_paid_check_` now in the tick), `AccountTilesUiTest`, `UxPolishUiTest`.
+- **New** `UiS160BillsTest`: the headline agrees with Home's card (count and exact total, read on Home before a found bill arrives: with one, the card's title is "1 new bill found"), the four groups by when they are due, the card's limit line, the ⋯ menu; a bill paid on the page stays struck through until the page is left and is then under Paid this month; Hide amounts masks every figure and keeps the share. Seeded relative to today.
+
+**Ran.** `./gradlew check`: BUILD SUCCESSFUL (146 s, includes `UiConventionsTest`; again on the final commit).
+
+**Device tests and pictures: integration pass.** (The UI classes of 160 to 162 were run by me once at the end on API 34 and API 26; see the Slice 162 entry.)
+
+**Decided in the owner's absence.**
+- The headline's count and total are Home's card's (`weekAhead`), card statements included, so the page and the card never differ; card statements are drawn in their own group.
+- Every card bill (a tracked one from a text and a card's statement) is in Card statements, whatever its date; Due this week and Later hold the rest.
+- "Paid this month" names this month's paid bills; See all also lists the five latest before the 1st, so a bill paid on the 31st can still be set back on the 1st. With none this month the line says "Nothing paid yet this month".
+- The row line names the account only when it is the bill's own (its digits, the one remembered for its issuer, the repeating item's, or the person's only account); the dialog's fallback, the first bank account, is not named.
+- The board's group label is drawn by a private `GroupLabel` in `BillsScreen.kt`, not worker A's `SettingsGroupLabel`: the settings parts are settings-only (0.19 amendment), and A's label clears its text for a screen reader, which the tests read.
+
+**NOT verified.** Pictures (integration pass); TalkBack (the tick's checkbox role and words are asserted, not listened to); a real phone; the iPhone (no iOS build here).
+
+
+**Integration fixes (owner: Option A, and text wraps only between words).** A bill's amount goes under its name, paise kept (REDESIGN §1 rule 3), from 150% text as before and also when the name column beside it would be narrower than 140 dp or a word of the name would break there (at 100% text that is 393 and 360 dp too: beside the amount the names broke mid-word at 360 dp, "Bangalo re"). Where a word of the name or the amount still would not fit beside the tick and the ⋯ (200% text at 360 dp, long names), the tick and the ⋯ go under the amount at the end. The date block widens with the text (the weekday was cut to "TU" at 200%). A card statement's Total and Minimum keep their halves, and Minimum goes under Total when either is wider than its half (at 200% "₹1,840.0 / 0" broke at 360 dp and the Total was cut to "₹1,840.0" at 393 dp), and a found bill's Track it goes under Skip rather than its words breaking.
+
+## Slice 161: redesign 0.19, P13 Bills one-tap tick with Undo (built on branch `redesign-0.19-c`, integrated on `redesign-0.19` as `d0b8e8c`; owner decision 32)
+
+**Built.**
+- **The tick** (`bill_tick_<id>`, new; one tag in both states, a checkbox for a screen reader: "Mark paid: Rent" / "Not paid after all: Rent"). Where a tap goes is `BillTick.route` (core, host-tested):
+  - **One tap** when the bill's amount and its own account are known and it is in the ledger's currency (the dialog's own defaults): the payment is recorded as before (an expense in Bills from that account, the bill's words kept as the entry's origin), the bill is marked paid, and the bar says **"Paid · added to your expenses"** with Undo. A repeating item with its amount posts at once to its own account, the same way.
+  - **The payment dialog** for a card's statement (total or minimum, which card), a bill with no amount, a bill whose account is not its own (the dialog's fallback, the first bank account, is not "known") and a bill in another currency. **The amount** for a repeating item whose amount differs each time, then it is recorded like the others.
+  - **Tap again = Not paid after all:** a bill paid on this visit (by the tick or the dialog) stays struck through with its tick filled, and the second tap takes back exactly what that payment did: the entry it recorded goes and the bill is as it was (found or tracked, with its words); for a repeating item the occurrence waits again. A bill paid before this visit is only set back to unpaid (the paid list's button, as before).
+- `bill_pay_<id>` stays on the dialog's way in: the row's ⋯ "Change amount or account" ("Post another amount" for a repeating item) and the card's "Record a payment". So the dialog's tests keep their tag.
+- Code: `BillTick` and `BillTickVisit` in `core/domain/BillTick.kt`; in `LedgerViewModel`, `tickBill`, `tickRepeat`, `untickBill`, the visit's held payments (`billVisit`, one per bill, cleared when the page is left; it replaces the single `heldPayment`, so Undo of one tick no longer loses another's), and `payTracked` (the dialog's and the tick's one path). `AppRoot`'s Bills route passes `onTick`, `onUntick` and posts a repeating item through `tickRepeat` (it was `postDue`, which put Home's Undo, not the page's).
+- Home's figures change after a tick through the existing refresh (`billsChanged`): no new read on Home's open. Home timing A/B: see the Slice 162 entry (one combined run against `dc73c6c`).
+
+**Tests moved (old → new).**
+- `BillsUiTest.anElectricityBillPaidWithRecording…` and `aDeletedPaymentUnpaysItsBill…`: `bill_pay_<id>` → `bill_tick_<id>` (Bank and Cash: no account of its own, so the tick opens the dialog, as the test expects).
+- `BillsRepeatingUiTest`: the rows are counted by `bill_tick_`; `postItPostsTheOccurrence…`: the row stays struck through (tick filled) and the banner goes once the page is left; `anItemWhoseAmountDiffersEachTime…`: the amount is asked, then the row stays struck with "₹480.00".
+- `UiS160BillsTest.aBillPaidOnThePageStaysStruckThrough…`: the dialog is opened by the tick, the struck row's tick is checked.
+- **New** `UiS161BillTickTest`: one tap records a bill with its own account (no dialog) and Undo takes it all back (entry gone, bill tracked with its words); a second tap on a posted repeating item takes the entry back and the occurrence waits again; without an account of its own the tick opens the dialog and the ⋯ keeps `bill_pay_<id>`.
+- **New host tests:** `BillTickTest` (the routes; the visit: what a second tap takes back, and nothing else), `BillTickStoreTest` (the stores' side: record + mark paid, then delete + `unpayTo` leaves the bill tracked with its words and nothing reconciles it back to paid; a posted repeating occurrence taken back is due again and posts again with the same entry).
+
+**Ran.** `./gradlew check`: BUILD SUCCESSFUL (151 s). The first run failed my own `BillTickStoreTest` (a repeating item's due window ends the day before `until`; the test asked for a one-day window that was empty); fixed in the test.
+
+**Device tests and pictures: integration pass.** (Run by me once at the end with the 160 to 162 classes; see the Slice 162 entry.)
+
+**Decided in the owner's absence.**
+- "The account is known" means the bill's own account (its digits, the one remembered for its issuer and digits, the repeating item's) or the person's only account; with two or more and none tied to the bill, the tick opens the dialog rather than guess.
+- The second tap on a bill paid on this visit deletes the entry that payment recorded (a toggle that left an expense behind would surprise); "Not paid after all" in the paid list keeps its old meaning (the entry stays) for bills paid before.
+- A repeating item ticked on the page stays struck through until the page is left, like a bill, and its Undo is on the page's bar.
+
+**NOT verified.** TalkBack listening; a real phone; the iPhone view (iOS unit only).
+
+## Slice 162: redesign 0.19, P13 Fill in missing categories (built on branch `redesign-0.19-c`, integrated on `redesign-0.19` as `4eab7ae`; owner decisions 38 to 41)
+
+**Built.** Board `Categorise.dc.html`, `docs/REDESIGN.md` §4 row 5, survey P13-2.
+- **Decision 40, the header:** "No category" with "1 of 4" at the right (`categorise_left` moved there; a polite live region, said "Expense 1 of 4"). The bar of `ReviewProgress` is gone, and with it `ReviewProgress` itself (this page was its last caller). The Home nudge and the More card keep their words.
+- **The expense** centred in a card: who (`categorise_title`), the amount in the figure face, whole rupees (`categorise_amount`; the node keeps the exact amount; masked under Hide amounts), "Wed 18 Nov · Bank" (the year too for an older one; the account comes with the same read: `uncategorisedExpenseList` gains `e.account_id`, on the page's open only).
+- **Decision 39, the tiles:** "Where does it go?", six tiles two to a row (one from 150% text): the suggestion first, in the accent's soft fill with "Suggested" (or "Guess" when it rests on no choice of the person's), the other suggestions next, then the most used. Each tile is one button whose spoken words carry the suggestion's reason ("Groceries, suggested: what you chose last time"). Tags: `categorise_suggest_<id>` on a suggestion, `categorise_chip_<id>` on any other. "All categories ›" (`categorise_more`) opens the tile picker (`CategoryPickerDialog`, unchanged).
+- **Decision 38, "Also file N earlier X expenses"** (`categorise_also`, `categorise_also_text`, new): on by default when the payee has earlier expenses waiting in this pass; counted from the pass in memory (`ReviewSession.earlier`, the same payee key the pass is ordered by; no query). One tap files the shown expense and those, in one transaction; the app learns once (as before, for the shown one); the bar says "Filed 3 Freshpik expenses under Groceries" and its one Undo puts every one back and the pass where it was (`ReviewSession.withFiled(also)`, `undone`). Never for a person (a UPI id that is a phone number): each is answered on its own.
+- **Decision 41, the end:** "Every expense has a category · Reports and budgets now add up." when nothing was skipped (`categorise_done_title`, new; `categorise_done_text`), else "All done · Filed N · Left M as they were".
+- Skip (`categorise_skip`) sits at the bottom with "Skipped ones stay as they are."
+
+**Tests moved (old → new).**
+- `CategoriseUiTest.reviewShowsOneAtATime…`: "4 to go" → "1 of 4" and on; "Also file" turned off first to answer one at a time (the batch has its own test); `categorise_suggested_label` → no `categorise_suggest_*` tile; Fun (the 7th category, beyond the six tiles) is chosen through All categories; the end words per decision 41.
+- `CategoriseUiTest.skipLeaves…`: "2 to go"/"1 to go" → "2 of 3"/"3 of 3"; "Filed 1 expense. Left 2 as they were." → "Filed 1 · Left 2 as they were".
+- `UiS6ReviewTest.theDotMarks…`: "4 to go" and the bar's "0 of 4 reviewed" → "1 of 4" and no bar; "3 to go" → "2 of 4".
+- **New:** `CategoriseUiTest.alsoFilingTheEarlierOnesOfThePayeeIsOnByDefaultAndOneUndoTakesThemAllBack` (three filed in one tap, learned once, one Undo takes the three back and unlearns), `CategoriseUiTest.aPersonsEarlierPaymentsAreNotOfferedTogether`; host `UncategorisedReviewTest.alsoFilingTheEarlierOnesOfAPayeeTakesThemTogetherAndOneUndoBringsThemAllBack`.
+
+**Ran (slices 160 to 162, on the final commits).**
+- `./gradlew check`: BUILD SUCCESSFUL on each of the three commits after the fixes below.
+- iOS unit (`tools/ios_build.sh unit`, under `ios.lock`): 43 of 43, TEST SUCCEEDED.
+- **UI, the touched screens' classes**, 23 classes in four batches (UiS160Bills, UiS161BillTick, BillsUi, BillsRepeatingUi, BillPaymentUi, SkipUndoUi, UiS0BillUndo, MotionUi, UiS6Moments, AccountTilesUi, AlertsUi, CardPaymentImportUi, UxPolishUi, GuideUi, CategoriseUi, UiS6Review, CategoryPickerUi, SimilarUi, LearnedChoicesUi, UiS149More, HomeBaseUi, TripModeUi, AccessibilityUi), cold boot per batch:
+  - First run: **API 34 210 of 219, API 26 213 of 219** (load 8 to 14). Mine: the Categorise tiles and amount had their tags after `clearAndSetSemantics`, which clears them (5 tests on both APIs), and `UiS160BillsTest`'s first test read Home's count from a card that, with a new bill found, says "1 new bill found" (1 on both). Fixed (the tag before the cleared semantics; the found bill arrives after Home is read) and folded into the slices' commits.
+  - Rerun of the six classes touched by the fixes (UiS160Bills, CategoriseUi, UiS6Review, CategoryPickerUi, SimilarUi, LearnedChoicesUi) with the final build: **API 34 33 of 33, API 26 33 of 33**.
+  - Not mine, on API 34 only: `AlertsUiTest.aBillNoticeCarriesMarkPaid…` and `markPaidOnTheNotice…` (the notices are not shown on this API 34 image) fail the same with the base app `dc73c6c` (same test APK); `TripModeUiTest` fails one or two different tests on each API 34 run, base included (1 of 13 in mine, 2 in a rerun, 1 on the base). Both classes pass on API 26.
+- **Home timing A/B (Slices 161 and 162 together)** against `dc73c6c`: `RefreshBudgetTest`, `RefreshBudgetUncategorisedTest`, `PerformanceBudgetTest`, `HomeListTest` (20 tests), API 26, cold boot with `-wipe-data` per run, the same test APK against both apps, order base, new, new, base, base, new; load 5.4 to 7.7 at the starts. **All six runs 20 of 20.** Medians of 3 (min to max), base → new: save to new row at 100k p50 4.1 → 4.1 ms, p95 9.6 → 7.8; rebuild after the row p50 15.8 → 14.3, p95 31.9 → 28.3; with the no-category card p50 3.8 → 4.0, p95 8.4 → 7.8, its rebuild p50 13.5 → 13.4, p95 20.7 → 20.1; whole save path p95 8.4 → 7.2; balances 24.6 → 27.4; category totals 10 years 45.7 → 47.1. The Home and save-path figures are equal or lower. Some sub-millisecond storage figures read 1.2 to 1.26 times higher on the new build (save one transaction p95 0.77 → 0.97 ms, merchant year line 2.39 → 2.90 ms, whole save path p50 3.2 → 4.0 ms while its p95 is lower); the slices change no storage code but one column of the Categorise list query, so I read them as the host (rule 4: under about 20%, or under a millisecond); four extra alternating rounds (new, base, base, new; load 4.5 to 12.8 at the starts) were all 20 of 20, and over all ten (5 each) the ranges overlap: save to new row p95 10.6 → 8.6 ms, rebuild p95 31.9 → 32.1, save one transaction p95 0.72 (0.70–0.85) → 0.93 (0.74–1.00), merchant year line 2.25 (2.23–2.48) → 2.73 (2.24–3.23), whole save path p50 3.14 → 3.39, p95 6.80 → 7.22; raw files in `/tmp/c019/ab/`.
+- **Batch of 50 on the debug seed** (100,000 entries, 20,000 with no category, plus 51 of one payee; a throwaway instrumented test, not committed): filing the shown expense and its 50 earlier ones until the next expense is shown, 5 rounds after a warm-up: min 172.8, p50 186.6, max 267.1 ms; Undo of all 51 until the first is back: min 26.6, p50 124.6, max 131.6 ms (API 26 emulator, load 12). One transaction each; Home's refresh follows behind the page.
+
+**Device tests and pictures: integration pass.** (The runs above are mine, once at the end; the pictures, the 16 configs and TalkBack are the integration pass's.)
+
+**Decided in the owner's absence.**
+- The six tiles: the suggestions, then the most used (`uses`), as the Add form's tiles; with a fresh ledger that is the starter order (Food, Groceries, Transport, Bills, Shopping, Health), so Fun is behind "All categories".
+- "Earlier ones of the same payee" uses the same payee key the pass is ordered by, so they are exactly the next ones in the pass; they are filed without a teach of their own (the shown one teaches).
+- A person is a UPI id that is a phone number (`PayeeKinds.PERSON`, the rule the suggestions already use); no "Also file" for them.
+- The done title when something was skipped is "All done" with "Filed N · Left M as they were" under it.
+
+**NOT verified.** Pictures (integration pass); TalkBack listening; a phone; the iPhone view (iOS unit only).
+
+## Slice 163: To review's rebuild and the bank-reference index (branch `redesign-0.19`, commit `7040a65`; approved by the owner 2026-12-14)
+
+**Why.** The 0.19 integration's `CaptureOverviewPerfTest` saw one Capture page read take 26.2 s. Measured (scratch builds, API 34, `docs/PERFORMANCE.md`): the read waited behind the To review list's rebuild, which runs under the one write lock after every captured text and on opening, and which looked up each waiting text's bank reference twice with a whole-ledger scan (`entriesWithReference`, `source_ref = ? COLLATE NOCASE`; the existing index leads with the source and compares case). With 100,000 entries and 120 waiting texts the rebuild took 70 to 91 s, on dc73c6c too (not new in 0.19).
+
+**Built.**
+- `Schema.sq`: `CREATE INDEX entry_ref_nocase ON entry(source_ref COLLATE NOCASE) WHERE deleted = 0 AND source_ref IS NOT NULL`; `SchemaUpgrade.ensureLatest` makes it `IF NOT EXISTS` on an older database; the schema snapshot `databases/1.db` regenerated (the one new line).
+- Measured on the scratch database: a lookup 320 to 383 ms → 0.1 ms; the rebuild with 120 waiting 82 to 89 s → 1.2 to 1.5 s; making the index on 100,000 entries about 250 ms, once.
+
+**Tests.**
+- New host `SchemaFrom0180Test` (resource `schema-0.18.0.sql`, the CREATE statements of main `06be3aa`'s snapshot): a 0.18.0 database has no index and the lookup's plan is a `SCAN`; opened (twice) it gets `entry_ref_nocase`, no other table or trigger changes, its rows are intact, the lookup finds references whatever their case and not a deleted entry, and `EXPLAIN QUERY PLAN` of the statement as `Schema.sq` words it (reference bound) is `SEARCH … entry_ref_nocase`; a new database's plan too.
+- `SchemaFrom0106Test`: the index is the one more difference from 0.10.6, and the upgrade still makes the 0.10.6 database the current schema.
+- `CaptureOverviewPerfTest` rewritten (renamed test `theCapturePagesReadsAndTheToReviewRebuildStayWithinBudgetOnTheHundredThousandEntrySeed`): the 120 texts arrive with the screen closed; the screen opens and the test waits for the write lock to be idle; the WORST of 9 Capture page reads must be under 200 ms (it was the median under 500); one more text is captured and the rebuild until the list holds 121 and the lock is free must be under 5 s.
+
+**Decided.** The rebuild still runs under the write lock (1.2 to 1.5 s with 120 waiting on 100,000 entries); building it outside the lock or only when needed is left as a follow-up, as proposed.
