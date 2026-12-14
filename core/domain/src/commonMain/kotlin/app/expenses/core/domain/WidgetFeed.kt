@@ -55,45 +55,58 @@ object QuickShortcuts {
 }
 
 /**
- * Everything the widgets of the iPhone are given (UI S8): written by the app into the App Group's preferences, because a widget cannot open the database. Strings are empty where there is nothing to
- * show. Privacy, decided here and nowhere else: while widgets are not [allowed] nothing at all is given (no figure, no quick entry); while Hide amounts or the App lock is on ([canToggle] false)
- * every "real" field holds the masked text and the pace fields are empty (a bar's length is a figure too); otherwise the real figures are given and the widget's eye decides whether they are drawn.
+ * Everything the widgets of the iPhone are given (UI S8; 0.20, board Widgets): written by the app into the App Group's preferences, because a widget cannot open the database. Strings are empty where
+ * there is nothing to show. Privacy, decided here and nowhere else: while widgets are not [allowed] nothing at all from the ledger is given (no figure, no quick entry, not even whether there is a
+ * budget); while Hide amounts or the App lock is on ([canToggle] false) every "real" field holds the masked text and the bars are empty (a bar's length is a figure too); otherwise the real figures
+ * are given and the widget's eye decides whether they are drawn.
  */
 data class WidgetFeed(
     val allowed: Boolean,
     val canToggle: Boolean,
-    /** Spent today, "₹1,240.00". */
+    /** Spent today, "₹1,240" (whole units). */
     val todaySpent: String,
     val todaySpentMasked: String,
-    /** "₹1,565.00 a day keeps you on pace", or empty without a limit with something to spare. */
-    val todayPerDay: String,
-    val todayPerDayMasked: String,
     /** Spent this calendar month. */
     val monthSpent: String,
     val monthSpentMasked: String,
-    /** "₹28K left of ₹60K" (or "₹1.2K over ₹60K"), empty without a limit. */
-    val budgetLine: String,
-    /** The Lock Screen's round gauge: "₹28K" left, or "Over" when the limit is passed; empty without a limit. */
-    val budgetLeftShort: String,
-    /** "On pace", "A little ahead", ...; empty without a limit. */
-    val paceWord: String,
-    /** The [PaceLevel]'s name, for the colour of the word; empty without a limit. */
+    /** The [PaceLevel]'s name (OVER draws the bar red); empty without a limit. */
     val paceLevel: String,
     /** Share of the limit spent, 0 to 1000; -1 without a limit. */
     val paceUsedPermille: Int,
     /** How far through the period today is, 0 to 1000; -1 without a limit. */
     val paceTodayPermille: Int,
-    /** The exact words a screen reader says for the pace bar; empty without a limit. */
+    /** The exact words a screen reader says for the bar, with the pace word; empty without a limit. */
     val paceSpoken: String,
     /** The quick entries, "id<TAB>name<TAB>amount", at most six; the amount masked while Hide amounts or the App lock is on. */
     val buttons: List<String>,
+    /** 0.20 (decision 50): the figure of [WidgetSummary.figure]: "Left this month" / "Over budget" / "Spent this month" (a masked figure's caption never says over), the figure, masked. */
+    val figureCaption: String = "",
+    val figure: String = "",
+    val figureMasked: String = "",
+    /** The figure is past the monthly limit: red. */
+    val figureOver: Boolean = false,
+    /** There is a monthly limit: the bar belongs under the figure (empty while masked). */
+    val figureLimited: Boolean = false,
+    /** Decision 46: "Today" with a budget's a-day figure, else "Spent today". */
+    val todayCaption: String = "",
+    /** "of ₹3,031 a day", empty without a budget; masked. */
+    val todayLine: String = "",
+    val todayLineMasked: String = "",
+    /** The share of today's figure spent, 0 to 1000; -1 without a budget or while masked. */
+    val todayPermille: Int = -1,
+    /** Why the figures are masked whatever the eye says: "APP_LOCK", "HIDE_AMOUNTS", or empty. */
+    val hiddenBy: String = "",
+    /** Decision 48: the accent chosen in the app (Appearance), the text on it and the red of over, 0xRRGGBB for light and dark, so the widgets draw the app's colours. */
+    val accentLight: Int = 0,
+    val accentDark: Int = 0,
+    val onAccentLight: Int = 0,
+    val onAccentDark: Int = 0,
+    val overLight: Int = 0,
+    val overDark: Int = 0,
 )
 
 object WidgetFeeds {
     const val MAX_BUTTONS = 6
-
-    /** "₹1,565.00 a day keeps you on pace": what spending at most this much each day until the end of the period keeps. Null without a positive amount. */
-    fun perDayLine(perDay: Money?): String? = perDay?.takeIf { it.minorUnits > 0 }?.let { "${it.formatted()} a day keeps you on pace" }
 
     /**
      * Where [spent] (in the limit's own period) stands against [limit], [today] being in [period]. [upcoming] is what repeating bills still to come will take (see [PaceMath.level]). Null without a limit.
@@ -116,31 +129,43 @@ object WidgetFeeds {
 
     /**
      * The feed. [spentToday] and [month] are spending today and this calendar month; [perDay] what the budget leaves for each remaining day; [limit] and [budgetSpent] the overall limit and what
-     * counts against it in its own period; [pace] from [pace]; [templates] the saved quick entries in the app's order.
+     * counts against it in its own period; [pace] from [pace]; [templates] the saved quick entries in the app's order; [monthStartDay] the day the budget's month starts on, null when it is not
+     * monthly (see [WidgetSummary.figure]); [accent] the one chosen in the app.
      */
     fun of(
         allowed: Boolean, hide: Boolean, locked: Boolean,
         spentToday: Money, month: Money, perDay: Money?, limit: Money?, budgetSpent: Money, pace: WidgetPace?, templates: List<Template>,
+        monthStartDay: Int? = null, accent: Accent = Appearances.ACCENTS.first(),
     ): WidgetFeed {
-        if (!allowed) return WidgetFeed(false, false, "", "", "", "", "", "", "", "", "", "", -1, -1, "", emptyList())
+        val colours = WidgetFeed(
+            false, false, "", "", "", "", "", -1, -1, "", emptyList(),
+            accentLight = Appearances.primaryFor(accent, dark = false), accentDark = Appearances.primaryFor(accent, dark = true),
+            onAccentLight = Appearances.onColor(Appearances.primaryFor(accent, dark = false)), onAccentDark = Appearances.onColor(Appearances.primaryFor(accent, dark = true)),
+            overLight = Signals.over(false), overDark = Signals.over(true),
+        )
+        if (!allowed) return colours
         val canToggle = !hide && !locked
         fun real(text: String) = if (canToggle) text else AmountMask.mask(text)
-        val perDayText = perDayLine(perDay)
         val budget = WidgetSummary.budget(limit, budgetSpent, pace).takeIf { canToggle }
         val buttons = templates.filter { it.amount != null }.take(MAX_BUTTONS).map { t ->
             val amount = t.amount!!.formatted()
             listOf(t.id, t.name, if (canToggle) amount else AmountMask.mask(amount)).joinToString("\t")
         }
-        val leftShort = if (budget == null || limit == null) "" else if (budget.over) "Over" else Money(limit.minorUnits - budgetSpent.minorUnits.coerceAtLeast(0), limit.currency).compact()
-        return WidgetFeed(
+        // masked, the words never say the limit is passed (what counts against it is not given then)
+        val figure = WidgetSummary.figure(month, limit, if (canToggle) budgetSpent else Money.zero(month.currency), monthStartDay)
+        val today = WidgetSummary.today(spentToday, perDay)
+        val todayWhole = spentToday.formatted().wholeAmounts()
+        return colours.copy(
             allowed = true, canToggle = canToggle,
-            todaySpent = real(spentToday.formatted()), todaySpentMasked = AmountMask.mask(spentToday.formatted()),
-            todayPerDay = perDayText?.let(::real).orEmpty(), todayPerDayMasked = perDayText?.let(AmountMask::mask).orEmpty(),
-            monthSpent = real(month.formatted()), monthSpentMasked = AmountMask.mask(month.formatted()),
-            budgetLine = budget?.text.orEmpty(), budgetLeftShort = leftShort,
-            paceWord = budget?.pace?.word.orEmpty(), paceLevel = budget?.pace?.level?.name.orEmpty(),
+            todaySpent = real(todayWhole), todaySpentMasked = AmountMask.mask(todayWhole),
+            monthSpent = real(month.formatted().wholeAmounts()), monthSpentMasked = AmountMask.mask(month.formatted().wholeAmounts()),
+            paceLevel = budget?.pace?.level?.name.orEmpty(),
             paceUsedPermille = budget?.permille ?: -1, paceTodayPermille = budget?.pace?.todayPermille ?: -1, paceSpoken = budget?.spoken.orEmpty(),
             buttons = buttons,
+            figureCaption = figure.caption, figure = real(figure.amount), figureMasked = AmountMask.mask(figure.amount), figureOver = canToggle && figure.over, figureLimited = figure.limited,
+            todayCaption = today.caption, todayLine = today.line?.let(::real).orEmpty(), todayLineMasked = today.line?.let(AmountMask::mask).orEmpty(),
+            todayPermille = if (canToggle) today.bar?.permille ?: -1 else -1,
+            hiddenBy = if (locked) "APP_LOCK" else if (hide) "HIDE_AMOUNTS" else "",
         )
     }
 }

@@ -4,21 +4,25 @@ import WidgetKit
 
 /// The Today widget: what was spent today and what the budget leaves for each remaining day, as on Android. The app writes the strings (Kotlin,
 /// IosWidgetData) into the App Group's preferences whenever its data changes; a widget cannot open the app's database.
-/// UI S8 (U-23): shown, it is one number, the pace line ("₹1,565.00 a day keeps you on pace") and the budget's pace bar; masked, it says so and keeps the
-/// first quick entry as a button, so it is never an empty card. "Allow widgets" off: it shows nothing from the ledger.
+/// 0.20 (board Widgets, "Today · 2 x 2", decision 46): shown, "Today", the figure, "of ₹3,031 a day" and the bar of that share with a budget ("Spent today" and no bar
+/// without one), the "+" at the bottom end; masked, it says so and keeps the first quick entry as a button, so it is never an empty card. "Allow widgets" off: nothing
+/// from the ledger.
 struct TodayEntry: TimelineEntry {
     let date: Date
     let allowed: Bool
+    let caption: String
     let spent: String?
-    let perDay: String?
+    let line: String?
+    let permille: Int
     let canToggle: Bool
     let revealed: Bool
-    let pace: PaceFeed?
+    let hiddenBy: String
     let chip: QuickButton?
     let lastText: String?
+    let look: WidgetLook
 
     static func empty(spent: String? = nil) -> TodayEntry {
-        TodayEntry(date: Date(), allowed: true, spent: spent, perDay: nil, canToggle: false, revealed: false, pace: nil, chip: nil, lastText: nil)
+        TodayEntry(date: Date(), allowed: true, caption: "Spent today", spent: spent, line: nil, permille: -1, canToggle: false, revealed: false, hiddenBy: "", chip: nil, lastText: nil, look: .load(nil))
     }
 }
 
@@ -29,10 +33,11 @@ private func load() -> TodayEntry {
     let shown = can && d.bool(forKey: "widget_revealed")
     // Hide amounts or the app lock on: the app wrote only masked text, and both keys hold it.
     let spent = shown ? d.string(forKey: "today_spent") : d.string(forKey: "today_spent_masked")
-    let perDay = shown ? d.string(forKey: "today_per_day") : d.string(forKey: "today_per_day_masked")
+    let line = shown ? d.string(forKey: "today_line") : nil
     return TodayEntry(
-        date: Date(), allowed: allowed, spent: allowed ? spent : nil, perDay: (perDay?.isEmpty ?? true) ? nil : perDay, canToggle: can, revealed: shown,
-        pace: shown ? PaceFeed.load(d) : nil, chip: allowed && !shown ? quickButtons(d).first : nil, lastText: allowed ? lastAdded(d) : nil)
+        date: Date(), allowed: allowed, caption: d.string(forKey: "today_caption").flatMap { $0.isEmpty ? nil : $0 } ?? "Spent today", spent: allowed ? spent : nil,
+        line: (line?.isEmpty ?? true) ? nil : line, permille: shown ? d.integer(forKey: "today_permille") : -1, canToggle: can, revealed: shown, hiddenBy: d.string(forKey: "hidden_by") ?? "",
+        chip: allowed && !shown ? quickButtons(d).first : nil, lastText: allowed ? lastAdded(d) : nil, look: .load(d))
 }
 
 /// The eye: flips whether the figures are shown, for every copy of every widget (Today, Quick add and the Lock Screen ones). Nothing while widgets are not allowed.
@@ -63,7 +68,7 @@ struct TodayView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text("Spent today").font(.caption2).foregroundStyle(.secondary)
+                Text(entry.caption).font(.footnote).foregroundStyle(.secondary)
                 Spacer()
                 if entry.canToggle {
                     Button(intent: ToggleAmountsIntent()) { Image(systemName: entry.revealed ? "eye.slash" : "eye").font(.caption) }
@@ -76,10 +81,10 @@ struct TodayView: View {
             } else {
                 Figure(text: entry.spent ?? "Open the app", masked: entry.spent != nil && !entry.revealed)
                 if entry.revealed {
-                    if let perDay = entry.perDay { Text(perDay).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
-                    if let pace = entry.pace { PaceBar(pace: pace).padding(.top, 4) }
+                    if let line = entry.line { Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    if entry.line != nil, entry.permille >= 0 { ShareBar(permille: entry.permille, look: entry.look).padding(.top, 8) }
                 } else if entry.spent != nil {
-                    Text("Amounts hidden").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    HiddenLine(text: entry.canToggle ? "Amounts hidden" : hiddenWords(entry.hiddenBy)).padding(.top, 2)
                 }
             }
             Spacer(minLength: 0)
@@ -93,11 +98,11 @@ struct TodayView: View {
                 HStack(spacing: 6) {
                     if let chip = entry.chip { QuickChip(button: chip, showDetail: false) }
                     Spacer(minLength: 0)
-                    Link(destination: URL(string: "expenses://add")!) { AddCapsule(label: entry.chip == nil ? "+ Add" : "+") }
+                    Link(destination: URL(string: "expenses://add")!) { AddSquare(look: entry.look) }
                 }
             }
         }
-        .containerBackground(.fill.tertiary, for: .widget)
+        .containerBackground(.background, for: .widget)
     }
 }
 
@@ -105,7 +110,7 @@ struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ExpensesToday", provider: TodayProvider()) { TodayView(entry: $0) }
             .configurationDisplayName("Spent today")
-            .description("What you spent today, what is left to spend each day and the budget's pace. Amounts stay hidden until you tap the eye, and always while Hide amounts or the app lock is on.")
+            .description("What you spent today against what the budget leaves for each day. Amounts stay hidden until you tap the eye, and always while Hide amounts or the app lock is on.")
             .supportedFamilies([.systemSmall])
     }
 }
