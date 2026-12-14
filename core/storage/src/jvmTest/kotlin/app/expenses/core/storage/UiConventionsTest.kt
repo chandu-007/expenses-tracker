@@ -63,4 +63,52 @@ class UiConventionsTest {
         assertTrue(own.isEmpty(), "these build their own TopAppBar instead of ScreenHeader: $own")
         assertTrue(files.count { Regex("""\bScreenHeader\(""").containsMatchIn(it.readText()) } >= 30, "the screens use ScreenHeader")
     }
+
+    /**
+     * 0.20 rule 3 (Slice 164): a `testTag` written after `clearAndSetSemantics` in the same modifier chain is cleared with the rest of the node's own semantics, so a test never finds it (Slices 157, 158,
+     * 159 and 162 each lost a tag that way and found out only on a device). Put the tag first: `Modifier.testTag("x").clearAndSetSemantics { ... }`.
+     */
+    @Test
+    fun noTestTagIsWrittenAfterClearAndSetSemantics() {
+        val offenders = ui.walkTopDown().filter { it.extension == "kt" }.flatMap { f -> tagsAfterClearAndSet(f.readText()).map { "${f.name}:$it" } }.toList()
+        assertTrue(offenders.isEmpty(), "these write testTag after clearAndSetSemantics, which clears it; tag first: $offenders")
+        assertTrue(tagsAfterClearAndSet("Modifier.clearAndSetSemantics { heading() }.padding(4.dp).testTag(\"x\")") == listOf(1), "the rule sees a tag later in the chain")
+        assertTrue(tagsAfterClearAndSet("Modifier.testTag(\"x\").clearAndSetSemantics { heading() }.padding(4.dp)\nText(\"a\", Modifier.testTag(\"y\"))").isEmpty(), "a tag before it, or in the next call, is fine")
+    }
+
+    /** The lines of [src] whose `clearAndSetSemantics` is followed, in the same chain of calls, by a `testTag` (also one inside a `.then(...)`). */
+    private fun tagsAfterClearAndSet(src: String): List<Int> {
+        val out = ArrayList<Int>()
+        var from = 0
+        while (true) {
+            val at = src.indexOf("clearAndSetSemantics", from).takeIf { it >= 0 } ?: break
+            from = at + 1
+            if (src.lastIndexOf("import ", at).let { it >= 0 && src.indexOf('\n', it) > at }) continue
+            var i = at + "clearAndSetSemantics".length
+            i = skipGroup(src, skipSpace(src, i), '(', ')')
+            i = skipGroup(src, skipSpace(src, i), '{', '}')
+            // the rest of the chain: .call(...) {...} .call ...
+            while (true) {
+                val dot = skipSpace(src, i)
+                if (dot >= src.length || src[dot] != '.') break
+                var j = dot + 1
+                while (j < src.length && (src[j].isLetterOrDigit() || src[j] == '_')) j++
+                j = skipGroup(src, skipSpace(src, j), '(', ')')
+                j = skipGroup(src, skipSpace(src, j), '{', '}')
+                if ("testTag" in src.substring(dot, j)) { out += src.substring(0, at).count { it == '\n' } + 1; break }
+                i = j
+            }
+        }
+        return out
+    }
+
+    private fun skipSpace(s: String, from: Int): Int { var i = from; while (i < s.length && s[i].isWhitespace()) i++; return i }
+
+    /** The index after the balanced group starting at [from] when [from] is [open]; else [from]. */
+    private fun skipGroup(s: String, from: Int, open: Char, close: Char): Int {
+        if (from >= s.length || s[from] != open) return from
+        var depth = 0; var i = from
+        while (i < s.length) { if (s[i] == open) depth++ else if (s[i] == close) { depth--; if (depth == 0) return i + 1 }; i++ }
+        return i
+    }
 }
