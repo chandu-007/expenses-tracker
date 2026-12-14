@@ -540,6 +540,10 @@ data class RecurringUi(
     val paymentsLeft: String = "",
     /** For a yearly, half-yearly or quarterly expense with a fixed amount: "set aside ₹1,000.00 a month". Empty otherwise. */
     val setAside: String = "",
+    /** Slice 170: the fixed amount in minor units (null when asked each time), the next date it falls on (null once it has ended), and what [setAside] puts aside a month (0 when nothing). */
+    val amountMinor: Long? = null,
+    val next: LocalDate? = null,
+    val setAsideMinor: Long = 0L,
 )
 
 /** Shown as "Added ₹20 · Undo" after an entry is recorded in one step. */
@@ -5605,13 +5609,16 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         return ok.recurring.list().map { i ->
             val s = i.schedule
             val cadence = if (s.every == 1) "every ${s.unit.name.lowercase()}" else "every ${s.every} ${s.unit.name.lowercase()}s"
-            val next = s.nextOnOrAfter(now)?.let { "next ${fmt.format(localDateOfEpochDay(it.date.toEpochDays()))}" } ?: "ended"
+            val nextDay = s.nextOnOrAfter(now)?.date
+            val next = nextDay?.let { "next ${fmt.format(localDateOfEpochDay(it.toEpochDays()))}" } ?: "ended"
+            val aside = if (i.kind != RecurringKind.EXPENSE) null else SinkingFunds.forItem(i.amount?.minorUnits, s, now)
             RecurringUi(
                 i.id, i.name, i.amount?.toPlainString().orEmpty(), i.category?.value.orEmpty(), i.account.value, i.merchant.orEmpty(), s, i.auto, i.kind, i.toAccount?.value.orEmpty(),
                 listOfNotNull(i.amount?.formatted() ?: "amount each time", cadence, next, if (i.auto) "posts by itself" else null).joinToString(" · "),
                 paymentsLeft = if (i.kind == RecurringKind.INCOME) "" else PaymentsLeftMath.of(s, now.minusDays(RecurringStore.DUE_WINDOW_DAYS.toLong()), if (s.end == ScheduleEnd.Never) emptySet() else ok.recurring.handledDays(i.id, now.minusDays(RecurringStore.DUE_WINDOW_DAYS.toLong())))
                     ?.let { left -> PaymentsLeftMath.text(left, i.amount?.minorUnits, { m -> Money(m, inr).formatted() }, { d -> fmt.format(localDateOfEpochDay(d.toEpochDays())) }) }.orEmpty(),
-                setAside = if (i.kind != RecurringKind.EXPENSE) "" else SinkingFunds.forItem(i.amount?.minorUnits, s, now)?.let { SinkingFunds.text(it.perMonthMinor) { m -> Money(m, inr).formatted() } }.orEmpty(),
+                setAside = aside?.let { SinkingFunds.text(it.perMonthMinor) { m -> Money(m, inr).formatted() } }.orEmpty(),
+                amountMinor = i.amount?.minorUnits, next = nextDay, setAsideMinor = aside?.perMonthMinor ?: 0L,
             )
         }
     }
