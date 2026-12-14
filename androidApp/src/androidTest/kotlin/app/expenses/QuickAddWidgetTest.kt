@@ -167,7 +167,7 @@ class QuickAddWidgetTest {
         assertTrue(fresh.monthSpend.none { it.isDigit() } && !fresh.revealed && fresh.canToggle, "the total is hidden until the person shows it from the widget: ${fresh.monthSpend}")
         runBlocking { container.write { it.templates.putSetting("widget_show_total", "1") } }
         val shown = runBlocking { QuickAddWidget().load(context) }!!
-        assertEquals("₹1,234.00", shown.monthSpend, "this month's 1,234 only, not last month's 9,999")
+        assertEquals("₹1,234", shown.monthSpend, "this month's 1,234 only, not last month's 9,999 (whole rupees, 0.20)")
         assertTrue(shown.revealed)
         assertEquals(listOf(WidgetButton("chai", "Chai", "₹20.00")), shown.buttons)
         runBlocking { container.write { it.templates.putSetting("hide_amounts", "1") } }
@@ -190,7 +190,7 @@ class QuickAddWidgetTest {
         runBlocking { container.write { ok -> ok.store.save(app.expenses.core.domain.ledger.Expense(app.expenses.core.domain.ledger.EntryId("now"), System.currentTimeMillis(), AccountId("cash"), Money(50_000, inr), emptyList())) } }
         assertTrue(runBlocking { QuickAddWidget().load(context) }!!.monthSpend.none { it.isDigit() })
         runBlocking { app.expenses.widget.ToggleTotalAction().onAction(context, glanceId, actionParametersOf()) }
-        assertEquals("₹500.00", runBlocking { QuickAddWidget().load(context) }!!.monthSpend)
+        assertEquals("₹500", runBlocking { QuickAddWidget().load(context) }!!.monthSpend)
         runBlocking { app.expenses.widget.ToggleTotalAction().onAction(context, glanceId, actionParametersOf()) }
         assertTrue(runBlocking { QuickAddWidget().load(context) }!!.monthSpend.none { it.isDigit() }, "a second tap hides it again")
     }
@@ -204,7 +204,7 @@ class QuickAddWidgetTest {
         assertNotNull(armedAt(), "the widget remembers that it asked")
         assertTrue(runBlocking { QuickAddWidget().load(context) }!!.monthSpend.none { it.isDigit() }, "asking shows nothing: the ledger setting is untouched")
         runBlocking { app.expenses.widget.ToggleTotalAction().onAction(context, glanceId, actionParametersOf()) }
-        assertEquals("₹500.00", runBlocking { QuickAddWidget().load(context) }!!.monthSpend, "the second tap shows it")
+        assertEquals("₹500", runBlocking { QuickAddWidget().load(context) }!!.monthSpend, "the second tap shows it")
         assertNull(armedAt(), "and the question is forgotten")
     }
 
@@ -402,10 +402,10 @@ class QuickAddWidgetTest {
         assertTrue(fresh.spentToday.none { it.isDigit() } && fresh.perDayLine!!.none { it.isDigit() } && !fresh.revealed && fresh.canToggle, "hidden until shown: ${fresh.spentToday} / ${fresh.perDayLine}")
         runBlocking { container.write { it.templates.putSetting("widget_show_total", "1") } }
         val shown = runBlocking { widget.loadToday(context) }!!
-        assertEquals("₹250.00", shown.spentToday, "today's 250 only, not yesterday's 9,000")
+        assertEquals("₹250", shown.spentToday, "today's 250 only, not yesterday's 9,000 (whole rupees, 0.20)")
         // UI S8: the per-day line says what keeps you on pace, and (shown) the budget's pace bar comes with it
-        assertTrue(shown.perDayLine!!.endsWith(" a day keeps you on pace") && shown.perDayLine!!.any { it.isDigit() }, shown.perDayLine)
-        assertNotNull(shown.budget?.pace, "the overall limit's pace bar, with today's marker")
+        assertTrue(shown.perDayLine!!.startsWith("of ₹") && shown.perDayLine!!.endsWith(" a day") && shown.perDayLine!!.any { it.isDigit() }, shown.perDayLine)
+        assertNotNull(shown.budget, "the bar of today's share (0.20, decision 46)"); assertEquals("Today", shown.caption)
         assertNull(fresh.budget, "no bar while masked: its length is a figure")
         runBlocking { container.write { it.templates.putSetting("hide_amounts", "1") } }
         val hidden = runBlocking { widget.loadToday(context) }!!

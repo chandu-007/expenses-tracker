@@ -151,7 +151,7 @@ class WidgetTargetsTest {
         assertEquals(listOf("Show the amount", "Add an expense"), names(110, 110, "masked"))
         // 4 x 2 with undo: Undo, the chips, the eye and Add
         val big = names(320, 294, "shown with undo")
-        assertTrue("Undo" in big && "Hide the amount" in big && "+ Add" in big && "Chai" in big, big.toString())
+        assertTrue("Undo" in big && "Hide the amount" in big && "Add an expense" in big && "Chai" in big, big.toString())
     }
 
     // ---- the accent, as pixels ----

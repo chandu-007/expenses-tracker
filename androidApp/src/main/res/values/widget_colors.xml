@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widgets' colours: the app's own neutral palette (the Material baseline surfaces its theme uses), on every Android version. The phone's Material You colours are not used: the app has no dynamic-colour setting, and the accent is the one chosen in the app (widget_accents.xml). Text pairs are checked for 4.5:1 (see WidgetDesignTest). -->
+<!-- The widgets' colours: the app's own tokens (REDESIGN section 1, board Widgets: white card, ink text, muted captions, the warm grey of chips and tracks, red only past a limit), on every Android version. The phone's Material You colours are not used: the app has no dynamic-colour setting, and the accent is the one chosen in the app (widget_accents.xml). Text pairs are checked for 4.5:1 (see WidgetDesignTest). -->
 <resources>
-    <color name="widget_surface">#FFFFFBFE</color>
-    <color name="widget_container">#FFF3EDF7</color>
-    <color name="widget_chip">#FFF3EDF7</color>
-    <color name="widget_text">#FF1C1B1F</color>
-    <color name="widget_muted">#FF49454F</color>
-    <color name="widget_track">#FFE7E0EC</color>
-    <color name="widget_positive">#FF0F6B41</color>
-    <color name="widget_negative">#FFA21F19</color>
+    <color name="widget_surface">#FFFFFFFF</color>
+    <color name="widget_container">#FFF0F0EB</color>
+    <color name="widget_chip">#FFF0F0EB</color>
+    <color name="widget_text">#FF17191B</color>
+    <color name="widget_muted">#FF5C6166</color>
+    <color name="widget_track">#FFEDEDE8</color>
+    <color name="widget_positive">#FF0E6B5C</color>
+    <color name="widget_negative">#FFB42318</color>
     <color name="widget_undo">#FFFFE9D6</color>
-    <!-- UI S8: the pace word when spending is ahead of the period (6.3:1 on the card) -->
-    <color name="widget_ahead">#FF8A5300</color>
 </resources>

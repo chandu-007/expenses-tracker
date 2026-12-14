@@ -147,7 +147,7 @@ class WidgetEyeTapTest {
         assertTrue(done, "nothing on the widget answered a tap on '$description'")
     }
 
-    private fun total(texts: List<String>) = texts.any { it == "₹500.00" }
+    private fun total(texts: List<String>) = texts.any { it == "₹500" } // the figure in whole rupees (0.20)
 
     @Test
     fun theEyeOnTheQuickAddWidgetShowsTheAmountAndAnotherTapHidesItAgain() {
@@ -191,7 +191,7 @@ class WidgetEyeTapTest {
     fun anAccentChosenInTheAppReachesAPlacedWidgetAtOnceWithoutLeavingTheApp() {
         place(QuickAddReceiver::class.java, widthDp = 320, heightDp = 146)
         runBlocking { QuickAddWidget().update(context, GlanceAppWidgetManager(context).getGlanceIdBy(widgetId)) }
-        waitFor("the widget, in the app's default teal") { t, _ -> "+ Add" in t }
+        waitFor("the widget, in the app's default teal") { _, d -> "Add an expense" in d }
         fun waitForAccent(key: String) {
             val rgb = app.expenses.core.domain.Appearances.ACCENTS.first { it.key == key }.let { app.expenses.core.domain.Appearances.primaryFor(it, dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES) }
             val deadline = System.currentTimeMillis() + 25_000
@@ -302,7 +302,7 @@ class WidgetEyeTapTest {
         // small: the caption, the figure (masked), the eye and the round Add; no chips, no detail
         waitFor("the small widget") { t, d -> "This month" in t && "Show the amount" in d && "Add an expense" in d && "Chai" !in t && "Where it went" !in t }
         resizeTo(320, 146)
-        waitFor("the medium widget") { t, d -> "Spent this month" in t && "Chai" in t && "+ Add" in t && "Where it went" !in t }
+        waitFor("the medium widget") { t, d -> "Spent this month" in t && "Chai" in t && "Add an expense" in d && "Where it went" !in t }
         resizeTo(320, 294)
         waitFor("the large widget, still hiding the detail") { t, _ -> "Spent this month" in t && "Tap the eye to see this month in detail" in t && "Where it went" !in t && "Latest" !in t }
         tap("Show the amount")
