@@ -73,9 +73,12 @@ class WidgetSummaryTest {
         )
         val r = WidgetSummary.recent(rows, now, ist, max = 4)
         assertEquals(4, r.size, "the transfer is not listed"); assertEquals(listOf("Greencart", "Salary", "Expense"), r.take(3).map { it.title })
-        assertEquals(listOf("-₹482.00", "+₹50,000.00", "-₹1,23,456.78"), r.map { it.amountText }.take(3), "rupees in lakh grouping, income with a plus")
+        assertEquals(listOf("₹482.00", "+₹50,000.00", "₹1,23,456.78"), r.map { it.amountText }.take(3), "rupees in lakh grouping; per REDESIGN D1 an expense has no sign, income a plus")
         assertEquals(listOf("Today", "Yesterday", "3 Nov"), r.map { it.whenText }.take(3))
-        assertEquals(listOf(false, true, false), r.map { it.income }.take(3))
+        assertEquals(listOf(false, true, false), r.map { it.income }.take(3)); assertTrue(r.none { it.red })
+        // the app's "Show spending in red" switch gives expenses their minus and red back; income is unchanged
+        val red = WidgetSummary.recent(rows, now, ist, max = 4, spendingInRed = true)
+        assertEquals(listOf("-₹482.00", "+₹50,000.00", "-₹1,23,456.78"), red.map { it.amountText }.take(3)); assertEquals(listOf(true, false, true), red.map { it.red }.take(3))
         assertEquals(emptyList(), WidgetSummary.recent(rows, now, ist, 0)); assertEquals(emptyList(), WidgetSummary.recent(emptyList(), now, ist, 3))
         assertEquals(1, WidgetSummary.recent(rows, now, ist, 1).size)
     }
@@ -110,7 +113,7 @@ class WidgetSummaryTest {
         assertEquals(WidgetTier.WIDE, WidgetSummary.plan(250, 60, have()).tier)
         assertEquals(0, WidgetSummary.plan(250, 60, have()).chips, "four narrow cells have room for the figure, the eye and Add, not for a chip")
         assertEquals(1, WidgetSummary.plan(320, 60, have()).chips); assertEquals(2, WidgetSummary.plan(400, 60, have()).chips, "two chips only when the width allows"); assertEquals(1, WidgetSummary.plan(400, 60, have(chips = 1)).chips)
-        assertEquals(true, WidgetSummary.plan(250, 60, have()).chipsInHeader); assertEquals(false, WidgetSummary.plan(250, 60, have()).wideAdd); assertEquals(true, WidgetSummary.plan(320, 60, have()).wideAdd)
+        assertEquals(true, WidgetSummary.plan(250, 60, have()).chipsInHeader)
     }
 
     @Test
@@ -134,11 +137,16 @@ class WidgetSummaryTest {
     }
 
     @Test
-    fun withTheFiguresHiddenOnlyTheChipsAndAQuietNoteAreDrawn() {
+    fun withTheFiguresHiddenOnlyTheChipsTheEmptyBarAndAQuietNoteAreDrawn() {
         val p = WidgetSummary.plan(320, 294, have(revealed = false))
         assertEquals(WidgetTier.CARD, p.tier); assertEquals(3, p.chips)
-        assertEquals(false, p.showDelta); assertEquals(false, p.showBudget); assertEquals(0, p.categories); assertEquals(0, p.recent); assertEquals(true, p.hiddenNote)
-        assertEquals(false, WidgetSummary.plan(320, 110, have(revealed = false)).hiddenNote, "no note where there is no room for one")
+        assertEquals(false, p.showDelta); assertEquals(0, p.categories); assertEquals(0, p.recent); assertEquals(true, p.hiddenNote)
+        assertEquals(true, p.showBudget, "the bar of a monthly limit stays (the widget draws it with no length, board Widgets)")
+        assertEquals(true, WidgetSummary.plan(320, 146, have(revealed = false).copy(forced = true)).let { it.showBudget && it.hiddenNote && it.chips == 0 }, "the hidden 4 x 2 (board): the empty bar and the line saying why; the chips need a taller widget")
+        assertEquals(3, WidgetSummary.plan(320, 200, have(revealed = false)).chips)
+        assertEquals(false, WidgetSummary.plan(320, 294, have(revealed = false, budget = false)).showBudget, "no bar without a monthly limit")
+        assertEquals(false, WidgetSummary.plan(320, 110, have(revealed = false)).hiddenNote, "hidden by the eye, the chips come first")
+        assertEquals(true, WidgetSummary.plan(320, 110, have(revealed = false).copy(forced = true)).hiddenNote, "hidden by the app, the line saying why comes first")
         assertEquals(false, WidgetSummary.plan(320, 294, have()).hiddenNote)
     }
 
@@ -167,5 +175,31 @@ class WidgetSummaryTest {
             val p = WidgetSummary.plan(w, h, have())
             assertTrue(p.chips in 0..3 && p.categories in 0..4 && p.recent in 0..4, "$w x $h: $p")
         }
+    }
+
+    // ---- 0.20: the figure and the Today widget (decisions 43 and 46) ----
+
+    @Test
+    fun theFigureIsWhatIsLeftOfAMonthlyLimitOrHowFarOverAndWhatWasSpentWithoutOne() {
+        val spent = rs(49_305)
+        assertEquals(WidgetFigure("Left this month", "Left", "₹25,695", over = false, limited = true), WidgetSummary.figure(spent, rs(75_000), spent, monthStartDay = 1))
+        assertEquals(WidgetFigure("Over budget", "Over", "₹2,140 over", over = true, limited = true), WidgetSummary.figure(rs(77_140), rs(75_000), rs(77_140), monthStartDay = 1))
+        assertEquals("Left this cycle", WidgetSummary.figure(spent, rs(75_000), spent, monthStartDay = 25).caption, "a month that starts on the 25th is the budget's cycle")
+        assertEquals(WidgetFigure("Spent this month", "This month", "₹49,305", over = false, limited = false), WidgetSummary.figure(spent, null, spent, monthStartDay = 1))
+        assertEquals(false, WidgetSummary.figure(spent, rs(10_000), spent, monthStartDay = null).limited, "a weekly budget is not a monthly limit: the figure is what was spent")
+        // the limit counts what is spent in its own period, not the calendar month
+        assertEquals("₹70,000", WidgetSummary.figure(spent, rs(75_000), rs(5_000), monthStartDay = 25).amount)
+        // masked, the words never say the limit is passed
+        assertEquals("Left this month", WidgetSummary.figure(rs(90_000), rs(75_000), Money.zero(inr), monthStartDay = 1).caption)
+    }
+
+    @Test
+    fun theTodayWidgetSaysOfTheADayShareWithABarOnlyWithABudget() {
+        val t = WidgetSummary.today(rs(2_363), rs(3_031))
+        assertEquals("Today", t.caption); assertEquals("of ₹3,031 a day", t.line); assertEquals(779, t.bar!!.permille); assertEquals(false, t.bar!!.over)
+        assertEquals(1000, WidgetSummary.today(rs(4_000), rs(3_031)).bar!!.permille, "more than today's share fills the bar")
+        assertEquals(false, WidgetSummary.today(rs(4_000), rs(3_031)).bar!!.over, "today's share is not a limit: never red")
+        assertEquals(WidgetToday("Spent today", null, null), WidgetSummary.today(rs(2_363), null))
+        assertEquals(WidgetToday("Spent today", null, null), WidgetSummary.today(rs(2_363), Money.zero(inr)))
     }
 }

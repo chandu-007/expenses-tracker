@@ -99,7 +99,7 @@ class WidgetTargetsTest {
         delta = WidgetDelta(DeltaDirection.LESS, "↓", "12%", "12% less than last month so far"),
         budget = WidgetBudget(750, false, "₹5K left of ₹20K"),
         categories = listOf(WidgetCategoryBar("Food", "₹4K", 400), WidgetCategoryBar("Bills", "₹3K", 300), WidgetCategoryBar("Travel", "₹1.5K", 150)),
-        recent = listOf(WidgetRecent("Greencart", "-₹482.00", "Today", false), WidgetRecent("Salary", "+₹50,000.00", "Yesterday", true)),
+        recent = listOf(WidgetRecent("Greencart", "₹482.00", "Today", false), WidgetRecent("Salary", "+₹50,000.00", "Yesterday", true)),
     )
     private val chips = listOf(chai, oneLetter, long, WidgetButton("d", "Metro", "₹30.00"))
 
@@ -151,7 +151,7 @@ class WidgetTargetsTest {
         assertEquals(listOf("Show the amount", "Add an expense"), names(110, 110, "masked"))
         // 4 x 2 with undo: Undo, the chips, the eye and Add
         val big = names(320, 294, "shown with undo")
-        assertTrue("Undo" in big && "Hide the amount" in big && "+ Add" in big && "Chai" in big, big.toString())
+        assertTrue("Undo" in big && "Hide the amount" in big && "Add an expense" in big && "Chai" in big, big.toString())
     }
 
     // ---- the accent, as pixels ----

@@ -47,18 +47,19 @@ import app.expenses.core.domain.Money
 import app.expenses.core.domain.formatted
 import app.expenses.core.domain.WidgetAccess
 import app.expenses.core.domain.WidgetBudget
-import app.expenses.core.domain.WidgetFeeds
 import app.expenses.core.domain.WidgetSummary
+import app.expenses.core.domain.wholeAmounts
 import androidx.glance.currentState
 import androidx.glance.layout.width
 
 /**
- * What the Today widget draws: today's spending and what is left to spend each day, masked under the same rules as the other widget. UI S8: [budget] is the overall limit's pace bar (only while
- * the figures are shown), and [chip] the first quick entry, offered while the figures are masked so that a masked widget still captures (its name only, never an amount).
+ * What the Today widget draws (board Widgets, "Today · 2 x 2"; decision 46): today's spending (whole units) under [caption], with a budget "of ₹3,031 a day" ([perDayLine]) and [budget], the bar of
+ * the share of it spent (only while the figures are shown), masked under the same rules as the other widget; without a budget "Spent today" and no bar. [chip] is the first quick entry, offered while
+ * the figures are masked so that a masked widget still captures (its name only, never an amount).
  */
 data class TodayData(
     val spentToday: String, val perDayLine: String?, val revealed: Boolean, val canToggle: Boolean, val hiddenBy: HiddenBy? = null, val accent: Accent = Appearances.ACCENTS.first(),
-    val budget: WidgetBudget? = null, val chip: WidgetButton? = null,
+    val budget: WidgetBudget? = null, val chip: WidgetButton? = null, val caption: String = "Spent today",
 )
 
 /** Under this many dp of free width in the bottom row, the Today widget leaves the quick-entry chip out: a chip narrower than its name is no use. */
@@ -102,14 +103,13 @@ class TodayWidget : GlanceAppWidget() {
                 val status = ok.budgets.status(kToday, kotlinx.datetime.TimeZone.currentSystemDefault(), currency)
                 val perDay = status.safeToSpend?.takeIf { it.perDay.minorUnits > 0 }?.perDay
                 fun figure(t: String) = QuickAddWidget.monthFigure(t, hide, locked, revealed)
-                // the bar is a figure too (its length is the share spent): read only when the figures may be shown
-                val budget = if (!revealed) null else status.progress.firstOrNull { it.categoryId == null }?.let { p ->
-                    WidgetSummary.budget(p.limit, p.spent, WidgetFeeds.pace(p.spent, p.limit, status.period, kToday, status.safeToSpend?.upcoming))
-                }
+                // with widgets not allowed nothing of the budget is said
+                val words = WidgetSummary.today(spent, perDay?.takeIf { allowed })
                 val chip = if (!allowed || revealed) null else ok.templates.list().firstOrNull { it.amount != null }?.let { WidgetButton(it.id, it.name) }
                 TodayData(
-                    figure(spent.formatted()), if (!allowed) null else WidgetFeeds.perDayLine(perDay)?.let(::figure), revealed, canToggle, hiddenBy(hide, locked, off = !allowed),
-                    Appearances.decode(ok.templates.setting(SETTING_APPEARANCE)).accent, budget, chip,
+                    figure(spent.formatted().wholeAmounts()), words.line?.let(::figure), revealed, canToggle, hiddenBy(hide, locked, off = !allowed),
+                    // the bar is a figure too (its length is the share spent): only while the figures may be shown
+                    Appearances.decode(ok.templates.setting(SETTING_APPEARANCE)).accent, words.bar.takeIf { revealed }, chip, words.caption,
                 )
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -126,8 +126,9 @@ class TodayWidget : GlanceAppWidget() {
 class TodayReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = TodayWidget() }
 
 /**
- * The Today widget's card. Shown: caption, today's figure, the pace line and (with the height for it) the budget's pace bar. Masked: the figure masked, a line saying so (or which setting of the app
- * hides it), and the first quick entry as a chip beside the eye and Add when the width allows. For the ten seconds after a chip's tap ([undo]) the bottom row is the "added · Undo" line.
+ * The Today widget's card (board Widgets): caption, today's figure, "of ₹3,031 a day" and the bar of today's share (with no length while masked), the "+" at the bottom end. Masked: the figures
+ * masked, a line saying so (or which setting of the app hides it), and the first quick entry as a chip beside the eye and the "+" when the width allows. For the ten seconds after a chip's tap
+ * ([undo]) the bottom row is the "added · Undo" line.
  */
 @Composable
 internal fun TodayContent(data: TodayData?, widthDp: Int, heightDp: Int, undo: WidgetUndo? = null) {
@@ -136,15 +137,14 @@ internal fun TodayContent(data: TodayData?, widthDp: Int, heightDp: Int, undo: W
     val accent = data?.accent ?: Appearances.ACCENTS.first()
     Column(GlanceModifier.fillMaxSize().appWidgetBackground().background(ImageProvider(R.drawable.widget_bg)).clickable(actionStartActivity(openIntent())).padding(vertical = 2.dp)) {
         Column(GlanceModifier.padding(horizontal = 14.dp)) {
-            Text("Spent today", style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp), maxLines = 1)
+            Text(data?.caption ?: "Spent today", style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), maxLines = 1)
             val text = data?.spentToday ?: "Open the app"
-            Text(text, style = TextStyle(color = WidgetColors.text, fontSize = amountSp(text, widthDp - 28f, 22f, 14f).sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(text, style = TextStyle(color = WidgetColors.text, fontSize = capped(amountSp(text, widthDp - 28f, 26f, 14f), max = 1f), fontWeight = FontWeight.Bold), maxLines = 1)
+            // "of ₹3,031 a day" and its bar, only with a budget and while the figures are shown (masked, the card says why instead)
+            if (data != null && data.revealed && heightDp >= 128) data.perDayLine?.let { Text(it, style = TextStyle(color = WidgetColors.muted, fontSize = capped(12)), maxLines = 2) }
+            if (data != null && data.revealed && data.perDayLine != null && heightDp >= 150) MonthBar(widthDp - 28f, data.budget, accent, height = 6.dp)
             val note = data?.let { it.hiddenBy?.caption ?: if (!it.revealed) TODAY_HIDDEN else null }
-            note?.let { Text(it, style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp)) }
-            if (data != null && data.revealed) {
-                if (heightDp >= 128) data.perDayLine?.let { Text(it, style = TextStyle(color = WidgetColors.muted, fontSize = 11.sp), maxLines = 2, modifier = GlanceModifier.padding(top = 2.dp)) }
-                if (heightDp >= 150) data.budget?.let { PaceBar(widthDp - 28f, it, accent, words = false) }
-            }
+            note?.let { WhyLine(it, top = 4.dp) }
         }
         Spacer(GlanceModifier.defaultWeight())
         val pad = ((widthDp - 2 * TARGET) / 2).coerceIn(0, 8)
@@ -156,7 +156,7 @@ internal fun TodayContent(data: TodayData?, widthDp: Int, heightDp: Int, undo: W
             if (chip != null) {
                 Spacer(GlanceModifier.width(4.dp)); Chip(chip, GlanceModifier.defaultWeight(), showDetail = false); Spacer(GlanceModifier.width(4.dp))
             } else Spacer(GlanceModifier.defaultWeight())
-            AddButton(wide = false, accent = accent)
+            AddButton(accent = accent)
         }
     }
 }
