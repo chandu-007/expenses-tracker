@@ -9,9 +9,6 @@ let lastAddedKey = "last_added"
 /// How long a widget tap can be taken back (it is only queued until the app runs).
 let undoWindow: TimeInterval = 120
 
-/// The app's violet (#6650A3), the default accent: "+ Add" and the bars in full colour.
-let appViolet = Color(red: 0.4, green: 0.31, blue: 0.64)
-
 /// "Allow widgets" (the app's App lock screen). An app that has not run since the update has not written it yet: that counts as allowed, as in the app.
 func widgetsAllowed(_ d: UserDefaults) -> Bool { (d.object(forKey: "widgets_allowed") as? Bool) ?? true }
 
@@ -37,21 +34,15 @@ func lastAdded(_ d: UserDefaults) -> String? {
     return "Added " + p[1]
 }
 
-/// The overall budget's pace as the app wrote it. Nil without a limit, or while Hide amounts or the App lock is on (the app then writes none).
+/// The overall budget's bar as the app wrote it. Nil without a limit, or while Hide amounts or the App lock is on (the app then writes none).
 struct PaceFeed {
     /// Share of the limit spent, 0 to 1000.
     let used: Int
     /// How far through the period today is, 0 to 1000: the marker.
     let today: Int
-    /// "On pace", "A little ahead", ...
-    let word: String
-    /// ON_PACE, A_LITTLE_AHEAD, AHEAD, OVER or EARLY.
+    /// ON_PACE, A_LITTLE_AHEAD, AHEAD, OVER or EARLY: OVER draws the bar red.
     let level: String
-    /// "₹28.1K left of ₹60K".
-    let line: String
-    /// "₹28.1K" or "Over": the Lock Screen's round gauge.
-    let leftShort: String
-    /// The exact amounts, for VoiceOver.
+    /// The exact amounts and the pace word, for VoiceOver.
     let spoken: String
 
     static func load(_ d: UserDefaults) -> PaceFeed? {
@@ -59,9 +50,7 @@ struct PaceFeed {
         let used = d.integer(forKey: "pace_used_permille")
         let today = d.integer(forKey: "pace_today_permille")
         guard used >= 0, today >= 0 else { return nil }
-        return PaceFeed(
-            used: min(used, 1000), today: min(today, 1000), word: d.string(forKey: "pace_word") ?? "", level: d.string(forKey: "pace_level") ?? "",
-            line: d.string(forKey: "budget_line") ?? "", leftShort: d.string(forKey: "budget_left_short") ?? "", spoken: d.string(forKey: "pace_spoken") ?? "")
+        return PaceFeed(used: min(used, 1000), today: min(today, 1000), level: d.string(forKey: "pace_level") ?? "", spoken: d.string(forKey: "pace_spoken") ?? "")
     }
 }
 
@@ -70,75 +59,116 @@ private func adaptive(light: UIColor, dark: UIColor) -> Color {
     Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
 }
 
-private func rgb(_ hex: UInt32) -> UIColor {
+private func rgb(_ hex: Int) -> UIColor {
     UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
 }
 
-/// The pace word's colour in full colour, the same pairs as Android's widgets (4.5:1 or better on the widget's background): green on pace, amber ahead, red over.
-/// In the tinted and clear looks (and on the Lock Screen) the system draws in one tint, so the word is plain there.
-func paceColor(_ level: String, _ mode: WidgetRenderingMode) -> Color {
-    guard mode == .fullColor else { return .primary }
-    switch level {
-    case "ON_PACE": return adaptive(light: rgb(0x0F6B41), dark: rgb(0x6FD3A0))
-    case "A_LITTLE_AHEAD", "AHEAD": return adaptive(light: rgb(0x8A5300), dark: rgb(0xFFB95C))
-    case "OVER": return adaptive(light: rgb(0xA21F19), dark: rgb(0xFF8A80))
-    default: return .secondary
+/// 0.20 (decision 48): the colours the app wrote into the App Group with its figures: the accent chosen in Appearance, the text on it and the red of "over", for light and dark. Before the app has
+/// published once the widget has no figure to colour; the "+" then takes the system's tint.
+struct WidgetLook {
+    let accent: Color
+    let onAccent: Color
+    let over: Color
+
+    static func load(_ d: UserDefaults?) -> WidgetLook {
+        func token(_ key: String, _ fallback: Color) -> Color {
+            guard let d = d, d.object(forKey: key + "_light") != nil, d.object(forKey: key + "_dark") != nil else { return fallback }
+            return adaptive(light: rgb(d.integer(forKey: key + "_light")), dark: rgb(d.integer(forKey: key + "_dark")))
+        }
+        return WidgetLook(accent: token("accent", .accentColor), onAccent: token("on_accent", .white), over: token("over", .red))
     }
 }
 
-/// The budget bar: the share of the limit spent, with a 2 pt marker where today is in the period. VoiceOver reads the exact amounts ([PaceFeed.spoken]) once.
+/// The bar under a figure (board Widgets): the share of the limit spent in the app's accent (red past the limit), with a 2 pt marker where today is in the period. Nil [pace] (the figures hidden):
+/// the track alone, no length. VoiceOver reads the exact amounts ([PaceFeed.spoken]) once.
 struct PaceBar: View {
-    let pace: PaceFeed
+    let pace: PaceFeed?
+    let look: WidgetLook
+    var height: CGFloat = 8
     @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
         GeometryReader { g in
             let w = g.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary).frame(height: 6)
-                Capsule().fill(barColor).frame(width: max(6, w * CGFloat(pace.used) / 1000), height: 6).widgetAccentable()
-                Rectangle().fill(.primary).frame(width: 2, height: 10).offset(x: min(max(0, w * CGFloat(pace.today) / 1000 - 1), max(0, w - 2)))
+                Capsule().fill(.quaternary).frame(height: height)
+                if let pace = pace {
+                    Capsule().fill(barColor(pace)).frame(width: max(height, w * CGFloat(pace.used) / 1000), height: height).widgetAccentable()
+                    Rectangle().fill(.primary).frame(width: 2, height: height + 6).offset(x: min(max(0, w * CGFloat(pace.today) / 1000 - 1), max(0, w - 2)))
+                }
             }
-            .frame(width: w, height: 10, alignment: .leading)
+            .frame(width: w, height: height + 6, alignment: .leading)
         }
-        .frame(height: 10)
+        .frame(height: height + 6)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(pace.spoken))
+        .accessibilityLabel(Text(pace?.spoken ?? ""))
+        .accessibilityHidden(pace == nil)
     }
 
-    private var barColor: Color {
+    private func barColor(_ pace: PaceFeed) -> Color {
         guard mode == .fullColor else { return .primary }
-        return pace.level == "OVER" ? adaptive(light: rgb(0xA21F19), dark: rgb(0xFF8A80)) : appViolet
+        return pace.level == "OVER" ? look.over : look.accent
     }
 }
 
-/// "+ Add": the app's violet with white text in full colour; in the tinted and clear looks a faint capsule in the system's tint (no hard-coded colour that would
-/// turn into a flat block there).
-struct AddCapsule: View {
-    var label: String = "+ Add"
+/// The share of today's a-day figure spent (Today widget): the accent, never red (today's share is not a limit).
+struct ShareBar: View {
+    let permille: Int
+    let look: WidgetLook
     @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
-        Text(label).font(.subheadline.bold())
-            .foregroundStyle(mode == .fullColor ? Color.white : Color.primary)
-            .padding(.horizontal, label.count > 1 ? 14 : 12).padding(.vertical, 6)
-            .background(Capsule().fill(mode == .fullColor ? appViolet : Color.primary.opacity(0.18)))
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary).frame(height: 6)
+                Capsule().fill(mode == .fullColor ? look.accent : Color.primary).frame(width: max(6, g.size.width * CGFloat(min(permille, 1000)) / 1000), height: 6).widgetAccentable()
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The "+" (board Widgets): the app's accent as a square with rounded corners and the text colour on it in full colour; in the tinted and clear looks a faint square in the system's tint.
+struct AddSquare: View {
+    let look: WidgetLook
+    var size: CGFloat = 44
+    @Environment(\.widgetRenderingMode) private var mode
+
+    var body: some View {
+        Image(systemName: "plus").font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(mode == .fullColor ? look.onAccent : Color.primary)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous).fill(mode == .fullColor ? look.accent : Color.primary.opacity(0.18)))
             .widgetAccentable()
             .accessibilityLabel("Add an expense")
     }
 }
 
-/// A figure: the amount (accented in the tinted look), or, when it is masked, what VoiceOver should say instead of "rupee bullet bullet".
+/// A figure: the amount (accented in the tinted look; red past the limit), or, when it is masked, what VoiceOver should say instead of "rupee bullet bullet".
 struct Figure: View {
     let text: String
     let masked: Bool
-    var font: Font = .title2.bold()
+    var font: Font = .system(size: 28, weight: .semibold, design: .rounded)
+    var color: Color? = nil
 
     var body: some View {
-        Text(text).font(font).lineLimit(1).minimumScaleFactor(0.6).widgetAccentable()
+        Text(text).font(font).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(color ?? .primary).widgetAccentable()
             .accessibilityLabel(masked ? Text("Amount hidden") : Text(text))
     }
 }
+
+/// Why the figures are hidden (decision 47), after a lock, in the secondary colour: "Amounts hidden while the app is locked", "Amounts hidden".
+struct HiddenLine: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "lock").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+    }
+}
+
+/// The words of [HiddenLine] for what the app wrote ("hidden_by"); the widget's own eye says "Amounts hidden".
+func hiddenWords(_ hiddenBy: String) -> String { hiddenBy == "APP_LOCK" ? "Amounts hidden while the app is locked" : "Amounts hidden" }
 
 /// What every widget shows while "Allow widgets" is off in the app: nothing from the ledger, only where to turn it back on.
 struct WidgetsOffNote: View {
@@ -150,22 +180,19 @@ struct WidgetsOffNote: View {
     }
 }
 
-/// One quick entry as a button: a tap queues it (see `QuickAddIntent`).
+/// One quick entry as a button (board Widgets: "+ Chai ₹20" in a pill): a tap queues it (see `QuickAddIntent`).
 struct QuickChip: View {
     let button: QuickButton
     var showDetail = true
 
     var body: some View {
         Button(intent: QuickAddIntent(templateId: button.id, label: button.label)) {
-            HStack {
-                Text(button.label).font(.footnote.weight(.medium)).lineLimit(1)
-                if showDetail {
-                    Spacer(minLength: 2)
-                    Text(button.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                }
+            HStack(spacing: 4) {
+                Text("+ " + button.label).font(.footnote.weight(.semibold)).lineLimit(1)
+                if showDetail { Text(button.detail).font(.footnote.weight(.semibold)).lineLimit(1) }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 10).fill(.fill.quaternary))
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(Capsule().fill(.fill.quaternary))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(showDetail && !button.detail.contains("•") ? "Add \(button.label), \(button.detail)" : "Add \(button.label)")

@@ -54,13 +54,6 @@ class WidgetFeedTest {
         assertNull(WidgetSummary.budget(rs(60_000), rs(1))!!.pace, "the old call draws no marker")
     }
 
-    @Test
-    fun thePerDayLineSaysWhatKeepsYouOnPaceAndNothingWithoutSomethingToSpare() {
-        assertEquals("₹1,565.00 a day keeps you on pace", WidgetFeeds.perDayLine(rs(1_565)))
-        assertNull(WidgetFeeds.perDayLine(Money.zero(inr))); assertNull(WidgetFeeds.perDayLine(null))
-        assertTrue(digitFree(AmountMask.mask(WidgetFeeds.perDayLine(rs(1_565))!!)), "the masked line has no digit")
-    }
-
     // ---- the switch ----
 
     @Test
@@ -99,19 +92,21 @@ class WidgetFeedTest {
 
     // ---- what the iPhone's widgets are given ----
 
-    private fun feed(allowed: Boolean = true, hide: Boolean = false, locked: Boolean = false, limit: Money? = rs(60_000)) = WidgetFeeds.of(
+    private fun feed(allowed: Boolean = true, hide: Boolean = false, locked: Boolean = false, limit: Money? = rs(60_000), accent: Accent = Appearances.ACCENTS.first()) = WidgetFeeds.of(
         allowed, hide, locked, spentToday = rs(1_240), month = rs(31_822), perDay = rs(1_565), limit = limit, budgetSpent = rs(31_822),
-        pace = WidgetFeeds.pace(rs(31_822), limit, november, LocalDate(2026, 11, 16), null), templates = listOf(chai, noAmount, auto),
+        pace = WidgetFeeds.pace(rs(31_822), limit, november, LocalDate(2026, 11, 16), null), templates = listOf(chai, noAmount, auto), monthStartDay = 1, accent = accent,
     )
 
     @Test
     fun withNothingHidingThemTheRealFiguresAndThePaceAreGiven() {
         val f = feed()
         assertTrue(f.allowed && f.canToggle)
-        assertEquals("₹1,240.00", f.todaySpent); assertEquals("₹31,822.00", f.monthSpent); assertEquals("₹1,565.00 a day keeps you on pace", f.todayPerDay)
-        assertTrue(digitFree(f.todaySpentMasked) && digitFree(f.monthSpentMasked) && digitFree(f.todayPerDayMasked))
-        assertEquals("₹28.1K left of ₹60K", f.budgetLine); assertEquals("₹28.1K", f.budgetLeftShort)
-        assertEquals("On pace", f.paceWord); assertEquals("ON_PACE", f.paceLevel); assertEquals(530, f.paceUsedPermille); assertEquals(533, f.paceTodayPermille)
+        assertEquals("₹1,240", f.todaySpent); assertEquals("₹31,822", f.monthSpent)
+        assertTrue(digitFree(f.todaySpentMasked) && digitFree(f.monthSpentMasked) && digitFree(f.todayLineMasked) && digitFree(f.figureMasked))
+        // 0.20 (decisions 43, 46, 50): the figure is what is left of the monthly limit; the Today widget's words with the a-day share
+        assertEquals("Left this month", f.figureCaption); assertEquals("₹28,178", f.figure); assertTrue(f.figureLimited && !f.figureOver)
+        assertEquals("Today", f.todayCaption); assertEquals("of ₹1,565 a day", f.todayLine); assertEquals(792, f.todayPermille); assertEquals("", f.hiddenBy)
+        assertEquals("ON_PACE", f.paceLevel); assertEquals(530, f.paceUsedPermille); assertEquals(533, f.paceTodayPermille)
         assertTrue(f.paceSpoken.startsWith("₹28,178.00 left of ₹60,000.00"), f.paceSpoken)
         assertEquals(listOf("t1\tChai\t₹20.00", "t2\tAuto\t₹80.00"), f.buttons)
     }
@@ -121,8 +116,10 @@ class WidgetFeedTest {
         for ((hide, locked) in listOf(true to false, false to true, true to true)) {
             val f = feed(hide = hide, locked = locked)
             assertTrue(f.allowed && !f.canToggle)
-            for (s in listOf(f.todaySpent, f.monthSpent, f.todayPerDay, f.budgetLine, f.budgetLeftShort, f.paceWord, f.paceSpoken)) assertTrue(digitFree(s), "hide=$hide locked=$locked: '$s'")
-            assertEquals("", f.paceWord); assertEquals(-1, f.paceUsedPermille); assertEquals(-1, f.paceTodayPermille)
+            for (s in listOf(f.todaySpent, f.monthSpent, f.todayLine, f.figure, f.paceSpoken)) assertTrue(digitFree(s), "hide=$hide locked=$locked: '$s'")
+            assertEquals("", f.paceLevel); assertEquals(-1, f.paceUsedPermille); assertEquals(-1, f.paceTodayPermille); assertEquals(-1, f.todayPermille, "no bar length while masked")
+            assertEquals("Left this month", f.figureCaption, "the caption still says what the figure is"); assertTrue(f.figureLimited && !f.figureOver)
+            assertEquals(if (locked) "APP_LOCK" else "HIDE_AMOUNTS", f.hiddenBy, "the App lock is named first")
             assertTrue(f.buttons.all { digitFree(it.substringAfterLast('\t')) }, "the quick entries' amounts are masked too: ${f.buttons}")
             assertEquals(listOf("t1", "t2"), f.buttons.map { it.substringBefore('\t') }, "but the chips stay, so a masked widget still captures")
         }
@@ -132,16 +129,29 @@ class WidgetFeedTest {
     fun widgetsNotAllowedGiveNothingAtAll() {
         val f = feed(allowed = false)
         assertFalse(f.allowed); assertFalse(f.canToggle)
-        for (s in listOf(f.todaySpent, f.todaySpentMasked, f.todayPerDay, f.todayPerDayMasked, f.monthSpent, f.monthSpentMasked, f.budgetLine, f.budgetLeftShort, f.paceWord, f.paceLevel, f.paceSpoken)) assertEquals("", s)
-        assertTrue(f.buttons.isEmpty(), "not one quick entry's name")
+        for (s in listOf(f.todaySpent, f.todaySpentMasked, f.todayLine, f.todayLineMasked, f.monthSpent, f.monthSpentMasked, f.paceLevel, f.paceSpoken, f.figure, f.figureMasked, f.figureCaption, f.todayCaption, f.hiddenBy)) assertEquals("", s)
+        assertTrue(f.buttons.isEmpty(), "not one quick entry's name"); assertFalse(f.figureLimited, "not even whether there is a budget")
     }
 
     @Test
-    fun withoutALimitThereIsNoPaceAndAnOverLimitGaugeSaysOver() {
+    fun withoutALimitThereIsNoPaceAndTheFigureIsWhatWasSpentAndPastItTheFigureSaysHowFarOver() {
         val none = feed(limit = null)
-        assertEquals("", none.budgetLine); assertEquals("", none.budgetLeftShort); assertEquals(-1, none.paceUsedPermille)
-        val over = WidgetFeeds.of(true, false, false, rs(1), rs(61_000), null, rs(60_000), rs(61_000), WidgetFeeds.pace(rs(61_000), rs(60_000), november, LocalDate(2026, 11, 20), null), emptyList())
-        assertEquals("Over", over.budgetLeftShort); assertEquals(1000, over.paceUsedPermille); assertEquals("OVER", over.paceLevel)
-        assertEquals("", over.todayPerDay, "nothing to spare, no per-day line")
+        assertEquals(-1, none.paceUsedPermille); assertEquals("Spent this month", none.figureCaption); assertEquals("₹31,822", none.figure); assertFalse(none.figureLimited)
+        val over = WidgetFeeds.of(true, false, false, rs(1), rs(61_000), null, rs(60_000), rs(61_000), WidgetFeeds.pace(rs(61_000), rs(60_000), november, LocalDate(2026, 11, 20), null), emptyList(), monthStartDay = 1)
+        assertEquals(1000, over.paceUsedPermille); assertEquals("OVER", over.paceLevel)
+        assertEquals("Over budget", over.figureCaption); assertEquals("₹1,000 over", over.figure); assertTrue(over.figureOver)
+        assertEquals("Spent today", over.todayCaption, "nothing to spare, no a-day line"); assertEquals("", over.todayLine)
+        val masked = WidgetFeeds.of(true, true, false, rs(1), rs(61_000), null, rs(60_000), rs(61_000), null, emptyList(), monthStartDay = 1)
+        assertEquals("Left this month", masked.figureCaption, "masked, nothing says the limit is passed"); assertFalse(masked.figureOver)
+    }
+
+    @Test
+    fun theWidgetsAreGivenTheAccentChosenInTheAppTheTextOnItAndTheRedOfOver() {
+        for (a in Appearances.ACCENTS) for (allowed in listOf(true, false)) {
+            val f = feed(allowed = allowed, accent = a)
+            assertEquals(Appearances.primaryFor(a, dark = false), f.accentLight); assertEquals(Appearances.primaryFor(a, dark = true), f.accentDark)
+            assertEquals(Appearances.onColor(f.accentLight), f.onAccentLight); assertEquals(Appearances.onColor(f.accentDark), f.onAccentDark)
+            assertEquals(Signals.over(false), f.overLight); assertEquals(Signals.over(true), f.overDark)
+        }
     }
 }
