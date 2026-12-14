@@ -132,15 +132,8 @@ fun BillsScreen(
     )
     Scaffold(topBar = { ScreenHeader("Bills", onBack, "bills_back") }, snackbarHost = { androidx.compose.material3.SnackbarHost(undoHost) }) { pad ->
         if (ui.loaded && all.isEmpty() && ui.paid.isEmpty()) {
-            Column(Modifier.padding(pad).padding(24.dp).fillMaxSize()) {
-                EmptyArt(EmptyKind.BILLS, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
-                Text("No bills yet.", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("bills_empty"))
-                Text(
-                    "Bills found in your bank texts show up here, and we remind you before they are due.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (onSetUpCapture != null) OutlinedButton(onClick = onSetUpCapture, modifier = Modifier.padding(top = 12.dp).testTag("bills_empty_setup")) { Text("Set up reading texts") }
-            }
+            // one line and one action (decision 42; REDESIGN §6 row 6: "No bills yet · Set up reading texts")
+            EmptyLine("No bills yet", tag = "bills_empty", modifier = Modifier.padding(pad).padding(top = Space.XXL), action = "Set up reading texts".takeIf { onSetUpCapture != null }, onAction = onSetUpCapture, actionTag = "bills_empty_setup")
         } else LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("bills_list"), contentPadding = PaddingValues(vertical = 12.dp)) {
             val side = Modifier.padding(horizontal = 16.dp)
             if (ui.repairable > 0) item(key = "repair") {
