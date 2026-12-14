@@ -59,12 +59,8 @@ class FixBalanceUiTest {
     private fun waitText(tag: String, text: String) = compose.waitUntil(15_000) { compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     private fun balanceText(name: String) = compose.onNodeWithTag("balance_$name", useUnmergedTree = true)
 
-    /** The accounts page; with several accounts the cards start stacked like a wallet, so one tap spreads them before any card is tapped. */
-    private fun openAccounts() {
-        compose.openMore(); tap("manage_accounts"); waitFor("accounts_list"); waitFor("accounts_stack")
-        val several = (runBlocking { container.write { it.db.schemaQueries.selectAccounts().executeAsList().count { a -> a.archived == 0L } } } ?: 0) > 1
-        if (several) { tap("accounts_stack"); waitFor("accounts_stack_close") }
-    }
+    /** The Accounts page: one grouped list (0.20, Slice 165; the wallet stack that needed a tap to spread is gone). */
+    private fun openAccounts() { compose.openMore(); tap("manage_accounts"); waitFor("accounts_list") }
 
     private fun openFix(name: String) { tap("account_$name"); waitFor("fix_balance_open"); tap("fix_balance_open"); waitFor("fix_balance_title"); waitFor("fix_balance_amount") }
 
@@ -98,14 +94,14 @@ class FixBalanceUiTest {
         compose.onNodeWithTag("fix_balance_confirm", useUnmergedTree = true).assertIsEnabled()
         tap("fix_balance_confirm")
         waitGone("fix_balance_title"); waitGone("account_name")
-        balanceText("Axis Card").assertTextEquals("-₹5,500.00")
+        balanceText("Axis Card").assertTextEquals("₹5,500.00") // owed, without a minus (Slice 165)
         assertEquals(-2_500_00L, opening("card1"), "the opening balance moved by the difference")
         assertEquals(1L, entries(), "no entry was made: nothing counts as spending")
         assertEquals(1, history("card1").size)
         waitText("message_text", "Balance fixed: ₹3,000.00 owed → ₹5,500.00 owed")
         tap("message_action") // Undo
         waitText("message_text", "Put the balance back.")
-        compose.waitUntil(15_000) { runCatching { balanceText("Axis Card").assertTextEquals("-₹3,000.00") }.isSuccess }
+        compose.waitUntil(15_000) { runCatching { balanceText("Axis Card").assertTextEquals("₹3,000.00") }.isSuccess }
         assertEquals(0L, opening("card1")); assertTrue(history("card1").isEmpty(), "the line went with the fix")
     }
 

@@ -97,6 +97,8 @@ import app.expenses.core.domain.SuggestionSource
 import app.expenses.core.domain.CardTerms
 import app.expenses.core.domain.CardText
 import app.expenses.core.domain.CardSummaryText
+import app.expenses.core.domain.AccountsPage
+import app.expenses.core.domain.wholeAmounts
 import app.expenses.core.domain.CurrencyChoices
 import app.expenses.core.domain.Appearances
 import app.expenses.core.domain.AttachmentRules
@@ -451,7 +453,9 @@ data class GoalsUi(val rows: List<GoalRowUi> = emptyList(), val accounts: List<A
 data class CardRowUi(val statementDay: Int, val dueDay: Int, val minDuePercent: Int, val remindDaysBefore: Int, val termsText: String, val statusText: String, /** The credit limit as typed (plain rupees), or empty. */ val creditLimit: String = "",
     /** The card summary (worked out in [app.expenses.core.domain.CardSummaries]): charges since the statement, the limit use (empty without a limit; [limitFraction] is then 0) and what is left to pay with its due date. */
     val cycleText: String = "", val limitText: String = "", val limitFraction: Float = 0f, val dueLineText: String = "",
-    /** The few words for the small Home tile: "due in 6 d", "overdue 2 d"; empty when nothing is left to pay ([CardSummaryText.dueShort]). */ val dueShort: String = "")
+    /** The few words for the small Home tile: "due in 6 d", "overdue 2 d"; empty when nothing is left to pay ([CardSummaryText.dueShort]). */ val dueShort: String = "",
+    /** The Accounts page's card row (Slice 165): "15% of ₹50,000 limit", empty without a limit ([app.expenses.core.domain.AccountsPage.limitShort]). */
+    val limitShort: String = "")
 
 val ACCOUNT_TYPE_LABELS = linkedMapOf("BANK" to "Bank", "CASH" to "Cash", "WALLET" to "Wallet", "CREDIT_CARD" to "Credit card", "LOAN" to "Loan")
 
@@ -1791,7 +1795,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
                     // the summary carries the statement's standing (the same figures standing() reads), so it is not worked out a second time
                     CardRowUi(t.statementDay, t.dueDay, t.minDuePercent, t.remindDaysBefore, CardText.terms(t), summary?.standing?.let { CardText.status(it, today) { m -> Money(m, inr).formatted() } }.orEmpty(), ok.cards.creditLimit(a.id)?.let { Money(it, inr).toPlainString() }.orEmpty(),
                         summary?.let { CardSummaryText.cycle(it) { m -> Money(m, inr).formatted() } }.orEmpty(), summary?.let { CardSummaryText.limit(it) { m -> Money(m, inr).formatted() } }.orEmpty(), summary?.limitFraction ?: 0f,
-                        summary?.let { CardSummaryText.due(it) { m -> Money(m, inr).formatted() } }.orEmpty(), summary?.let { CardSummaryText.dueShort(it) }.orEmpty())
+                        summary?.let { CardSummaryText.due(it) { m -> Money(m, inr).formatted() } }.orEmpty(), summary?.let { CardSummaryText.dueShort(it) }.orEmpty(),
+                        limitShort = summary?.let { AccountsPage.limitShort(it) { m -> Money(m, inr).formatted().wholeAmounts() } }.orEmpty())
                 },
                 looks[a.id]?.network?.name, looks[a.id]?.tier?.name, looks[a.id]?.last4,
                 fixHint = type == AccountType.CREDIT_CARD && a.archived == 0L && bal.minorUnits > 0 && a.id !in dismissed,

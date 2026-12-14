@@ -125,13 +125,13 @@ internal fun FixBalanceHint(a: AccountRowUi, onFix: () -> Unit, onDismiss: () ->
 internal fun FixBalanceSection(a: AccountRowUi, onOpen: () -> Unit) {
     val money = { minor: Long -> Money(minor, BaseCurrency.current).formatted() }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
+        // the button goes under the words when both do not fit (360 dp at 200%: "Balance now" was cut to "Bal anc")
+        TrailingOrBelow(Modifier.fillMaxWidth(), minMain = 120.dp, main = {
+            Column {
                 Text("Balance now", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(BalanceFixText.describe(AccountType.valueOf(a.type), a.balanceMinor, money), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("fix_balance_now"))
             }
-            TextButton(onClick = onOpen, modifier = Modifier.testTag("fix_balance_open")) { Text(BalanceFixText.TITLE) }
-        }
+        }, trailing = { TextButton(onClick = onOpen, modifier = Modifier.testTag("fix_balance_open")) { Text(BalanceFixText.TITLE) } })
         a.fixLines.take(SHOWN).forEachIndexed { i, line -> Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("fix_balance_history_$i")) }
         if (a.fixLines.size > SHOWN) Text("${a.fixLines.size - SHOWN} earlier fixes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("fix_balance_history_more"))
     }

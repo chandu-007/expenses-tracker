@@ -74,19 +74,19 @@ class CardSummaryUiTest {
         } }
     }
 
-    private fun openAccounts() { compose.openMore(); tap("manage_accounts"); waitFor("accounts_stack"); tap("accounts_stack"); waitFor("accounts_stack_close") }
+    private fun openAccounts() { compose.openMore(); tap("manage_accounts"); waitFor("accounts_list") }
 
     @Test
-    fun theFullTileAndTheDialogShowTheCyclesSpendingTheLimitUseAndWhatIsLeftToPay() {
+    fun theCardRowShowsItsLimitShareAndStatementAndTheDialogTheCyclesSpendingTheLimitUseAndWhatIsLeftToPay() {
         seedCard()
         launch(); openAccounts()
-        waitFor("tile_cycle_spend_Amex")
+        // the card's row on the Accounts page (Slice 165, board Accounts; it was the full tile of the wallet stack): the limit's share with its bar, and where the statement stands
+        waitFor("tile_limit_use_Amex")
         val since = "${CardText.day(statement)} statement"
-        assertTrue(textOf("tile_cycle_spend_Amex").startsWith("₹250.00 spent since the $since"), textOf("tile_cycle_spend_Amex"))
-        assertTrue(textOf("tile_limit_use_Amex").startsWith("₹650.00 of ₹4,000.00 used · 16% · ₹3,350.00 left"), textOf("tile_limit_use_Amex"))
-        assertTrue(has("tile_limit_use_Amex_bar"), "the limit bar is drawn")
-        assertTrue(textOf("tile_due_line_Amex").startsWith("₹400.00 left to pay · minimum about ₹20.00 · due ${CardText.day(due)} ($dueIn)"), textOf("tile_due_line_Amex"))
-        assertTrue(has("card_status_Amex"), "the existing status line is still there")
+        assertTrue(textOf("tile_limit_use_Amex") == "16% of ₹4,000 limit", textOf("tile_limit_use_Amex"))
+        assertTrue(has("tile_limit_bar_Amex"), "the limit bar is drawn")
+        assertTrue(textOf("card_status_Amex").startsWith("Due ${CardText.day(due)} · ₹400.00 left · minimum about ₹20.00"), textOf("card_status_Amex") + " ($dueIn)")
+        assertTrue(!has("tile_cycle_spend_Amex"), "the cycle's spending is in the dialog")
         tap("account_Amex")
         waitFor("card_summary_title")
         assertTrue(textOf("card_cycle_spend").startsWith("₹250.00 spent since the $since"), textOf("card_cycle_spend"))
@@ -98,11 +98,11 @@ class CardSummaryUiTest {
     fun withoutALimitThereIsNoBarAndWithoutBillingDatesNoSummary() {
         seedCard(limit = false)
         launch(); openAccounts()
-        waitFor("tile_cycle_spend_Amex"); waitFor("tile_due_line_Amex")
-        assertTrue(!has("tile_limit_use_Amex") && !has("tile_limit_use_Amex_bar"), "no limit was entered")
+        waitFor("card_status_Amex")
+        assertTrue(!has("tile_limit_use_Amex") && !has("tile_limit_bar_Amex"), "no limit was entered")
         runBlocking { container.write { it.cards.clear("amex") } }
         tap("back"); openAccounts()
-        compose.waitUntil(10_000) { !has("tile_cycle_spend_Amex") }
+        compose.waitUntil(10_000) { !has("card_status_Amex") }
         tap("account_Amex"); waitFor("card_dates")
         assertTrue(!has("card_summary_title") && !has("card_cycle_spend"), "a card with no billing dates has no summary")
     }

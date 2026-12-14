@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assert
@@ -50,12 +51,8 @@ class AccountsUiTest {
     private fun waitGone(tag: String) = compose.waitUntil(10_000) { !has(tag) }
     private fun tap(tag: String) { waitFor(tag); compose.onNodeWithTag(tag, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performClick() }
     private fun type(tag: String, text: String) { waitFor(tag); compose.onNodeWithTag(tag, useUnmergedTree = true).performTextClearance(); compose.onNodeWithTag(tag, useUnmergedTree = true).performTextInput(text) }
-    /** Opens the Accounts page; with several accounts the cards start stacked like a wallet, so one tap spreads them out before any card is tapped. */
-    private fun openAccounts() {
-        compose.openMore(); tap("manage_accounts"); waitFor("accounts_list"); waitFor("accounts_stack")
-        val several = (runBlocking { container.write { it.db.schemaQueries.selectAccounts().executeAsList().count { a -> a.archived == 0L } } } ?: 0) > 1
-        if (several) { tap("accounts_stack"); waitFor("accounts_stack_close") }
-    }
+    /** The Accounts page: one grouped list (0.20, Slice 165; the wallet stack that needed a tap to spread is gone). */
+    private fun openAccounts() { compose.openMore(); tap("manage_accounts"); waitFor("accounts_list") }
     private fun create(name: String, type: String = "BANK", opening: String = "") {
         tap("add_account"); type("account_name", name); tap("type_$type"); if (opening.isNotEmpty()) type("account_opening", opening); tap("account_save")
     }
@@ -80,7 +77,9 @@ class AccountsUiTest {
         create("Amex", "CREDIT_CARD", "12000")
         waitFor("account_Amex")
         assertEquals("-1200000", balanceOf("Amex"))
-        compose.onNodeWithTag("balance_Amex", useUnmergedTree = true).assertTextEquals("-₹12,000.00")
+        // what a card owes reads without a minus, with "owed" under it (Slice 165, board Accounts)
+        compose.onNodeWithTag("balance_Amex", useUnmergedTree = true).assertTextEquals("₹12,000.00")
+        compose.onNodeWithTag("account_Amex").assertTextContains("owed", substring = true)
         text("owed")
         tap("account_Amex"); waitFor("account_opening")
         compose.onNodeWithTag("account_opening", useUnmergedTree = true).assert(androidx.compose.ui.test.hasText("12000.00"))
@@ -117,6 +116,7 @@ class AccountsUiTest {
         tap("account_menu"); assertTrue(has("account_chip_Bank") && !has("account_chip_Old bank"), "the add form offers Bank but no longer the archived account")
         scenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() }; waitFor("add")
         openAccounts()
+        tap("accounts_archived") // the archived accounts are folded under "Archived · 1" (Slice 165)
         tap("account_Old bank"); tap("account_unarchive"); waitGone("account_unarchive")
         assertTrue(runBlocking { container.write { ok -> ok.db.schemaQueries.accountById("old").executeAsOne().archived } } == 0L)
     }
