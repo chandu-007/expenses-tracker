@@ -64,9 +64,9 @@ class UiS6FirstRunTest {
     fun aFreshLedgerShowsTheWelcomeAndTheExampleWithNoMonthCardNoBudgetPromptAndNoTourOnItsOwn() {
         launch(); waitFor("welcome"); waitFor("example_month"); waitFor("example_ribbon"); waitFor("example_hide")
         for (tag in listOf("welcome_add", "welcome_import", "welcome_tour", "welcome_privacy", "welcome_backup", "welcome_skip")) assertTrue(has(tag), tag)
-        node("welcome_skip").assertIsDisplayed() // the example is below the buttons: Skip is on the first screen
-        assertTrue(compose.onAllNodes(hasText("Let's note your first expense"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(compose.onAllNodes(hasText("Stays on this phone. No account. Nothing is sent anywhere."), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        node("welcome_skip").assertIsDisplayed() // the Example card is small (board Welcome): Skip under the buttons is still on the first screen
+        assertTrue(compose.onAllNodes(hasText("Know where your money goes."), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(hasText("No account. Nothing is sent anywhere."), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         assertEquals(ExampleMonth.rows.size, ExampleMonth.rows.indices.count { has("example_row_$it") }, "every example row is drawn")
         for (tag in listOf("month_spend", "budget_summary", "home_hero", "budget_set_prompt", "safe_to_spend", "home_safe_to_spend_line", "hero_pace_line", "home_header", "home_hide_toggle")) assertFalse(has(tag), "$tag says nothing above the welcome")
         assertFalse(has("guide"), "no tour on a first install")
@@ -158,7 +158,7 @@ class UiS6FirstRunTest {
         launch(); waitFor("example_row_0")
         val first = ExampleMonth.rows.first()
         tap("example_row_0"); waitFor("amount")
-        node("amount").assertTextContains("30", substring = true)
+        node("amount").assertTextContains((first.minor / 100).toString(), substring = true)
         node("note").assertTextContains(first.merchant, substring = true)
         compose.waitForIdle()
         assertEquals(0L, entries(), "opening the form saved nothing")
@@ -168,13 +168,13 @@ class UiS6FirstRunTest {
     }
 
     @Test
-    fun theRibbonAndHideExampleAreTheOnlyExampleWordsAScreenReaderGetsAndTheDrawingIsCleared() {
+    fun theChipAndTheCloseAreTheOnlyExampleWordsAScreenReaderGetsAndTheDrawingIsCleared() {
         launch(); waitFor("example_ribbon")
-        // the merged tree is what a screen reader walks: the ghost rows and the ghost month card are not in it
+        // the merged tree is what a screen reader walks: the ghost rows, the figure and the bar are not in it
         assertFalse(compose.onAllNodes(hasTestTag("example_row_0")).fetchSemanticsNodes().isNotEmpty(), "a ghost row is not exposed")
         val block = compose.onNodeWithTag("example_month").fetchSemanticsNode()
-        assertEquals(setOf("Example · yours replaces this", "Hide example"), textsOf(block).toSet(), "only the ribbon and the button have words")
-        assertTrue(describedBy(block).contains("Example month, not your data"), "the ribbon says it is not the person's data")
+        assertEquals(setOf("Example month, not your data", "Hide example"), (textsOf(block) + describedBy(block)).toSet(), "only the Example chip and the × have words")
+        assertEquals(listOf("Example month, not your data"), describedBy(compose.onNodeWithTag("example_ribbon").fetchSemanticsNode()), "the chip says it is not the person's data")
     }
 
     @Test
