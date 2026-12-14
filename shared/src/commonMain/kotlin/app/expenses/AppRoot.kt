@@ -975,6 +975,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onSave = viewModel::saveRecurring,
                             onDelete = viewModel::deleteRecurring,
                             sinkingFunds = s.sinkingFunds, onSinkingFunds = viewModel::setSinkingFunds,
+                            monthlyLimitMinor = s.budget.overall.limitMinor.takeIf { it > 0 && s.budget.period is app.expenses.core.domain.BudgetPeriod.Monthly },
                         )
                     }
                     k == 20 -> {

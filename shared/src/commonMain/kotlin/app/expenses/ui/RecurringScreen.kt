@@ -49,6 +49,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -66,6 +69,10 @@ import app.expenses.core.domain.RepeatUnit
 import app.expenses.core.domain.Schedule
 import app.expenses.core.domain.ScheduleEnd
 import app.expenses.core.domain.parseAmount
+import app.expenses.core.domain.RepeatingMath
+import app.expenses.formatDate
+import app.expenses.core.domain.formatted
+import app.expenses.core.domain.wholeAmounts
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
@@ -89,7 +96,7 @@ fun DueCard(d: DueUi, onPost: (DueUi) -> Unit, onSkip: (DueUi) -> Unit) {
     Row(Modifier.fillMaxWidth().testTag("due_card_${d.itemId}_${d.epochDay}"), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("${d.name} · ${d.amount ?: "amount?"}", style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-            Text(d.whenText, style = MaterialTheme.typography.bodySmall, color = if (d.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(d.whenText, style = MaterialTheme.typography.bodySmall, color = if (d.overdue) Signal.watch else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton(onClick = { onSkip(d) }, modifier = Modifier.testTag("due_skip_${d.itemId}_${d.epochDay}")) { Text("Skip") }
         TextButton(onClick = { onPost(d) }, modifier = Modifier.testTag("due_post_${d.itemId}_${d.epochDay}")) { Text("Post") }
@@ -137,6 +144,8 @@ fun RecurringScreen(
     /** Putting yearly bills aside month by month (taken off safe to spend), and the switch for it. */
     sinkingFunds: Boolean = false,
     onSinkingFunds: (Boolean) -> Unit = {},
+    /** The overall limit in minor units when the budget runs by the month (decision 13: the share only then), else null. */
+    monthlyLimitMinor: Long? = null,
 ) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) } // an item id, or NEW
     var asking by remember { mutableStateOf<DueUi?>(null) }
@@ -152,64 +161,137 @@ fun RecurringScreen(
         )
         return
     }
+    val currency = BaseCurrency.current
+    fun whole(minor: Long) = Money(minor, currency).formatted().wholeAmounts()
+    val expenses = items.filter { it.kind == RecurringKind.EXPENSE }
+    val monthly = remember(expenses) { RepeatingMath.monthly(expenses.map { RepeatingMath.Item(it.amountMinor, it.schedule, it.next != null) }) }
+    val aside = remember(expenses) { expenses.filter { it.setAsideMinor > 0 && it.next != null && it.amountMinor != null }.sortedBy { it.next } }
+    val (coming, ended) = items.partition { it.next != null }.let { (c, e) -> c.sortedBy { it.next } to e }
     Scaffold(
-        topBar = { ScreenHeader("Repeating expenses", onBack, "recurring_back") },
-        floatingActionButton = { androidx.compose.material3.ExtendedFloatingActionButton(onClick = { editing = NEW }, modifier = Modifier.testTag("new_recurring"), icon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Add, contentDescription = null) }, text = { Text("Add repeating") }) },
+        topBar = { ScreenHeader("Repeating", onBack, "recurring_back", actions = { HeaderAddButton("Add repeating", "new_recurring") { editing = NEW } }) },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 88.dp)) {
-            if (due.isNotEmpty()) {
-                item { Text("Waiting", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)) }
-                items(due, key = { "due_${it.itemId}_${it.epochDay}" }) { d ->
-                    Column(Modifier.animateItem().padding(horizontal = 16.dp)) {
-                        DueCard(d, onPost = { if (it.amount == null) asking = it else onPost(it, null) }, onSkip = onSkip)
-                    }
-                }
-                item { HorizontalDivider(Modifier.padding(top = 8.dp)) }
-            }
-            if (hiddenOlder > 0) {
-                item {
-                    Text(
-                        "$hiddenOlder older ${if (hiddenOlder == 1) "occurrence is" else "occurrences are"} not shown (more than 60 days ago, never posted or skipped).",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("hidden_older"),
+        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("recurring_list"), contentPadding = PaddingValues(start = Space.L, end = Space.L, bottom = Space.XXL)) {
+            if (expenses.isNotEmpty()) item(key = "head") {
+                // decision 13: what the repeating expenses come to in a month and, with a monthly limit, the share of it that is spoken for
+                val share = RepeatingMath.share(monthly.totalMinor, monthlyLimitMinor)
+                Column {
+                    HeroFigure(
+                        "Repeats every month", whole(monthly.totalMinor), RepeatingMath.spokenForLine(share, monthlyLimitMinor?.let(::whole)),
+                        figureTag = "recurring_total", lineTag = "recurring_share", figureSpoken = Money(monthly.totalMinor, currency).formatted(),
                     )
-                }
-            }
-            if (items.any { it.setAside.isNotEmpty() }) item(key = "sinking") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = sinkingFunds, onCheckedChange = onSinkingFunds, modifier = Modifier.testTag("sinking_funds_switch"))
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text("Put yearly bills aside")
-                        Text(
-                            "Take the monthly amount for yearly, half-yearly and quarterly bills off safe to spend, so the money is there when they fall due.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("sinking_funds_note"),
-                        )
-                    }
-                }
-                HorizontalDivider()
-            }
-            item { Text("All repeating expenses", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)) }
-            if (items.isEmpty()) {
-                item {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        EmptyArt(EmptyKind.GENERIC, Modifier.padding(top = 8.dp))
-                        Text("Nothing repeats yet. Tap + to add one.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp).testTag("recurring_empty"))
+                    RepeatingMath.varyingLine(monthly.varying).takeIf { it.isNotEmpty() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("recurring_varying"))
                     }
                 }
             }
-            itemsIndexed(items, key = { _, it -> it.id }) { index, i ->
-                val pos = CardPos.of(index == 0, index == items.lastIndex)
-                Column(Modifier.animateItem().entryCardClip(pos)) {
-                Column(Modifier.fillMaxWidth().entryCardFill(pos).clickable { editing = i.id }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("rec_row_${i.name}")) {
-                    Text(i.name, style = MaterialTheme.typography.bodyLarge)
-                    Text(i.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (i.paymentsLeft.isNotEmpty()) Text(i.paymentsLeft, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("rec_left_${i.name}"))
-                    if (i.setAside.isNotEmpty()) Text(i.setAside, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("rec_set_aside_${i.name}"))
+            if (due.isNotEmpty()) item(key = "waiting") {
+                // decision 15: the page's own card, amber, with "Skip this time | Post ₹X" (DueCard stays Home's)
+                Column(
+                    Modifier.fillMaxWidth().padding(top = Space.L).inlineCardSolid(Signal.watchSoft).padding(Space.L).testTag("recurring_waiting"),
+                    verticalArrangement = Arrangement.spacedBy(Space.M),
+                ) {
+                    Text("WAITING FOR YOU", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Signal.watch, modifier = Modifier.semantics { heading() })
+                    due.forEachIndexed { n, d ->
+                        if (n > 0) HorizontalDivider(color = Signal.watch.copy(alpha = 0.25f))
+                        WaitingItem(d, items.firstOrNull { it.id == d.itemId }, accounts, onPost = { if (it.amount == null) asking = it else onPost(it, null) }, onSkip = onSkip)
+                    }
                 }
+            }
+            if (hiddenOlder > 0) item(key = "older") {
+                Text(
+                    "$hiddenOlder older ${if (hiddenOlder == 1) "occurrence is" else "occurrences are"} not shown (more than 60 days ago, never posted or skipped).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Space.XS, vertical = Space.S).testTag("hidden_older"),
+                )
+            }
+            if (items.isEmpty()) item(key = "empty") {
+                EmptyLine("Nothing repeats yet.", "recurring_empty", action = "Add repeating", onAction = { editing = NEW }, actionTag = "recurring_empty_add")
+            }
+            if (coming.isNotEmpty()) {
+                item(key = "coming_label") { ListGroupLabel("Coming up", Modifier.padding(top = Space.S), tag = "recurring_coming") }
+                item(key = "coming") { RepeatingCard(coming, categories, accounts) { editing = it } }
+            }
+            if (ended.isNotEmpty()) {
+                item(key = "ended_label") { ListGroupLabel("Ended", Modifier.padding(top = Space.S), tag = "recurring_ended") }
+                item(key = "ended") { RepeatingCard(ended, categories, accounts) { editing = it } }
+            }
+            if (aside.isNotEmpty()) item(key = "sinking") {
+                // decision 14: the board's one sentence with today's switch at its right; the long note behind "How?"
+                Column(Modifier.fillMaxWidth().padding(top = Space.L).standardCard().padding(start = Space.L, end = Space.S, top = Space.M, bottom = Space.XS).testTag("sinking_funds")) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Put yearly bills aside", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Switch(checked = sinkingFunds, onCheckedChange = onSinkingFunds, modifier = Modifier.testTag("sinking_funds_switch").semantics { contentDescription = "Put yearly bills aside" })
+                    }
+                    Text(
+                        RepeatingMath.asideSentence(aside.map { RepeatingMath.Aside(it.name, whole(it.amountMinor!!), it.next!!) }, whole(aside.sumOf { it.setAsideMinor }), sinkingFunds),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = Space.S).testTag("sinking_funds_sentence"),
+                    )
+                    HowLink(
+                        "Put yearly bills aside",
+                        "Take the monthly amount for yearly, half-yearly and quarterly bills off safe to spend, so the money is there when they fall due.",
+                        "sinking_funds_how", textTag = "sinking_funds_note",
+                    )
                 }
             }
         }
     }
+}
+
+/** One occurrence waiting in the "Waiting for you" card: name and amount, when and from where, then "Skip this time | Post ₹X". The tags are [DueCard]'s, so the tests reach both alike. */
+@Composable
+private fun WaitingItem(d: DueUi, item: RecurringUi?, accounts: List<AccountUi>, onPost: (DueUi) -> Unit, onSkip: (DueUi) -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag("due_card_${d.itemId}_${d.epochDay}"), verticalArrangement = Arrangement.spacedBy(Space.S)) {
+        TrailingOrBelow(
+            gap = Space.M, belowAtEnd = true,
+            main = { Text(d.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) },
+            trailing = { Text(d.amount ?: "amount?", style = NumberStyle.Row, textAlign = TextAlign.End) },
+        )
+        val from = item?.let { i -> accounts.firstOrNull { it.id == i.accountId }?.name }
+        Text(
+            listOfNotNull(d.whenText, from, "you post this one yourself".takeIf { item?.auto != true }).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium, color = if (d.overdue) Signal.watch else MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("due_when_${d.itemId}_${d.epochDay}"),
+        )
+        ButtonPair(
+            "Skip this time", { onSkip(d) }, "due_skip_${d.itemId}_${d.epochDay}",
+            d.amount?.let { "Post ${it.wholeAmounts()}" } ?: "Post", { onPost(d) }, "due_post_${d.itemId}_${d.epochDay}",
+        )
+    }
+}
+
+/** A card of repeating items: name, "Bills · Bank · posts by itself", and at the end the amount and the next date. A tap opens the editor. */
+@Composable
+private fun RepeatingCard(rows: List<RecurringUi>, categories: List<CategoryUi>, accounts: List<AccountUi>, onOpen: (String) -> Unit) {
+    ListCard {
+        rows.forEachIndexed { n, i ->
+            if (n > 0) ListDivider()
+            ListRow(
+                i.name, repeatingLine(i, categories, accounts), "rec_row_${i.name}", onClick = { onOpen(i.id) }, onClickLabel = "Edit", chevron = false,
+                amount = i.amountMinor?.let { Money(it, BaseCurrency.current).formatted() }, amountTag = "rec_amount_${i.name}",
+                amountLine = i.next?.let { formatDate(it, "d MMM") } ?: "ended",
+                below = if (i.paymentsLeft.isEmpty() && i.setAside.isEmpty()) null else ({
+                    if (i.paymentsLeft.isNotEmpty()) Text(i.paymentsLeft, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("rec_left_${i.name}"))
+                    if (i.setAside.isNotEmpty()) Text(i.setAside, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("rec_set_aside_${i.name}"))
+                }),
+            )
+        }
+    }
+}
+
+/** The muted line of a row: what it is filed under, the account, how often when it is not monthly, and whether the amount changes or it posts by itself. */
+private fun repeatingLine(i: RecurringUi, categories: List<CategoryUi>, accounts: List<AccountUi>): String {
+    fun account(id: String) = accounts.firstOrNull { it.id == id }?.name
+    val s = i.schedule
+    val cadence = when {
+        s.unit == RepeatUnit.MONTH && s.every == 1 -> null
+        s.every == 1 -> "every ${s.unit.name.lowercase()}"
+        else -> "every ${s.every} ${s.unit.name.lowercase()}s"
+    }
+    val what = when (i.kind) {
+        RecurringKind.TRANSFER -> listOfNotNull(account(i.accountId), account(i.toAccountId)).joinToString(" to ").ifEmpty { null }
+        RecurringKind.INCOME -> listOfNotNull("Income", categories.firstOrNull { it.id == i.categoryId }?.let { displayName(categories, it) }, account(i.accountId)).joinToString(" · ")
+        RecurringKind.EXPENSE -> listOfNotNull(categories.firstOrNull { it.id == i.categoryId }?.let { displayName(categories, it) }, account(i.accountId)).joinToString(" · ").ifEmpty { null }
+    }
+    return listOfNotNull(what, cadence, "amount changes".takeIf { i.amountMinor == null }, "posts by itself".takeIf { i.auto }).joinToString(" · ")
 }
 
 private const val NEW = "\u0000new"
