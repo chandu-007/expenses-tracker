@@ -14,10 +14,15 @@ import org.junit.runner.RunWith
 import kotlin.test.assertTrue
 
 /**
- * Slice 156 amendment: what the Capture page's open costs on the debug seed (`LedgerViewModel.seed(100_000, full = true)`) beyond what it read before 0.19: before, the page's open read
- * [LedgerViewModel.loadCaptureSettings] alone (unchanged); now it also reads [LedgerViewModel.loadCaptureOverview] (the capture log twice, the accounts, one settings prefix, the waiting items with their
- * account question, the learned rows), timed here from the call to its publication. On top of the seed: 120 bank texts from four banks (waiting in To review), so the log and the inbox are not empty.
- * Prints `PERF` lines (`adb logcat -d -s PERF`). Nothing here runs on Home.
+ * Slice 156 amendment, Slice 163: what the Capture page's open costs on the debug seed (`LedgerViewModel.seed(100_000, full = true)`) with 120 bank texts from four banks waiting in To review,
+ * and what the To review list's rebuild costs (the app runs it under the one write lock after every captured text, so everything else waits for it).
+ * - The texts arrive with the screen closed (with it open, the list is rebuilt after each of them, which is not what is measured here).
+ * - The screen is opened and the test waits until the write lock is free (5 takes under 5 ms, a second apart): nothing it times waits behind other work.
+ * - [LedgerViewModel.loadCaptureOverview] (the capture log twice, the accounts, one settings prefix, the waiting items with their account question, the learned rows) is timed 9 times from
+ *   the call to its publication: the WORST must stay under [READ_BUDGET_MS].
+ * - One more text is captured and the rebuild that follows is timed until the list holds it and the lock is free again: under [REBUILD_BUDGET_MS]. Before Slice 163 the bank-reference
+ *   lookup read the whole ledger twice per waiting text and this took 70 to 90 s.
+ * Prints `PERF` lines (`adb logcat -d -s PERF`).
  */
 @RunWith(AndroidJUnit4::class)
 class CaptureOverviewPerfTest {
@@ -35,19 +40,34 @@ class CaptureOverviewPerfTest {
     private fun timed(call: (() -> Unit) -> Unit): Double {
         val done = java.util.concurrent.CountDownLatch(1)
         val t = System.nanoTime(); call { done.countDown() }
-        check(done.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "the load did not finish" }
+        check(done.await(120, java.util.concurrent.TimeUnit.SECONDS)) { "the load did not finish" }
         return (System.nanoTime() - t) / 1e6
     }
 
+    /** How long taking the write lock for nothing takes now: the time anything else would wait. */
+    private fun lockWait(): Double { val t = System.nanoTime(); runBlocking { container.write { } }; return (System.nanoTime() - t) / 1e6 }
+
+    /** Waits until the lock is free: five takes under 5 ms, a second apart. Returns how long that took. */
+    private fun waitIdle(): Long {
+        val t0 = System.currentTimeMillis(); var calm = 0
+        while (calm < 5) {
+            if (lockWait() < 5.0) calm++ else calm = 0
+            Thread.sleep(1_000)
+            check(System.currentTimeMillis() - t0 < 300_000) { "the database never went idle" }
+        }
+        return System.currentTimeMillis() - t0
+    }
+
     @Test
-    fun theCapturePagesOpenReadsOnTheHundredThousandEntrySeed() {
+    fun theCapturePagesReadsAndTheToReviewRebuildStayWithinBudgetOnTheHundredThousandEntrySeed() {
         runBlocking { container.startFresh() }
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java))
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
         vm().seed(100_000, true)
         val t0 = System.currentTimeMillis()
         while (rows() < 100_000L) { Thread.sleep(2_000); check(System.currentTimeMillis() - t0 < 900_000) { "the seed did not finish" } }
-        Thread.sleep(8_000)
+        scenario!!.close(); scenario = null
+        Thread.sleep(3_000)
         val now = System.currentTimeMillis()
         val senders = listOf("AX-HDFCBK-S", "AX-ICICIB-S", "AX-AXISBK-S", "AX-SBIINB-S")
         runBlocking {
@@ -56,12 +76,33 @@ class CaptureOverviewPerfTest {
                 Capture.ingest(container, Capture.SMS, senders[i % 4], "Rs.${100 + i}.00 debited from A/c XX$digits on 05-10-26 to VPA shop$i@okhdfc (UPI Ref ${628374650000L + i}). Not you? Call 18002586161", now - i * 3_600_000L)
             }
         }
-        Thread.sleep(3_000)
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java))
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
         val vm = vm()
+        val opened = waitIdle()
         val runs = 9
-        val added = DoubleArray(runs) { timed { done -> vm.loadCaptureOverview(done) } }.sorted()
+        val reads = DoubleArray(runs) { timed { done -> vm.loadCaptureOverview(done) } }
+        val sorted = reads.sorted()
         val overview = vm.captureOverview.value
-        perf("capture page open, ${rows()} entries, ${overview?.toReview} waiting, ${overview?.found} found this month, ${overview?.banks?.size} banks: the overview's reads (new in 0.19) p50 %.1f ms, worst %.1f ms".format(added[runs / 2], added.last()))
-        assertTrue(added[runs / 2] < 500.0, "the page's new reads took ${added[runs / 2]} ms at the median")
+
+        // one more captured text: the list is rebuilt under the write lock; timed from the text until the list holds it and the lock is free again
+        assertTrue(vm.inbox.value.size == 120, "the 120 texts are waiting: ${vm.inbox.value.size}")
+        val r0 = System.nanoTime()
+        runBlocking { Capture.ingest(container, Capture.SMS, "AX-HDFCBK-S", "Rs.999.00 debited from A/c XX1234 on 05-10-26 to VPA last@okhdfc (UPI Ref 628374659999). Not you? Call 18002586161", now) }
+        while (vm.inbox.value.size != 121) { Thread.sleep(20); check((System.nanoTime() - r0) / 1e6 < 300_000) { "the list was never rebuilt" } }
+        lockWait()
+        val rebuild = (System.nanoTime() - r0) / 1e6
+
+        perf(
+            "capture page open, ${rows()} entries, ${overview?.toReview} waiting, ${overview?.found} found this month, ${overview?.banks?.size} banks: idle %d ms after opening; the overview's reads p50 %.1f ms, worst %.1f ms (all %s); To review rebuild after a text, 121 waiting: %.0f ms"
+                .format(opened, sorted[runs / 2], sorted.last(), reads.joinToString { "%.1f".format(it) }, rebuild),
+        )
+        assertTrue(sorted.last() < READ_BUDGET_MS, "the page's reads took ${sorted.last()} ms at worst")
+        assertTrue(rebuild < REBUILD_BUDGET_MS, "the To review rebuild with 120 waiting took $rebuild ms")
+    }
+
+    private companion object {
+        const val READ_BUDGET_MS = 200.0
+        const val REBUILD_BUDGET_MS = 5_000.0
     }
 }

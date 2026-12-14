@@ -139,6 +139,9 @@ CREATE INDEX entry_refunds ON entry(refunds_entry) WHERE refunds_entry IS NOT NU
 CREATE INDEX entry_loans ON entry(person_id, currency, direction, amount_minor, occurred_at) WHERE kind = 'SETTLEMENT' AND deleted = 0;
 CREATE INDEX entry_deleted_ids ON entry(id) WHERE deleted = 1;
 CREATE UNIQUE INDEX entry_source_ref ON entry(source, source_ref) WHERE source_ref IS NOT NULL;
+-- A bank reference looked up whatever its case (entriesWithReference, run twice for every text waiting in To review): the index above leads with the source and compares
+-- case, so it cannot serve that, and without this the lookup reads the whole ledger (Slice 163).
+CREATE INDEX entry_ref_nocase ON entry(source_ref COLLATE NOCASE) WHERE deleted = 0 AND source_ref IS NOT NULL;
 
 -- Category splits and shared-expense shares of an entry, in their original order.
 CREATE TABLE entry_split (

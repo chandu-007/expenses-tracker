@@ -54,6 +54,8 @@ object SchemaUpgrade {
         run(driver, "CREATE TABLE IF NOT EXISTS entry_replaced (entry_id TEXT NOT NULL PRIMARY KEY, replaced_by TEXT NOT NULL, reason TEXT NOT NULL)")
         run(driver, "CREATE TABLE IF NOT EXISTS trip (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, tag TEXT NOT NULL, start_day INTEGER NOT NULL, end_day INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, daily_budget_minor INTEGER)")
         run(driver, "CREATE INDEX IF NOT EXISTS trip_days ON trip(start_day, end_day)")
+        // Slice 163: the bank-reference lookup of To review, which read the whole ledger without it
+        run(driver, "CREATE INDEX IF NOT EXISTS entry_ref_nocase ON entry(source_ref COLLATE NOCASE) WHERE deleted = 0 AND source_ref IS NOT NULL")
     }
 
     private fun run(driver: SqlDriver, sql: String) { driver.execute(null, sql, 0) }
