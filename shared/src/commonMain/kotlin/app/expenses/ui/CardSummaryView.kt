@@ -14,16 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.expenses.AccountRowUi
 import app.expenses.CardRowUi
 
 /** A credit card has a summary to show once it has billing dates (the account's [AccountRowUi.card] is set then). */
 internal val AccountRowUi.hasCardSummary get() = type == "CREDIT_CARD" && card?.cycleText?.isNotEmpty() == true
-
-/** Room the card summary adds under the usual height of a tile: three short lines, and a bar with its words when a limit was entered. Two lines each at the tile's width. */
-internal fun cardSummaryExtra(c: CardRowUi): Dp = 60.dp + (if (c.limitText.isNotEmpty()) 44.dp else 0.dp)
 
 /**
  * What a credit card has charged since its statement, how much of the limit is used (a bar and the words, only when a limit was entered) and what is left to pay

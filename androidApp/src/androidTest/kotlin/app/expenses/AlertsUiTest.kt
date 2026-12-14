@@ -115,7 +115,7 @@ class AlertsUiTest {
     @Test
     fun aCreditLimitIsEnteredOnTheCardKeptShownAgainAndRemovedWithItsBillingDates() {
         seedCard()
-        launch(); compose.openMore(); tap("manage_accounts"); waitFor("accounts_stack"); tap("accounts_stack"); waitFor("accounts_stack_close"); tap("account_Amex"); tap("card_dates"); waitFor("card_limit")
+        launch(); compose.openMore(); tap("manage_accounts"); waitFor("accounts_list"); tap("account_Amex"); tap("card_dates"); waitFor("card_limit")
         node("card_limit").performTextInput("100000"); tap("card_save")
         compose.waitUntil(10_000) { dbOrNull { it.cards.creditLimit("amex") } == 10_000_000L }
         tap("account_Amex"); tap("card_dates"); waitFor("card_limit")

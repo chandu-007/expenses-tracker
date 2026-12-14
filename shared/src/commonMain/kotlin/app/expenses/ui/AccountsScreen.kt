@@ -24,6 +24,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.RequestQuote
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import app.expenses.core.domain.AccountsPage
+import app.expenses.core.domain.ledger.AccountType
+import app.expenses.core.domain.wholeAmounts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.runtime.Composable
@@ -71,63 +80,135 @@ fun AccountsScreen(
     onDismissFixHint: (String) -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<AccountRowUi?>(null) }
-    var fixing by rememberSaveable { mutableStateOf<String?>(null) } // the account whose balance is being fixed: its dialog is drawn over the Edit account one (or over the page, from the hint)
+    var fixing by rememberSaveable { mutableStateOf<String?>(null) } // the account whose balance is being fixed: its dialog is drawn over the Edit account one (or over the page, from the hint or the chooser)
+    var choosing by rememberSaveable { mutableStateOf(false) } // "A balance looks wrong?": which account (decision 6)
+    var archivedOpen by rememberSaveable { mutableStateOf(false) }
     var safeOpen by rememberSaveable { mutableStateOf(false) }
     if (safeOpen && safeToSpend != null) SafeToSpendDialog(safeToSpend, onClose = { safeOpen = false }, onShowOnHome = onSafeToSpendOnHome)
     var creating by rememberSaveable { mutableStateOf(false) }
     val active = rows.filter { !it.archived }
     val archived = rows.filter { it.archived }
+    val currency = BaseCurrency.current
+    val totals = remember(active) { AccountsPage.totals(active.map { AccountsPage.Balance(AccountType.valueOf(it.type), it.balanceMinor) }) }
+    val whole = { m: Long -> Money(m, currency).formatted().wholeAmounts() }
     Scaffold(
-        topBar = { ScreenHeader("Accounts", onBack, "back") },
-        floatingActionButton = { androidx.compose.material3.ExtendedFloatingActionButton(onClick = { creating = true }, modifier = Modifier.testTag("add_account"), icon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Add, contentDescription = null) }, text = { Text("Add account") }) }, // the visible words are the spoken name (the icon has none), so Voice Access "tap Add account" finds it
+        // the board's "+" in the header (decision 3): the old button's words are its spoken name and its tag is the old one
+        topBar = { ScreenHeader("Accounts", onBack, "back", actions = { HeaderAddButton("Add account", "add_account") { creating = true } }) },
     ) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("accounts_list"), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) { // room under the last row for the button, so it never covers an amount
-            item {
-                val net = active.sumOf { it.balanceMinor }
-                // With the safe-to-spend line below it the header is kept short (no help sentence, less room under it): the cards must still start high enough on a phone
-                // for the third and fourth of them to be in view when they are spread (AccountTilesUiTest reads where each one is).
-                Column(Modifier.padding(16.dp, if (safeToSpend != null) 8.dp else 16.dp, 16.dp, if (safeToSpend != null) 0.dp else 16.dp)) {
-                    Text("Net worth", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    MoneyText(Money(net, BaseCurrency.current).formatted(), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("net_worth"))
-                    if (safeToSpend == null) Text("Balances start from the opening balance you set, then follow your entries.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (safeToSpend != null) SafeToSpendLine(safeToSpend, "safe_to_spend_line", onClick = { safeOpen = true }, compact = true)
-                HorizontalDivider()
+        LazyColumn(
+            Modifier.padding(pad).fillMaxSize().testTag("accounts_list"),
+            contentPadding = PaddingValues(start = Space.L, end = Space.L, bottom = Space.XXL), verticalArrangement = Arrangement.spacedBy(Space.S),
+        ) {
+            item(key = "head") {
+                HeroFigure(
+                    AccountsPage.label(totals), whole(totals.net), AccountsPage.heldOwed(totals, whole),
+                    labelTag = "net_worth_label", figureTag = "net_worth", lineTag = "accounts_held_owed", figureSpoken = Money(totals.net, currency).formatted(),
+                )
             }
+            // the balance-based safe to spend stays as one row under the header line (decision 7)
+            if (safeToSpend != null) item(key = "safe") { ListCard { SafeToSpendLine(safeToSpend, "safe_to_spend_line", onClick = { safeOpen = true }, compact = true) } }
             // a credit card that shows extra money after a payment: a gentle hint, once, for the first such card (answering it shows the next)
             rows.firstOrNull { it.fixHint }?.let { card ->
                 item(key = "fix_hint_${card.id}") { FixBalanceHint(card, onFix = { fixing = card.id }, onDismiss = { onDismissFixHint(card.id) }, modifier = Modifier.animateItem()) }
             }
-            // each account is a card; one that is archived stays a plain line below
-            if (active.isNotEmpty()) item(key = "wallet") { WalletStack(active, onOpen = { editing = it }, modifier = Modifier.animateItem()) }
-            if (archived.isNotEmpty()) {
-                item { Text("Archived", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 4.dp)) }
-                items(archived, key = { it.id }) { AccountRow(it, Modifier.animateItem()) { editing = it } }
+            // the board's groups (decision 5): Bank and cash, Credit cards, Loans and others; a card is a card of its own (its limit and due lines)
+            for (g in AccountsPage.Group.entries) {
+                val inGroup = active.filter { AccountsPage.group(AccountType.valueOf(it.type)) == g }
+                if (inGroup.isEmpty()) continue
+                item(key = "group_${g.name}") { ListGroupLabel(g.label, tag = "accounts_group_${g.name.lowercase()}") }
+                if (g == AccountsPage.Group.CARDS) items(inGroup, key = { it.id }) { a -> ListCard(Modifier.animateItem()) { AccountListRow(a) { editing = a } } }
+                else item(key = "card_${g.name}") {
+                    ListCard(Modifier.animateItem()) { inGroup.forEachIndexed { i, a -> if (i > 0) ListDivider(); AccountListRow(a) { editing = a } } }
+                }
+            }
+            item(key = "tools") {
+                ListCard(Modifier.padding(top = Space.S)) {
+                    ListRow(
+                        "A balance looks wrong?", "Type what your bank shows; the starting balance moves to match", "fix_balance_row",
+                        onClick = { if (active.size == 1) fixing = active.first().id else choosing = true }, onClickLabel = "Fix a balance",
+                    )
+                    if (archived.isNotEmpty()) {
+                        ListDivider()
+                        ListRow(
+                            "Archived · ${archived.size}", null, "accounts_archived", onClick = { archivedOpen = !archivedOpen }, chevron = false, titleTag = "accounts_archived_title",
+                            onClickLabel = if (archivedOpen) "Fold" else "Unfold",
+                            amountLine = if (archivedOpen) "Hide" else "Show",
+                        )
+                        if (archivedOpen) archived.forEach { a -> ListDivider(); AccountListRow(a) { editing = a } }
+                    }
+                }
             }
         }
     }
+    if (choosing) AccountChooser(active, onPick = { choosing = false; fixing = it }, onClose = { choosing = false })
     if (creating) AccountDialog(null, rows, { creating = false }, onSave, onArchive, onDelete, onSaveCard, onClearCard, onSetCreditLimit)
     editing?.let { e -> AccountDialog(rows.firstOrNull { it.id == e.id } ?: e, rows, { editing = null }, onSave, onArchive, onDelete, onSaveCard, onClearCard, onSetCreditLimit, onShowEntries, onFixThis = { fixing = it }) }
     // once fixed, the page already shows the new balance: the dialog goes, and the Edit account dialog under it with it
     fixing?.let { id -> rows.firstOrNull { it.id == id }?.let { row -> FixBalanceDialog(row, onFixBalance, onClose = { fixing = null }, onFixed = { fixing = null; editing = null }) } }
 }
 
-@Composable
-private fun AccountRow(a: AccountRowUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
-  Column(modifier) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 12.dp).testTag("account_${a.name}"), horizontalArrangement = Arrangement.SpaceBetween) {
-        Column(Modifier.weight(1f)) {
-            Text(a.name, style = MaterialTheme.typography.bodyLarge)
-            Text(a.typeLabel + if (a.owed) " · owed" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            a.card?.let { c ->
-                Text(c.termsText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (c.statusText.isNotEmpty()) Text(c.statusText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("card_status_${a.name}"))
-            }
-        }
-        Text(a.balanceText, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("balance_${a.name}"))
+/** What a row says under the name (board): "Visa ··9012" for a card, "Bank ··4417", "In your wallet" for cash. */
+private fun AccountRowUi.kindLine(): String {
+    val digits = last4?.takeIf { it.isNotEmpty() }?.let { "\u00B7\u00B7$it" }
+    return when (type) {
+        "CREDIT_CARD" -> listOfNotNull(network?.let { n -> CardNetwork.entries.firstOrNull { it.name == n }?.takeIf { it != CardNetwork.OTHER }?.label } ?: typeLabel, digits).joinToString(" ")
+        "CASH" -> if (digits == null) "In your wallet" else "Cash $digits"
+        else -> listOfNotNull(typeLabel, digits).joinToString(" ")
     }
-    HorizontalDivider()
-  }
+}
+
+private fun AccountRowUi.icon() = when (type) {
+    "CASH" -> Icons.Outlined.Payments
+    "WALLET" -> Icons.Outlined.AccountBalanceWallet
+    "CREDIT_CARD" -> Icons.Outlined.CreditCard
+    "LOAN" -> Icons.Outlined.RequestQuote
+    else -> Icons.Outlined.AccountBalance
+}
+
+/**
+ * One account as a row (board): its tile, name and kind, the balance at the end (what is owed without a minus, with "owed" under it), and for a card the limit bar with "15% of ₹50,000 limit" and where
+ * its latest statement stands ("Due 28 Nov · ₹7,297.00 left · minimum about ₹365.00", amber while something is left to pay). The row is one button that opens the account. Tags: `account_<name>` (row),
+ * `balance_<name>`, `tile_limit_bar_<name>`, `tile_limit_use_<name>`, `card_status_<name>`.
+ */
+@Composable
+private fun AccountListRow(a: AccountRowUi, onClick: () -> Unit) {
+    val card = a.card?.takeIf { a.type == "CREDIT_CARD" }
+    val limit = card?.limitShort.orEmpty()
+    val status = card?.statusText.orEmpty()
+    ListRow(
+        a.name, a.kindLine(), "account_${a.name}", onClick = onClick, onClickLabel = "Open ${a.name}", chevron = false,
+        leading = { ListIconTile(a.icon()) },
+        amount = if (a.owed) a.balanceText.removePrefix("-") else a.balanceText, amountTag = "balance_${a.name}",
+        amountLine = if (a.owed) "owed" else null,
+        below = if (card == null || (limit.isEmpty() && status.isEmpty())) null else ({
+            if (limit.isNotEmpty()) {
+                ListBar(card.limitFraction, Modifier.padding(top = Space.XS), color = if (card.limitFraction >= 1f) Signal.over else MaterialTheme.colorScheme.primary, tag = "tile_limit_bar_${a.name}")
+                Text(limit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("tile_limit_use_${a.name}"))
+            }
+            if (status.isNotEmpty()) Text(
+                status, style = MaterialTheme.typography.bodySmall, color = if (card.dueShort.isNotEmpty()) Signal.watch else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("card_status_${a.name}"),
+            )
+        }),
+    )
+}
+
+/** "A balance looks wrong?" with several accounts: which one (decision 6). Each is a 48 dp row (`fix_balance_pick_<name>`); a tap opens Fix balance for it. */
+@Composable
+private fun AccountChooser(accounts: List<AccountRowUi>, onPick: (String) -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Which balance looks wrong?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).testTag("fix_balance_chooser")) {
+                accounts.forEach { a ->
+                    // names only: a dialog is narrow, and Fix balance shows the balance next
+                    ListRow(a.name, a.kindLine(), "fix_balance_pick_${a.name}", onClick = { onPick(a.id) }, leading = { ListIconTile(a.icon()) })
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("fix_balance_chooser_cancel")) { Text("Cancel") } },
+    )
 }
 
 @Composable

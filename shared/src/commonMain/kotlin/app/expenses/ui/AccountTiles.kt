@@ -3,8 +3,6 @@ package app.expenses.ui
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -165,52 +163,5 @@ private fun NetworkMark(n: CardNetwork, accent: Color, ink: Color, compact: Bool
         CardNetwork.RUPAY -> Text("RuPay", color = ink, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 19.sp)
         CardNetwork.AMEX -> Text("AMEX", color = ink, fontWeight = FontWeight.Bold, fontSize = if (compact) 13.sp else 17.sp, style = TextStyle(letterSpacing = 1.sp))
         CardNetwork.OTHER -> Box(Modifier.size(0.dp))
-    }
-}
-
-
-/**
- * The accounts as a stack of cards, like a wallet: each card shows only its top edge (name and kind) over the one before, and the last lies fully in front.
- * Tap the stack and the cards slide apart on a spring so each is whole; tap a card then to open it, or "Stack them" (or Back) to put them together again.
- * One account is simply its card. Every card keeps its tag and its parts, so nothing about a card changes: only how they are laid out.
- */
-@Composable
-fun WalletStack(accounts: List<AccountRowUi>, onOpen: (AccountRowUi) -> Unit, modifier: Modifier = Modifier) {
-    val reduce = LocalReduceMotion.current
-    // simplified for a weak phone (UI S7): the cards move apart and together at once, with no spring
-    val simplified = LocalSimplified.current
-    var expanded by rememberSaveable { mutableStateOf(accounts.size <= 1) }
-    val open = remember { androidx.compose.animation.core.Animatable(if (expanded) 1f else 0f) }
-    androidx.compose.runtime.LaunchedEffect(expanded, reduce, simplified) {
-        if (reduce || simplified) open.snapTo(if (expanded) 1f else 0f) else open.animateTo(if (expanded) 1f else 0f, Motion.spring(dampingRatio = 0.78f, stiffness = 300f))
-    }
-    BackHandler(enabled = expanded && accounts.size > 1) { expanded = false }
-    val cardH = 168.dp
-    val gap = 12.dp
-    val n = accounts.size
-    // a credit card with its summary is taller than the others; the stack and the spread lay each card out by its own height
-    val heights = accounts.map { a -> cardH + (if (a.hasCardSummary) a.card?.let(::cardSummaryExtra) ?: 0.dp else 0.dp) }
-    // the edge of each card that shows while stacked: less when there are many, so the stack never grows tall
-    // each card's edge is a whole line (name, digits, balance), however many cards there are: the stack grows with them instead of squeezing the lines out
-    val peek = if (n <= 1) 0.dp else 48.dp // the edge of a card behind the front one is a tap target: 48 dp, what a finger needs (it was 46)
-    val stackedH = (heights.lastOrNull() ?: cardH) + peek * (n - 1)
-    val spreadH = heights.fold(0.dp) { sum, h -> sum + h + gap } - gap
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("accounts_stack")) {
-        androidx.compose.animation.AnimatedVisibility(expanded && n > 1) {
-            androidx.compose.material3.TextButton(onClick = { expanded = false }, modifier = Modifier.align(Alignment.End).testTag("accounts_stack_close")) { Text("Stack them") }
-        }
-        val shown = with(density) { (stackedH.toPx() + (spreadH.toPx() - stackedH.toPx()) * open.value).toDp() }
-        Box(Modifier.fillMaxWidth().height(shown)) {
-            accounts.forEachIndexed { i, a ->
-                val spreadY = heights.take(i).fold(0.dp) { sum, h -> sum + h + gap }
-                val y = with(density) { (peek.toPx() * i + (spreadY.toPx() - peek.toPx() * i) * open.value).toDp() }
-                AccountTile(
-                    a, compact = false, onClick = { if (expanded) onOpen(a) else expanded = true },
-                    stripAmount = if (i == n - 1) 0f else (1f - open.value).coerceIn(0f, 1f),
-                    modifier = Modifier.fillMaxWidth().height(heights[i]).offset(y = y).shadow(if (i == 0) Elevation.Flat else Elevation.Held, Radius.M, clip = false),
-                )
-            }
-        }
     }
 }

@@ -237,10 +237,9 @@ class AccessibilityUiTest {
     @Test
     fun accountsAndTheAccountDialog() {
         seedHome(); launch()
-        compose.openMore(); tap("manage_accounts"); waitFor("accounts_list"); waitFor("accounts_stack")
-        check("Accounts (stacked)", "accounts_stack")
-        tap("accounts_stack"); waitFor("accounts_stack_close")
-        check("Accounts (spread out)", "accounts_stack_close")
+        // the grouped list of 0.20 (Slice 165; the wallet stack's two states were checked here before)
+        compose.openMore(); tap("manage_accounts"); waitFor("accounts_list"); waitFor("fix_balance_row")
+        check("Accounts", "accounts_list")
         tap("add_account"); waitFor("account_name")
         check("Account dialog (new account)", "account_name")
     }
@@ -258,8 +257,8 @@ class AccessibilityUiTest {
                 ok.cards.save(terms); ok.cards.setCreditLimit("amex", 400_000)
             }
         }
-        launch(); compose.openMore(); tap("manage_accounts"); waitFor("accounts_stack"); tap("accounts_stack"); waitFor("accounts_stack_close")
-        check("Accounts with a credit card", "accounts_stack_close")
+        launch(); compose.openMore(); tap("manage_accounts"); waitFor("accounts_list"); waitFor("tile_limit_bar_Amex")
+        check("Accounts with a credit card", "accounts_list")
         tap("account_Amex"); waitFor("card_summary_title")
         check("Credit card dialog", "card_summary_title")
     }
