@@ -521,11 +521,11 @@ fun EntryListScreen(
                             }
                         }
                     } else if (state.showWelcome) {
-                        Column(Modifier.fillMaxWidth()) {
-                            WelcomeCard(onAdd = onAdd, onImportOrRestore = onOpenData, onSkip = onDismissWelcome, onTour = onStartTour)
-                            // below the buttons, so Skip is on the first screen; only a drawing: it is never stored (see ExampleMonthBlock)
-                            if (state.showExample) ExampleMonthBlock(state.baseCurrency, onRow = onExampleRow, onHide = onHideExample)
-                        }
+                        // the board's order: the promise, the dimmed Example card (only a drawing: it is never stored, see ExampleMonthBlock), then the buttons
+                        WelcomeCard(
+                            state.baseCurrency, onAdd = onAdd, onImportOrRestore = onOpenData, onSkip = onDismissWelcome, onTour = onStartTour,
+                            example = if (state.showExample) { { ExampleMonthBlock(state.baseCurrency, onRow = onExampleRow, onHide = onHideExample) } } else null,
+                        )
                     } else {
                         Box(Modifier.fillParentMaxWidth().heightIn(min = 240.dp), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
