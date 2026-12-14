@@ -20,6 +20,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.expenses.core.domain.FrameStats
+import app.expenses.core.domain.Trip
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -44,7 +46,14 @@ class FrameLogDriveTest {
     private var scenario: ActivityScenario<MainActivity>? = null
     private val results = linkedMapOf<String, FrameStats>()
 
-    @Before fun fresh() { runBlocking { container.startFresh(); container.write { it.templates.putSetting("welcome_dismissed", "1") } } }
+    @Before fun fresh() {
+        runBlocking {
+            container.startFresh(); container.write { it.templates.putSetting("welcome_dismissed", "1") }
+            // a trip that ended last week, with a daily budget, for "Trip open" (0.20, Slice 164): its page reads the seeded entries of those days; a past trip leaves Home and Add as before
+            val today = LocalDate.now().toEpochDay()
+            container.write { it.trips.save(Trip("goa", "Goa", "Trip: Goa", today - 12, today - 7, true, 4_000_00L)) }
+        }
+    }
     @After fun cleanUp() { compose.waitForIdle(); scenario?.close(); runBlocking { container.startFresh() } }
 
     private fun has(tag: String) = compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -134,6 +143,19 @@ class FrameLogDriveTest {
             // the page's header: the seeded ledger has no bill, so the page may show its empty state rather than the list
             measure("Bills open") { node("open_bills").performClick(); waitFor("bills_back"); compose.waitForIdle() }
             compose.waitForIdle(); Thread.sleep(500); compose.backUntilGone("bills_back"); waitFor("more_page")
+            // the money tools of 0.20 (Slice 164, committed before any of their slices so every build runs the same driver): Accounts open, a Calendar month switch, Trip open; each from More,
+            // then Back to More (not measured)
+            runCatching { node("manage_accounts").performScrollTo() }
+            measure("Accounts open") { node("manage_accounts").performClick(); waitFor("accounts_list"); compose.waitForIdle() }
+            compose.waitForIdle(); Thread.sleep(500); compose.backUntilGone("accounts_list"); waitFor("more_page")
+            runCatching { node("open_calendar").performScrollTo() }
+            node("open_calendar").performClick(); waitFor("cal_prev"); compose.waitForIdle(); Thread.sleep(500)
+            measure("Calendar month switch") { repeat(2) { node("cal_prev").performClick(); compose.waitForIdle(); Thread.sleep(250) }; repeat(2) { node("cal_next").performClick(); compose.waitForIdle(); Thread.sleep(250) } }
+            compose.backUntilGone("cal_prev"); waitFor("more_page")
+            runCatching { node("open_trips").performScrollTo() }
+            node("open_trips").performClick(); waitFor("trip_open_Goa"); compose.waitForIdle(); Thread.sleep(500)
+            measure("Trip open") { node("trip_open_Goa").performClick(); waitFor("trip_summary"); compose.waitForIdle() }
+            compose.waitForIdle(); Thread.sleep(500); compose.backUntilGone("trip_summary"); compose.backUntilGone("trips_list"); waitFor("more_page")
             node("more_menu").performClick(); compose.waitUntil(10_000) { !has("more_page") }; waitFor("add"); compose.waitForIdle()
         }
         var any = false
