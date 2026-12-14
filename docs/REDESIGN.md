@@ -261,3 +261,132 @@ Slices: about 12 engineer-days; with the 0.19.0 gate (1.5 to 2) about 13.5 to 14
 8. **No date-dependent test.** `HomeOptionBUiTest` and `TripModeUiTest` failed on certain days of the month; new tests seed relative to the 1st of the month and to today, and Bills tests seed due dates relative to today (Due this week vs Later).
 9. **iPhone each slice.** iOS unit (`tools/ios_build.sh unit`) on every slice; `ExpensesUITests.testEveryMoreScreenOpens` on every slice that changes a More place (it keeps a screenshot of each page); the full simulator suite in Slice 159 and at the gate, against the baseline of 17 of 22.
 10. **The gate runs the full suites on the exact artifact commit.** In 0.18 the full suites ran on `2d44bcf` and the artifacts came from `a33b4c1`; the gap was closed afterwards. For 0.19: fix, then one tip, then every gate row on that tip.
+
+**Status update (2026-12-15; approved by the owner 2026-12-15).** 0.19 is done: P11 to P13 (Slices 151 to 162) and Slice 163 (To review's rebuild and the bank-reference index) are built and gated, released as Android 0.19.0 (49) and iPhone 0.19.0 (46) from `116c92d` (every gate row ran on that commit; "Release 0.19.0 gate" in `docs/PHASE2_PROGRESS.md`), and `redesign-0.19` is merged to `main` at `1ab3fa0`. The AAB `Expenses-0.19.0-play-sms-code49.aab` is built and checked (version 49, owner key, 17 permissions, no INTERNET) but not yet uploaded. 0.19.0 (46) is installed on the iPhone over the existing app, and the owner opened it and confirmed the data is there; the signing runs to 21 Dec 2026 22:52 IST. Gate: `./gradlew check` 1,887 host tests with 0 failures; full device suites pass after classification (API 34 1,206 of 1,207, API 26 1,201 of 1,203, each failure passing alone on the tip and older than 0.19); upgrades from 0.18.0 and 0.10.6 and four restores pass; timing, Search and frame A/B equal within the host's noise. Still open: TalkBack on the redesigned screens (labels are asserted by tests, never listened to); a phone baseline for the timing and frame figures (no real Android phone ran 0.19); and 5 iPhone simulator UI tests (`BillPhotoUITests` ×2, `testAnAddedTextShowsWhereItCameFrom`, `testAddingAnExpenseShowsTheRowAndTheMonthTotal`, `testSimilarEntriesAreOfferedAndReviewedOneByOne`) that have failed since before 0.18 (17 of 22 pass). 0.20 starts with Slice 164.
+
+### 0.20 plan (approved by the owner 2026-12-15)
+
+Branch `redesign-0.20` from `main` (`1ab3fa0`). Slice 164 is built on `redesign-0.20` first; then three workers build in parallel on `redesign-0.20-a`, `-b`, `-c`, each branched from the tip after 164. One integration pass merges them one commit per slice in slice order, runs every slice's checks on the merged tip and takes the pictures; the owner reviews all slices' pictures together; then Slice 180 (the states sweep) and the gate run on `redesign-0.20`. Survey: `../expenses_builds/redesign_build/p020_survey.md` (code, tags, tests, data and risks per screen).
+
+**Decisions (each with the recommendation; the survey has the options).**
+
+| # | Question | Recommendation |
+|---|---|---|
+| 1 | Parts for the money tools | One new file `ui/ListParts.kt` in Slice 164 (group label that keeps its text, card of rows with icon tile and a trailing amount through `TrailingOrBelow`, hero figure block, a pair of 48 dp buttons, `EmptyLine`); `SettingsParts.kt` unchanged and settings-only. |
+| 2 | Global `SegmentedChoice` restyle (deferred by 0.19 decision 1) | Not in 0.20 (it moves Add, Home and Reports); Categories' private switch takes the board's white thumb. |
+| 3 | "+" in the header instead of a floating button | Yes: a 48 dp header button with the old words as its label and the FAB's tag (`add_account`, `new_category`, `new_recurring`, `goal_new`, `trip_new`). |
+| 4 | Pages and dialogs with no board (editors, Trips list, person page, import preview) | Restyled with the parts; flows and tags unchanged; red → amber where nothing is over a limit. |
+| 5 | Accounts: wallet stack vs the board's grouped list | The board's list (Bank and cash, Credit cards, Loans and others); `WalletStack` deleted and its tests moved to the rows; Home's `AccountTile` untouched. |
+| 6 | "A balance looks wrong? … the gap becomes one entry" (Fix balance moves the opening balance, no entry) | Say what it does ("…the starting balance moves to match"); the row opens an account chooser, then Fix balance. |
+| 7 | Safe to spend on Accounts (not on the board) | Keep as one row under the header line (`safe_to_spend_line`). |
+| 8 | Accounts header | "Net worth across N accounts", "₹X held · ₹Y owed on cards" ("cards and loans" when a loan owes); "Archived · N" folded. |
+| 9 | Categories: "what is inside" | A parent: its children and "N inside"; else the top three payees of 90 days from ONE grouped query on the page's open (worst-of-9 under 200 ms on 100k with a rebuild running), else "N entries". |
+| 10 | Categories: reorder controls on every row | A "Reorder" header button turns on today's handle and ▲▼ (tags kept). |
+| 11 | Categories: "this month's total" | The loaded period figure; "this month" when the period is the calendar month, else "this period". |
+| 12 | Categories: "Ideas … Browse" | One row from the suggested list minus what exists; Browse = `suggested_categories`; expenses only. |
+| 13 | Repeating: monthly total and "N% of your budget is spoken for" | Built, pure, host-tested; the share only with a monthly overall limit. |
+| 14 | Repeating: "Put yearly bills aside" | The board's sentence with today's switch at its right; the long note behind "How?". |
+| 15 | Repeating: overdue in red (`DueCard`, also Home's due block) | The page draws its own "Waiting for you" card; `DueCard` only turns amber (colour only), with Home's classes. |
+| 16 | Subscriptions: the bell | Off → makes the repeating reminder (today's "Remind me"); on → a tap opens that repeating item; never deletes one. |
+| 17 | Subscriptions: "Not one" and the price note | A ⋯ menu with "Not a subscription" (`subscription_not_*`); price change as an amber line. |
+| 18 | Subscriptions footer ("a day before the next charge") | Say what the app does: the bell adds it to Repeating, whose reminders come before the charge. |
+| 19 | Calendar: amounts in the cells | Dropped (board); in the cell's spoken words and the day panel; `cal_amount_*` stays on the cell's semantics. |
+| 20 | Calendar: shading | Today's relative levels on the board's three tints with the legend; flat under Hide amounts. |
+| 21 | Calendar: day panel | The board's panel with "See this day's entries" → Activity on that day; the inline entry rows go (test moved). |
+| 22 | Goals: "Put in ₹5,000" and buttons on an account-following goal | "Take out" / "Put in" open today's dialog in that mode; a following goal has no buttons ("Follows <account>"). |
+| 23 | Goals: ring → bar + chip | Yes; under Hide amounts the bar is empty and the % stays. |
+| 24 | Trip: the board's orange | The accent (as Home's trip line); amber only for "A little ahead", red only over. |
+| 25 | Trip hero | "₹12,400 of ₹24,000" (daily × days), rule-7 status chip with today's tick, "₹X a day for the N days left keeps you on budget"; without a budget no chip. |
+| 26 | Trip: long notes (summary, outside, capped) | Behind "How?"; "Outside the trip days ₹X · N" a row only when not zero. |
+| 27 | Trip: "Tag new expenses" switch and "Edit" | Built (the trip's `enabled`; an overlap refusal shows today's sentence); Edit opens the trip form. |
+| 28 | Trip: "Tag N earlier entries" (not on the board) | Kept as a row when N > 0. |
+| 29 | Trip: day bars | Board look (dashed daily line, future outlined); still 48 dp buttons with readout and table; empty under Hide amounts. |
+| 30 | Lent and borrowed: headline | "You get back ₹X" / "You owe ₹X" / "All settled" from people only; "₹A owed to you · ₹B you owe" under it; waiting money stays its own card. |
+| 31 | Lent and borrowed: colours | Ink amounts, muted "owes you" / "you owe"; no red. |
+| 32 | Lent and borrowed: after Got it back / Not expecting it | The card goes; the Undo bar says the board's sentence. |
+| 33 | Earlier spending: "Add an old expense" | Unfolds today's fast form in card 2 (keeps date, category, account; tags kept). |
+| 34 | Earlier spending: titles and folds | Header "Earlier spending", the board's question and line; Details behind "How?". |
+| 35 | Transfer candidates: per card vs batch | One card each: "Real spending" + the action ("Move to Cash" / "Mark as transfer"), each with Undo; "Mark all N" kept for a group of 3+; a destination chooser only with 2+ Cash accounts. |
+| 36 | Transfer candidates: "Mark card payment" | Not built in 0.20 (no detector; new matching logic not asked for); flagged. |
+| 37 | Transfer candidates: header | "Transfers counted as spending"; More keeps "Transfer candidates". |
+| 38 | First run: full screen (board) or Home's empty state | Stays Home's items with the bottom bar; the board's look and order. |
+| 39 | First run: Skip, backup line, Hide example | Skip as a quiet link (`welcome_skip`); the backup line kept, one short muted line (`welcome_backup`); × on the Example card (`example_hide`). |
+| 40 | First run: words and headline size | "I have old data"; the 34 sp headline capped like the figures. |
+| 41 | Mid-word breaks | An androidTest check (Slice 164) that fails when a line ends inside a word; each slice runs it on its screens at 360 dp/200%; Slice 180 runs it on every screen. |
+| 42 | Empty states | One line and one action (`EmptyLine`); each group converts its own screens; C converts Home, Bills, Reports, To review, Search, the wide pane; `EmptyStates.kt` deleted in 180. |
+| 43 | Android widget figure | "Left this month" with a monthly limit ("₹X over" red, full red bar when over); "Spent this month" without one. |
+| 44 | Android widget eye (Slice 62) | Kept where offered today; default unchanged. |
+| 45 | Five Android widgets vs two on the board | All five kept and restyled (removing one blanks placed widgets); previews redrawn. |
+| 46 | 2×2 Today | "of ₹X a day" and the bar only with a budget; else "Spent today", no bar. |
+| 47 | Widget lock words | "Amounts hidden while the app is locked" (App lock), "Amounts hidden" (Hide amounts), "Widgets are off". |
+| 48 | iPhone widget colours (violet `#6650A3`, red `0xA21F19`) | The app writes its accent to the App Group; widgets use it and the over token; the constants deleted. |
+| 49 | iPhone Lock Screen | Circular = the round Add; rectangular = the one-line figure (`privacySensitive`); inline unchanged; the gauge goes. |
+| 50 | iPhone widget figures | Decision 43's rule from what `publish` already reads; no new query. |
+| 51 | `IosWidgetData.publish` (write lock, after every Home rebuild) | Measure its reads on the 100k seed (JVM, worst-of-9) in 178; over 50 ms → publish only when the figures' stamp changed; else unchanged. |
+| 52 | The 5 failing iPhone simulator tests | Diagnosed in Slice 179; product bug fixed or test moved; target 22 of 22. |
+| 53 | iPhone signing (expires 21 Dec 22:52 IST) | The owner renews before then from `main` (Xcode sign-in, `tools/ios_refresh.sh --force-new-profile`, profiles backed up), whatever 0.20's progress; 0.20 is installed at the gate. |
+| 54 | Versions | Android 50 / "0.20.0", iPhone 0.20.0 (47). |
+| 55 | Play pictures | The 19 of 0.19 retaken + Accounts, Trip, Calendar, Welcome and the 4×2 widget on a home screen: 24. |
+
+**Amendments.**
+- Built in parallel by three workers (A, B, C) after Slice 164; one integration pass, one commit per slice in slice order; the owner reviews all pictures together (as 0.19).
+- Nothing is added to Home open or the entry list. Home is touched by 170 (`DueCard` colour), 175 (Welcome, Example card) and 176 (Home's empty state): ONE Home timing A/B on the merged tip against `main` in the integration pass (`PerformanceBudgetTest`, `RefreshBudgetTest`, `RefreshBudgetUncategorisedTest`, `HomeListTest`, API 26, cold boot with `-wipe-data`, base/new alternated, the same test APK against both apps); again in 180 if it changes a Home file.
+- The iPhone widget data (`IosWidgetData.publish`) runs after every Home rebuild on iPhone: no new query there (decision 50/51).
+- Slice 166 adds one query on the Categories page's open; Slice 177 times `QuickAddWidget.load` on the 100k seed before and after. Both by the worst of 9, one scenario with To review's rebuild running.
+- `docs/TRAVEL_MODE.md` "Screens" is updated in 174; `docs/HOME_NUDGES.md` (Welcome and Example lines) in 175.
+- Red becomes amber where it is not "over a limit" on this release's screens (overdue repeating, price up, trip capped, "You owe"), each in its slice; Hide amounts empties the Calendar tint, the trip bars and the goal bar (rule 6 defects of today's code).
+
+**Shared files: who owns them.**
+
+| File | Owner | Rule |
+|---|---|---|
+| `ui/ListParts.kt`, the word-break check, the `UiConventionsTest` rule, new `FrameLogDriveTest` rows | Slice 164 | Frozen after the fork; a needed change goes through Main as one commit on `redesign-0.20`, and all three groups rebase. |
+| `LedgerViewModel.kt` | A: Accounts, Categories, Earlier, Import, Transfers, Goals functions; B: Repeating, Subscriptions, Calendar, Loans, Trip; C: none expected | New logic as pure `core/domain` files with host tests; VM edits only inside one's own screens' functions, new ones appended to one's own block; textual conflicts resolved by the integrator in slice order. |
+| `AppRoot.kt` | each group, its own routes only | as above |
+| `AccountTiles.kt` | A (165: `WalletStack` removal only) | `AccountTile`, `CompactTileBody` untouched (Home). |
+| `RecurringScreen.kt` incl. `DueCard` | B | `DueCard` colour only (Home). |
+| `Screens.kt`, `BillsScreen.kt`, `ReportsScreen.kt`, `ReviewParts.kt`, `SearchScreen.kt`, `WidePane.kt`, `EmptyStates.kt`, `FirstRun.kt`, `ExampleMonth.kt` | C (175, 176; `EmptyStates.kt` deleted in 180) | Empty lines and the Welcome only. |
+| `androidApp/.../widget/**`, widget `res/xml` and drawables, core `WidgetSummary.kt`/`WidgetFeed.kt`, `iosApp/**`, `shared/src/iosMain/.../IosWidget.kt` | C | |
+| `TripCards.kt`, `Components.kt` (`StatusChip`), `CategoryTiles.kt`, `SettingsParts.kt`, `MoreMenu.kt`, `Segmented.kt`, fonts | nobody | A change here is a new decision. |
+| `tools/release_smoke.py`, `FrameLogDriveTest`, `MoreTestSupport.kt` | integrator | A group writes the needed change in its entry and may edit only its own helper in `MoreTestSupport.kt`. |
+| `docs/PHASE2_PROGRESS.md`, `docs/PERFORMANCE.md`, `docs/REDESIGN.md` §8 | integrator | Builders write `../expenses_builds/redesign_build/p020_entries/<slice>.md`. |
+
+**Slices.**
+
+| Slice | Group | Scope | API 26 run | Home A/B | Est. days |
+|---|---|---|---|---|---|
+| 164 | — (first, on `redesign-0.20`) | `ListParts.kt`; the word-break check (androidTest helper); `UiConventionsTest` rule: no `testTag` after `clearAndSetSemantics`; `FrameLogDriveTest` rows Accounts open, Calendar month switch, Trip open (committed alone, in both builds); the integration scripts' skeleton | no | no | 1.0 |
+| 165 | A | Accounts (header lines, groups, card rows with limit bar and due, "A balance looks wrong?" chooser, Archived fold, header +; `WalletStack` out) | yes (account and card dialogs, Fix balance keyboard) | no | 1.25 |
+| 166 | A | Categories (white-thumb switch with counts, rows with tile, what is inside, total; Ideas row; Reorder mode; header +; the one query with its perf test) | yes (name dialog, editor) | no | 1.25 |
+| 167 | A | Earlier spending (three numbered cards, fast form in card 2, note) + Import preview restyled | yes (fast form keyboard, date picker, PDF password) | no | 1.25 |
+| 168 | A | Transfer candidates (total, one card each, Real spending / action with Undo, Mark all N, chooser) | yes (create-Cash dialog, menu) | no | 1.0 |
+| 169 | A | Savings goals (cards with bar and chip, Take out / Put in, header +) | yes (two dialogs with keyboard) | no | 0.5 |
+| 170 | B | Repeating (monthly total and share, Waiting for you, Coming up, the yearly sentence with its switch; `DueCard` amber; header +) | yes (amount dialog, editor date picker) | at integration | 1.0 |
+| 171 | B | Subscriptions (yearly headline, rows with the bell, ⋯ Not a subscription, amber price line) | yes (menu) | no | 0.5 |
+| 172 | B | Calendar (tints, ring, amber dot, legend, day panel, link to Activity; flat under Hide) | no | no | 1.0 |
+| 173 | B | Lent and borrowed (headline, people card, I gave / I got, waiting cards; person page restyled) | yes (Got it back keyboard) | no | 1.0 |
+| 174 | B | Trip page (hero with status and a-day, day bars with dashed line, Where it went, tag switch, All N entries, End the trip, How?) + Trips list and form restyled; `TRAVEL_MODE.md` | yes (dialogs, form date picker and keyboard) | no | 1.5 |
+| 175 | C | First run (Welcome and the Example card as the board; D4 kept; `HOME_NUDGES.md`) | yes (`AaaFirstLaunchTest`, onboarding) | at integration | 0.75 |
+| 176 | C | Empty states: `EmptyLine` on Home, Bills, Reports, To review, Search, wide pane | no | at integration | 0.75 |
+| 177 | C | Android widgets: all five restyled (figure per decision 43, bar, chips, +, hidden/locked), previews, `load` timed | yes (Glance content tests; a placed widget only on 34) | no | 1.5 |
+| 178 | C | iPhone widgets and Lock Screen (accent from the app, Small and Medium restyled, round Add, one-line figure; `publish` timed) | no (iOS unit, simulator gallery) | no | 1.25 |
+| 179 | C | iPhone checks (P17): the 5 simulator failures, `testEveryMoreScreenOpens` + Accounts, Travel mode, Earlier spending, Transfer candidates; pictures at 375 pt and a large phone, light/dark, large Dynamic Type | no (full simulator suite) | no | 1.5 |
+| — | integrator | Integration pass: merge in slice order, `./gradlew check`, device batches A/B/C on both APIs, the Home A/B, 16-config pictures, iOS unit | both | yes (once) | 1.5 |
+| 180 | integrator | States sweep (P15): dark, Hide amounts, over budget and 360 dp/200% on every screen of 0.17–0.20 with the word-break check; HomeDark/HomeHidden/HomeOver/LargeText against the boards; `EmptyStates.kt` deleted; fixes | yes | if Home changes | 1.5 |
+| — | integrator | Release 0.20.0 gate (P18): Play pictures (24), release notes, versions, every 0.19 gate row on the artifact commit + upgrade from 0.19.0 with a placed widget, restores from 0.19.0, the iPhone install | both | yes (gate rows) | 2.0 |
+
+Group days: A 5.25, B 5.0, C 5.75 (in parallel); 164 1.0; integration 1.5; 180 1.5; gate 2.0. **Total about 22 engineer-days** (REDESIGN's estimate for 0.20 was 18 to 27); elapsed about 12 working days (164, then the longest group, then integration, 180 and the gate in a row).
+
+**Rules for every slice (lessons from 0.19).**
+1. **Each builder checks its own pictures at 360 dp/200% before handing over.** In 0.19 every mid-word break ("le ft", "Barbequ e", "Bangalo re", "Amazo n Pay", a weekday cut to "TU") was found by the integrator. The builder takes and reads at least light 360 200%, light 393 100%, dark 393 Hide amounts for every screen the slice changes, and the slice's layout test runs the word-break check on them; an item at the end of a row uses `TrailingOrBelow`. The integrator retakes the full 16 configs only to confirm.
+2. **No word broken, by test.** The check of Slice 164 fails on a line that ends inside a word; it runs in each slice's own layout test (360 dp, 200%) and over every screen in Slice 180.
+3. **Tag before `clearAndSetSemantics`.** Four 0.19 slices (157, 158, 159, 162) lost a tag that way and found it only on a device; Slice 164's `UiConventionsTest` rule makes it a host failure.
+4. **The integrator's work is chained scripts that each fit one run.** 0.19's integration ran out of its request budget twice (as the 0.13 gate and Slice 113 did). The work is split into numbered scripts outside the repository (`../expenses_builds/redesign_build/integrate020/`: 01 merge in slice order, 02 host check, 03a/b/c device batch per group and API, 04a/b/c pictures per group, 05 Home A/B, 06 iOS; gate g1 to g8), each idempotent, each under about 45 minutes of device time, each writing a `done/<step>` marker and a short summary; a run starts at the first missing marker and does one or two steps, so a cut-off run loses at most one step and the next run needs no re-reading of logs.
+5. **Perf tests assert the worst case, not the median.** 0.19's `CaptureOverviewPerfTest` asserted a median and still saw one 26.2 s read, which was a 70 to 91 s rebuild older than 0.19 (Slice 163). Every new or changed perf test asserts the worst of at least 9 runs on the 100,000-entry seed, with one scenario where the write lock is busy (To review's rebuild with 120 texts waiting).
+6. **A new read is timed in its own slice.** A slice that adds a read (166's Categories query, 177's widget `load`, 178's `publish`) times it on the 100k seed before it is called done, by rule 5, not at the gate.
+7. **Shared code first, then slices in number order.** Slice 156 drew Slice 159's code and had to be split at integration. Everything two groups need is in Slice 164; within a group the slices are built in their order; no slice draws a later slice's code.
+8. **Device time is scheduled.** One emulator at a time on this host. Each group runs its device batch in its own slot through the emulator lock, at most one batch (about 45 minutes) per hold, on a cold-booted, wiped AVD, with the order-sensitive classes in their places (`Aaa*` first, `Zz*` last). In 0.19 Slice 156 never ran its classes because the lock was held when its budget ran out, and `AlertsUiTest` failed on an AVD missing the permission `AaaNotifPermissionResumeUiTest` grants.
+9. **Known flakes are read against the base.** `TripModeUiTest` (API 34), the `AlertsUiTest` notice pair run alone, `LoansUiTest`'s person chip, `UiS7DeviceTest`'s back gesture, `UiS135AddLayoutTest`'s switch icon on API 26, `UxPolishUiTest`'s rule bar: a failure there counts only if it fails alone on the tip and passes alone on `main`.
+10. **Entries, not shared logs.** Builders write `p020_entries/<slice>.md` (built, tests moved old → new, what ran, decided in the owner's absence, not verified); only the integrator writes `PHASE2_PROGRESS.md`, `PERFORMANCE.md` and §8.
+11. **iPhone.** iOS unit on every slice; `ExpensesUITests.testEveryMoreScreenOpens` on every slice that changes a More place (from 179 it also opens Accounts, Travel mode, Earlier spending and Transfer candidates); the full simulator suite only in 179 and at the gate, with a whole run budgeted for it (60 to 200 s per UI test on this host). The phone's signing is renewed before 21 Dec 22:52 IST.
+12. The rules of the 0.19 plan (lessons from 0.18: callers' layout classes when a shared part changes, tests moved with the component, identical frame driver, alternate-and-minima timing, `./gradlew check` before device runs, Hide/200% pictures, tools updated with navigation changes, no date-dependent test, iPhone each slice, the gate on the exact artifact commit) still hold.
