@@ -233,10 +233,8 @@ private fun DetailPane(editing: Editable?, editor: @Composable (Editable) -> Uni
 
 @Composable
 private fun WidePlaceholder() {
+    // one line, no picture (decision 42)
     Box(Modifier.fillMaxSize().testTag("wide_placeholder"), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            EmptyArt(EmptyKind.GENERIC, Modifier.size(120.dp))
-            Text("Select an entry", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
-        }
+        EmptyLine("Select an entry", tag = "wide_placeholder_line")
     }
 }

@@ -521,22 +521,16 @@ private fun TryCard(title: String, line: String, icon: androidx.compose.ui.graph
 }
 
 /**
- * The "nothing found" page under a small picture: what to do next is one tap. With filters on, "Clear filters" takes them off and keeps the words; with words as well, "Clear the search" takes
- * everything off (with only words typed, that is the one button).
+ * The "nothing found" page: one line and one action (decision 42). With filters on, "Clear filters" takes them off and keeps the words (`search_none_clear_filters` while words are typed too, else
+ * `search_none_clear`); with only words typed, "Clear the search".
  */
 @Composable
 private fun SearchEmpty(filters: Boolean, words: Boolean, onClearFilters: () -> Unit, onClearAll: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        EmptyArt(EmptyKind.SEARCH, Modifier.padding(top = 16.dp))
-        Text("No entries match", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp).testTag("search_none"))
-        Text(
-            if (filters) "Try fewer words, or take a filter off." else "Try fewer words or a different spelling.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp),
-        )
-        if (filters) androidx.compose.material3.Button(onClick = onClearFilters, modifier = Modifier.heightIn(min = 48.dp).testTag(if (words) "search_none_clear_filters" else "search_none_clear")) { Text("Clear filters") }
-        if (words && filters) TextButton(onClick = onClearAll, modifier = Modifier.heightIn(min = 48.dp).testTag("search_none_clear")) { Text("Clear the search") }
-        else if (words) OutlinedButton(onClick = onClearAll, modifier = Modifier.heightIn(min = 48.dp).testTag("search_none_clear")) { Text("Clear the search") }
-    }
+    EmptyLine(
+        "No entries match", tag = "search_none",
+        action = if (filters) "Clear filters" else "Clear the search".takeIf { words }, onAction = if (filters) onClearFilters else onClearAll,
+        actionTag = if (filters && words) "search_none_clear_filters" else "search_none_clear",
+    )
 }
 
 

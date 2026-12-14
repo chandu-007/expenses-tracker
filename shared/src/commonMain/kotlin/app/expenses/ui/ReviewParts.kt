@@ -140,10 +140,7 @@ fun CaptureHeartbeatChip(chip: CaptureHeartbeat.Chip, onOpen: () -> Unit) {
 fun InboxEmptyState(loaded: Boolean, iPhone: Boolean, hadWork: Boolean, onSetUpCapture: (() -> Unit)?, onOpenCheckup: (() -> Unit)?, modifier: Modifier = Modifier, onHome: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (loaded) ReviewAllCleared(iPhone, hadWork, Modifier.testTag("inbox_empty"))
-        else {
-            EmptyArt(EmptyKind.INBOX, Modifier.align(Alignment.CenterHorizontally))
-            Text("Nothing to review.", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("inbox_empty"))
-        }
+        else Text("Nothing to review.", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("inbox_empty"))
         Text(
             (if (loaded) "New bank texts land here for a quick check." else "Payments found in your bank texts wait here for you to add or skip.") + if (iPhone) " You can also paste a message below." else "",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_empty_hint"),
