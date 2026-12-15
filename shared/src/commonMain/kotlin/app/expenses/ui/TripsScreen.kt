@@ -130,7 +130,7 @@ fun TripsScreen(
     }
     val snackbar = rememberUndoSnackbar(undo, onUndo, onUndoGone)
     Scaffold(
-        topBar = { ScreenHeader("Travel mode", onBack, "trips_back") },
+        topBar = { ScreenHeader("Travel mode", onBack, "trips_back", actions = { HeaderAddButton("New trip", "trip_new") { editing = "" } }) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (state == null) return@Scaffold
@@ -139,16 +139,8 @@ fun TripsScreen(
         val next = rows.filter { it.phase == TripPhase.UPCOMING }.sortedBy { it.startDay }
         val past = rows.filter { it.phase == TripPhase.PAST }
         LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("trips_list"), contentPadding = PaddingValues(bottom = if (undo != null) 96.dp else 24.dp)) { // room under the last row for the Undo bar, so it never covers a button
-            item {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (rows.isEmpty()) {
-                        Text(
-                            "Going somewhere? Make a trip with its first and last day, and every expense you add on those days gets the trip's tag by itself. Later, Search and Reports show everything the trip cost. You can take the tag off any entry.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("trips_empty"),
-                        )
-                    }
-                    Button(onClick = { editing = "" }, modifier = Modifier.heightIn(min = 48.dp).testTag("trip_new")) { Text("New trip") }
-                }
+            if (rows.isEmpty()) item {
+                EmptyLine("No trips yet. Make one with its first and last day, and every expense on those days gets the trip's tag.", "trips_empty")
             }
             tripSection("On now", "trips_section_now", now, today, onOpen, { editing = it }, { deleting = it })
             tripSection("Coming up", "trips_section_next", next, today, onOpen, { editing = it }, { deleting = it })
@@ -161,21 +153,25 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tripSection(
     title: String, tag: String, rows: List<TripRowUi>, today: Long, onOpen: (String) -> Unit, onEdit: (String) -> Unit, onDelete: (String) -> Unit,
 ) {
     if (rows.isEmpty()) return
-    item(key = tag) { Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() }.testTag(tag)) }
-    items(rows, key = { it.id }) { r -> TripRow(r, onOpen, onEdit, onDelete) }
+    item(key = tag) { ListGroupLabel(title, Modifier.padding(horizontal = Space.L), tag = tag) }
+    item(key = tag + "_card") {
+        ListCard(Modifier.padding(horizontal = Space.L)) {
+            rows.forEachIndexed { n, r -> if (n > 0) ListDivider(); TripRow(r, onOpen, onEdit, onDelete) }
+        }
+    }
 }
 
 @Composable
 private fun TripRow(r: TripRowUi, onOpen: (String) -> Unit, onEdit: (String) -> Unit, onDelete: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(Radius.S).background(MaterialTheme.colorScheme.surfaceContainerLow).testTag("trip_row_${r.name}")) {
+    Column(Modifier.fillMaxWidth().testTag("trip_row_${r.name}")) {
         Column(
             Modifier.fillMaxWidth().clickable(onClickLabel = "Open the summary of ${r.name}", role = Role.Button) { onOpen(r.id) }.heightIn(min = 48.dp).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp).testTag("trip_open_${r.name}"),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(r.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(r.datesText, style = MaterialTheme.typography.bodyMedium)
+            Text(r.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(r.datesText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(r.statusText, style = MaterialTheme.typography.bodyMedium, color = if (r.phase == TripPhase.ACTIVE && r.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("trip_status_${r.name}"))
-            Text("Tag \"${r.tag}\"", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("trip_tag_${r.name}"))
+            Text("Tag \"${r.tag}\"", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("trip_tag_${r.name}"))
         }
         Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { onEdit(r.id) }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Edit ${r.name}" }.testTag("trip_edit_${r.name}")) { Text("Edit") }
@@ -186,6 +182,13 @@ private fun TripRow(r: TripRowUi, onOpen: (String) -> Unit, onEdit: (String) -> 
 
 /** A day (since 1970-01-01) as the form's button shows it: "3 Nov 2026". */
 private fun dayText(day: Long): String = SearchDates.summary(day, day).orEmpty()
+
+/** The trip's form opened from its own page ("Edit", Slice 174): the same form as the list's, for [row]. */
+@Composable
+fun TripEditForm(row: TripRowUi, tags: List<String>, onSave: TripSave, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    TripForm(row = row, key = row.id, tags = tags, onSave = onSave, onClose = onClose)
+}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable

@@ -97,7 +97,8 @@ class TripModeSizesUiTest {
         for (t in listOf("trip_start", "trip_end", "trip_enabled_row", "trip_save", "trip_cancel")) fits(t, control = true)
         tap("trip_cancel"); waitFor("trips_list")
         tap("trip_open_Goa and Gokarna with the whole family"); waitFor("trip_summary")
-        for (t in listOf("trip_total", "trip_days", "trip_average", "trip_budget_line", "trip_summary_note")) fits(t)
+        for (t in listOf("trip_total", "trip_days", "trip_average", "trip_budget_line")) fits(t)
+        fits("trip_summary_how", control = true) // the long note is behind "How?" since Slice 174
         fits("trip_see_all", control = true); fits("trip_bars"); fits("trip_bar_0", control = true)
     }
 

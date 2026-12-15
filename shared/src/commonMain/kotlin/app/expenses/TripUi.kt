@@ -1,5 +1,6 @@
 package app.expenses
 
+import app.expenses.core.domain.wholeAmounts
 import app.expenses.core.domain.Money
 import app.expenses.core.domain.SearchDates
 import app.expenses.core.domain.Trip
@@ -54,7 +55,16 @@ data class TripSummaryUi(
     val canEndToday: Boolean,
     /** More lines than the page reads: the figures are of the newest part. */
     val capped: Boolean,
+    /** Slice 174: the head with a daily budget ([app.expenses.core.domain.TripHero]): "of ₹24,000", the status word and level, the share of the days gone, "₹3,867 a day for the 3 days left…". */
+    val hero: TripHeroUi? = null,
+    /** Where the daily budget sits on the day bars (0 to 1 of their height), null without one or for weekly bars. */
+    val budgetFraction: Float? = null,
+    /** The trip as its form needs it (Edit, and the "Tag new expenses" switch). */
+    val row: TripRowUi? = null,
 )
+
+/** The head of a trip with a budget: [ofText] "of ₹24,000", the rule-7 [word] and [level], [elapsed] for the tick (-1 before the trip), [aDayLine] (empty when nothing is left). */
+data class TripHeroUi(val ofText: String, val word: String, val level: app.expenses.core.domain.PaceLevel, val elapsed: Float, val aDayLine: String, val spentFraction: Float)
 
 /** "Tag N earlier entries" waiting for the person's answer: asked after a trip is saved, for the days it gained. [days] null means all of the trip's days. */
 data class TripOfferUi(val tripId: String, val tripName: String, val tag: String, val count: Int, val days: List<LongRange>?)
@@ -93,7 +103,9 @@ internal object TripUiBuilder {
 
     fun summary(trip: Trip, s: app.expenses.core.domain.TripSummary, today: Long, currency: Currency, rows: List<app.expenses.core.domain.CategoryRow>, colors: Map<String, Long?>, untagged: Int): TripSummaryUi {
         fun money(minor: Long) = Money(minor, currency).formatted()
-        val tallest = s.bars.maxOfOrNull { it.minor }?.takeIf { it > 0 } ?: 1L
+        val daily = trip.dailyBudgetMinor?.takeIf { it > 0 && trip.length <= TripSummaryMath.DAILY_BARS_UP_TO }
+        // the bars are drawn against the heaviest day or the daily budget, whichever is higher, so the dashed budget line is always inside them
+        val tallest = maxOf(s.bars.maxOfOrNull { it.minor } ?: 0L, daily ?: 0L).takeIf { it > 0 } ?: 1L
         val bars = s.bars.map { b ->
             val range = SearchDates.summary(b.startDay, b.endDay).orEmpty()
             TripBarUi(TripSummaryMath.barLabel(b), money(b.minor), (b.minor.coerceAtLeast(0).toFloat() / tallest), b.isToday, b.isFuture, "$range: ${money(b.minor)}")
@@ -110,6 +122,14 @@ internal object TripUiBuilder {
             money(s.totalMinor), s.totalMinor, s.entryCount, daysText, s.averagePerDayMinor?.let { money(it) },
             bars, cats, budgetLine, status, budget != null && budget.differenceMinor < 0,
             if (s.outsideCount > 0 || s.outsideMinor != 0L) "Outside the trip days ${money(s.outsideMinor)} · ${plural(s.outsideCount, "entry", "entries")}" else null, untagged, s.phase == TripPhase.ACTIVE && trip.endDay > today, s.capped,
+            hero = app.expenses.core.domain.TripHero.of(trip, s) { Money(it, currency).formatted().wholeAmounts() }?.let { h ->
+                TripHeroUi(
+                    "of " + Money(h.budgetMinor, currency).formatted().wholeAmounts(), h.word, h.level, if (h.started) h.elapsed else -1f,
+                    app.expenses.core.domain.TripHero.aDayLine(h, Money(h.aDayMinor ?: 0, currency).formatted().wholeAmounts()), (s.totalMinor.coerceAtLeast(0).toFloat() / h.budgetMinor).coerceIn(0f, 1f),
+                )
+            },
+            budgetFraction = daily?.let { it.toFloat() / tallest },
+            row = rows(listOf(trip), today, currency).single(),
         )
     }
 }

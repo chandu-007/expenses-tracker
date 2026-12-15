@@ -764,6 +764,12 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                         val closeSummary = { tripSummaryOf = null; viewModel.closeTripSummary() }
                         // the page is rebuilt from the store, also after the app's process was recreated with the page open
                         LaunchedEffect(tripSummaryOf) { tripSummaryOf?.let { viewModel.openTripSummary(it) } }
+                        // Slice 174: "Edit" opens the trip's form over its page (decision 27)
+                        var tripEditing by rememberSaveable { mutableStateOf(false) }
+                        val editRow = summary?.row
+                        if (tripEditing && editRow != null) {
+                            app.expenses.ui.TripEditForm(editRow, s.tags, onSave = viewModel::saveTrip, onClose = { tripEditing = false })
+                        } else {
                         ScreenBackHandler { closeSummary() }
                         app.expenses.ui.TripSummaryScreen(
                             summary, tripUndo, onBack = closeSummary,
@@ -771,7 +777,11 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onSeeAll = { tag -> searchAccount = null; searchTag = tag; searchFrom = null; searchTo = null; searching = true },
                             onTagEarlier = { id -> viewModel.tagEarlier(id, null) }, onEndToday = viewModel::endTripToday,
                             onUndo = viewModel::undoTripTagging, onUndoGone = viewModel::tripUndoGone,
+                            onEdit = { tripEditing = true },
+                            // the switch is the trip's own on/off, saved as the form saves it (an overlap is refused with the form's sentence)
+                            onSetEnabled = { on, done -> editRow?.let { r -> viewModel.saveTrip(r.id, r.name, r.tag, r.startDay, r.endDay, r.budgetPlain, on, false) { o -> done(o.problem?.message) } } },
                         )
+                        }
                     }
                     k == 32 -> {
                         val tripList by viewModel.trips.collectAsStateWithLifecycle(context = MAIN)
