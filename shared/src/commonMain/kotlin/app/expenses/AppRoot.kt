@@ -881,7 +881,9 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                         ScreenBackHandler { calendaring = false; viewModel.closeCalendar() }
                         CalendarScreen(
                             state = cal, onBack = { calendaring = false; viewModel.closeCalendar() },
-                            onShift = viewModel::shiftCalendar, onSelect = viewModel::selectCalendarDay, onOpenEntry = viewModel::openEditor,
+                            onShift = viewModel::shiftCalendar, onSelect = viewModel::selectCalendarDay,
+                            // decision 21: Activity on that one day, over the Calendar (Back returns to it)
+                            onSeeDay = { day -> searchAccount = null; searchTag = null; searchSeed = null; searchFrom = day; searchTo = day; searching = true },
                         )
                     }
                     k == 24 -> {

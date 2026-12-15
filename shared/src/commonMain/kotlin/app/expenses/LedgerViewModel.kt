@@ -679,12 +679,12 @@ data class SearchUi(
 )
 
 /** One day cell of the calendar. [spent] is a short label (empty when nothing was spent). */
-data class CalendarCellUi(val day: Int, val epochDay: Long, val spent: String, val spentMinor: Long, val bills: Int, val level: Int, val isToday: Boolean, /** UI S6: a past day of this month with no spending, after the ledger's first entry (the Calendar draws a small ring). */ val noSpend: Boolean = false)
+data class CalendarCellUi(val day: Int, val epochDay: Long, val spent: String, val spentMinor: Long, val bills: Int, val level: Int, val isToday: Boolean, /** UI S6: a past day of this month with no spending, after the ledger's first entry (the Calendar draws a small ring). */ val noSpend: Boolean = false, /** Slice 172: a day after today ("Not yet" in the day panel). */ val future: Boolean = false)
 
 /** What the calendar shows: the month grid, its total, and the picked day's entries and bills. */
 data class CalendarUi(
     val label: String, val offset: Int, val blanks: Int, val cells: List<CalendarCellUi>, val total: String,
-    val selectedEpochDay: Long?, val dayTitle: String, val dayTotal: String, val dayLines: List<DrillLine>, val dayBills: List<String>,
+    val selectedEpochDay: Long?, val dayTitle: String, val dayTotal: String, val dayBills: List<String>,
     /** UI S6: "6 no-spend days this month", or null when the month has none (see [NoSpendDays]). */
     val noSpendSummary: String? = null,
 )
@@ -4868,19 +4868,18 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         val due = ok.recurring.unhandled(period.start, period.endExclusive).filter { it.item.kind == RecurringKind.EXPENSE }
         val m = CalendarMath.month(year, month, zone, ok.reports.spendPoints(period, zone, inr), due.map { BillOnDay(it.date, it.item.amount?.minorUnits) }, today)
         val selected = r.selectedEpochDay?.let { kotlinx.datetime.LocalDate.fromEpochDays(it) }?.takeIf { it in period }
-        val lines = selected?.let { ok.reports.drill(DatePeriod(it, it.plus(1, kotlinx.datetime.DateTimeUnit.DAY)), zone, inr, DrillTarget.All, 200) }.orEmpty()
-        val dayFmt = DatePattern("EEEE, d MMM")
+        // the day's entries are on Activity ("See this day's entries", Slice 172): the panel reads nothing more than the month
+        val dayFmt = DatePattern("EEE d MMMM")
         // UI S6: the past days of this month without spending, from the ledger's first entry on (one indexed read)
         val firstEntryDay = ok.db.schemaQueries.firstEntryAt().executeAsOne().MIN?.let { app.expenses.core.domain.dateOf(it, zone).toEpochDays() }
         val quiet = NoSpendDays.of(m.days.map { it.date.toEpochDays() to it.spentMinor }, today.toEpochDays(), firstEntryDay).toSet()
         return CalendarUi(
             label = DatePattern("MMMM yyyy").format(LocalDate(year, month, 1)), offset = r.offset, blanks = m.leadingBlanks,
-            cells = m.days.map { CalendarCellUi(it.date.dayOfMonth, it.date.toEpochDays(), if (it.spentMinor == 0L) "" else Money(it.spentMinor, inr).compact(), it.spentMinor, it.bills, it.level, it.isToday, noSpend = it.date.toEpochDays() in quiet) },
+            cells = m.days.map { CalendarCellUi(it.date.dayOfMonth, it.date.toEpochDays(), if (it.spentMinor == 0L) "" else Money(it.spentMinor, inr).compact(), it.spentMinor, it.bills, it.level, it.isToday, noSpend = it.date.toEpochDays() in quiet, future = it.date > today) },
             total = Money(m.totalSpentMinor, inr).formatted(),
             selectedEpochDay = selected?.toEpochDays(),
-            dayTitle = selected?.let { dayFmt.format(localDateOfEpochDay(it.toEpochDays())) }.orEmpty(),
+            dayTitle = selected?.let { dayFmt.format(localDateOfEpochDay(it.toEpochDays())) + if (it == today) " · today" else "" }.orEmpty(),
             dayTotal = selected?.let { Money(m.days[it.dayOfMonth - 1].spentMinor, inr).formatted() }.orEmpty(),
-            dayLines = lines,
             dayBills = due.filter { it.date == selected }.map { b -> b.item.name + (b.item.amount?.let { " ${it.formatted()}" } ?: " (amount each time)") },
             noSpendSummary = NoSpendDays.summary(quiet.size, if (r.offset == 0) null else DatePattern("MMMM yyyy").format(LocalDate(year, month, 1))),
         )
