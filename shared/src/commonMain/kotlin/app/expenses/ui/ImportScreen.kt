@@ -193,21 +193,22 @@ fun ImportScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 accounts.forEach { a -> FilterChip(selected = a.id == state.accountId, onClick = { onAccount(a.id) }, label = { Text(a.name) }, modifier = Modifier.testTag("import_account_${a.id}")) }
             }
-            HorizontalDivider()
 
             state.mappingProblem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("import_mapping_problem")) }
             if (state.mappingProblem == null) {
-                Text("What I understood", style = MaterialTheme.typography.titleMedium)
+                ListGroupLabel("What I understood")
                 Text("${state.txnCount} ${if (state.txnCount == 1) "transaction" else "transactions"}: spending ${state.spending}, income ${state.income}", modifier = Modifier.testTag("import_summary"))
                 if (state.repairedRows > 0) Text("${state.repairedRows} ${if (state.repairedRows == 1) "row" else "rows"} had commas inside the description (the file does not quote them) and were put back together.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("import_repaired"))
                 if (state.cardPayments > 0) Text("Skipped ${state.cardPayments} ${if (state.cardPayments == 1) "payment" else "payments"} to the card: paying the card's bill is not income, and the bank account it came from shows it as money out.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("import_card_payments"))
                 if (state.ignoredRows > 0) Text("${state.ignoredRows} ${if (state.ignoredRows == 1) "row" else "rows"} skipped (balances, totals or rows with no amount).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("import_ignored"))
                 if (state.transfers > 0) Text("${state.transfers} of these ${if (state.transfers == 1) "is a transfer" else "are transfers"} between your own accounts, not spending.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("import_transfers"))
                 state.preview.forEachIndexed { i, r ->
-                    Row(Modifier.fillMaxWidth().testTag("preview_$i")) {
-                        Text(r.text, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                    // board-style row (Slice 167): the words, and the amount at the end or under them when both do not fit
+                    TrailingOrBelow(Modifier.fillMaxWidth().testTag("preview_$i"), belowAtEnd = true, minMain = 120.dp, main = {
+                        Text(r.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    }, trailing = {
                         Text(if (r.transfer) "⇄ " + r.amount else (if (r.spending) "−" else "+") + r.amount, color = if (r.spending || r.transfer) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-                    }
+                    })
                 }
                 state.cardGroup?.let { g -> CardPaymentsGroup(g, onCardPayments) }
                 state.categories?.let { c ->
@@ -229,15 +230,14 @@ fun ImportScreen(
                 }
                 Text("Imported transactions have no category. Importing the same file again, or one that overlaps it, adds only what is new.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            HorizontalDivider()
 
             if (state.preset != null) {
                 // a recognised file needs no column choices, only the date order when the file does not say it
-                Text("How to read the dates", style = MaterialTheme.typography.titleMedium)
+                ListGroupLabel("How to read the dates")
                 DateOrderChips(m, state.dateAmbiguous, onMapping)
                 return@Column
             }
-            Text("How to read this file", style = MaterialTheme.typography.titleMedium)
+            ListGroupLabel("How to read this file")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Rows to skip at the top", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { onMapping { it.copy(headerRows = (it.headerRows - 1).coerceAtLeast(0)) } }, enabled = m.headerRows > 0, modifier = Modifier.testTag("header_down").semantics { contentDescription = "Skip one row fewer" }) { Text("−") }
@@ -273,7 +273,6 @@ fun ImportScreen(
                     ColumnPicker("Dr/Cr", "pick_type", state.columnNames, m.typeColumn, allowNone = false) { c -> onMapping { it.copy(typeColumn = c) } }
                 }
             }
-            HorizontalDivider()
 
         }
     }

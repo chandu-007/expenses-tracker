@@ -67,6 +67,8 @@ class EarlierSpendingUiTest {
     private fun type(tag: String, text: String) { waitFor(tag); compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().performTextInput(text) }
     private fun launch() { compose.waitForIdle(); scenario?.close(); scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java)); waitFor("add") }
     private fun openPage() { launch(); compose.openMore(); tap("open_earlier_spending"); waitFor("earlier_spending_title") }
+    /** The fast form unfolds from card 2's "Add an old expense" (Slice 167, decision 33). */
+    private fun openForm() { tap("earlier_spending_add_open"); waitFor("earlier_spending_amount") }
     private fun entries() = runBlocking { container.write { it.db.schemaQueries.recentEntries(50).executeAsList() } }!!
     private fun firstExpenseCategory() = runBlocking { container.write { ok -> ok.categories.list().first { it.kind.forExpense && !it.hidden && it.parentId == null }.id } }!!
     private fun file(name: String, content: String): Uri = Uri.fromFile(File(context.cacheDir, name).also { it.writeText(content); files += it })
@@ -77,12 +79,12 @@ class EarlierSpendingUiTest {
     @Test
     fun thePageGivesThreeWaysInOrderExplainsWhyOldTextsCannotBeReadAndIsReachableFromMoreAndFromGettingStarted() {
         openPage()
-        assertEquals("Spent money before you started using the app?", textOf("earlier_spending_title"))
-        assertTrue(textOf("earlier_spending_order").startsWith("Best order: 1,"))
+        assertEquals("Started after you'd already spent?", textOf("earlier_spending_title"))
+        tap("earlier_spending_order_how"); assertTrue(textOf("earlier_spending_order").startsWith("Best order: 1,")); tap("earlier_spending_order_how_ok") // behind "How?" since Slice 167
         for (tag in listOf("earlier_spending_way_statement", "earlier_spending_way_manual", "earlier_spending_way_balances")) waitFor(tag)
         val tops = listOf("statement", "manual", "balances").map { compose.onNodeWithTag("earlier_spending_way_$it", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
         assertTrue(tops[0] < tops[1] && tops[1] < tops[2], "statement, then by hand, then balances: $tops")
-        assertTrue(textOf("earlier_spending_no_scan").contains("never looks through the messages already on your phone"), textOf("earlier_spending_no_scan"))
+        assertTrue(textOf("earlier_spending_no_scan").contains("never looks through texts already on your phone"), textOf("earlier_spending_no_scan"))
         // no new permission or reader: the page says what it cannot do, and offers no scan
         assertFalse(has("earlier_spending_scan_texts"))
         compose.onNodeWithTag("earlier_spending_back").performClick(); waitFor("more_page")
@@ -96,7 +98,7 @@ class EarlierSpendingUiTest {
 
     @Test
     fun theFastFormStartsOnLastMonthEndKeepsDateAndCategoryAndAddsOneExpenseForEachAmount() {
-        openPage()
+        openPage(); openForm()
         assertEquals("Date: " + lastMonthEnd.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH)), textOf("earlier_spending_date"))
         val category = firstExpenseCategory()
         tap("earlier_spending_category_$category")
@@ -123,7 +125,7 @@ class EarlierSpendingUiTest {
 
     @Test
     fun anAmountThatIsNotANumberIsRefusedInPlainWordsAndNothingIsSaved() {
-        openPage()
+        openPage(); openForm()
         type("earlier_spending_amount", "abc"); tap("earlier_spending_add")
         waitFor("earlier_spending_problem"); assertTrue(textOf("earlier_spending_problem").isNotBlank())
         assertEquals(0, entries().size); assertFalse(has("earlier_spending_added_count"))
@@ -163,11 +165,11 @@ class EarlierSpendingUiTest {
     @Test
     fun atTwiceTheFontSizeAndInATwoPaneWindowTheWholeFormStillWorks() {
         shell("settings put system font_scale 2.0"); Thread.sleep(2_000)
-        openPage()
+        openPage(); openForm()
         for (tag in listOf("earlier_spending_import", "earlier_spending_date", "earlier_spending_amount", "earlier_spending_add", "earlier_spending_balances")) waitFor(tag)
         type("earlier_spending_amount", "75"); tap("earlier_spending_add"); compose.waitUntil(10_000) { entries().size == 1 }
         WideLayoutTestHook.widthDp = 1000; WideLayoutTestHook.heightDp = 800
-        openPage()
+        openPage(); openForm()
         type("earlier_spending_amount", "10"); tap("earlier_spending_add"); compose.waitUntil(10_000) { entries().size == 2 }
         val page = compose.onNodeWithTag("earlier_spending", useUnmergedTree = true).fetchSemanticsNode().size
         assertTrue(page.width > 0)
