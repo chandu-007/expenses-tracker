@@ -468,7 +468,8 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             )
                         } else {
                         EntryFormScreen(
-                            restored = typedDraft.of(identity), onDraft = { d -> typedDraft.keep(identity, d) },
+                            // only while an entry is open: the closing editor is still drawn as it slides away and would hand its words back after they were forgotten (as Add's below)
+                            restored = typedDraft.of(identity), onDraft = { d -> if (editing != null) typedDraft.keep(identity, d) },
                             title = e.title,
                             start = e.draft.let { d -> d.copy(accountId = d.accountId.ifEmpty { s.lastAccountId }) },
                             kinds = if (e.canChangeKind) listOf(DraftKind.EXPENSE, DraftKind.INCOME, DraftKind.TRANSFER) else listOf(e.draft.kind),
@@ -587,13 +588,15 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                 }
                 // Add from Home (its own button, the rail's Add on Home): an entry open beside the list is closed first
                 val addFromHome: () -> Unit = { platform.trace("add: tapped"); if (editing != null) viewModel.closeEditor(); prefillCategory = null; prefillAccount = null; prefillNote = ""; adding = true }
-                // UI S9 (U-24): what is typed in Add is kept here while it is open, so when the window turns wide or narrow the form that appears in its new place (the pane, or the full screen) starts from it
+                // UI S9 (U-24): what is typed in Add is kept here while it is open, so when the window turns wide or narrow the form that appears in its new place (the pane, or the full screen) starts from it.
+                // Kept only while Add is open: after Save or Back the form is still drawn while it slides away, and anything that recomposes it then (on iPhone the keyboard going down) ran its
+                // onDraft after the forget below, so the next Add started with the last entry's amount and note and what was typed went on the end of them.
                 val addTyped = androidx.compose.runtime.remember { TypedDraft() }
                 androidx.compose.runtime.LaunchedEffect(adding) { if (!adding) addTyped.forget() }
                 val addScreen: @androidx.compose.runtime.Composable () -> Unit = {
                     ScreenBackHandler { adding = false }
                     EntryFormScreen(
-                        restored = addTyped.of(ADD_IDENTITY), onDraft = { d -> addTyped.keep(ADD_IDENTITY, d) },
+                        restored = addTyped.of(ADD_IDENTITY), onDraft = { d -> if (adding) addTyped.keep(ADD_IDENTITY, d) },
                         title = "Add",
                         attachments = stagedList, attachmentProblem = attachmentProblem, onAttach = viewModel::stageAttachment,
                         onOpenAttachment = { a -> host.openAttachment(viewModel.attachmentUri(a.id), a.mime) },

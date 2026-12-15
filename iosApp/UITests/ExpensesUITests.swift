@@ -66,8 +66,20 @@ final class ExpensesUITests: XCTestCase {
         f.typeText(text)
     }
 
+    /** The amount and note of the entry this test filed last, to check the next Add does not open with them. */
+    private var lastFiled: (amount: String, note: String)?
+
     private func file(_ app: XCUIApplication, amount: String, note: String, category: String) {
         tap(app, "add")
+        // Add opens empty: until 0.20 it opened with the last entry's amount and note on iPhone, and the typing below went on the end of them
+        if let last = lastFiled {
+            let a = el(app, "amount"), n = el(app, "note")
+            XCTAssertTrue(a.waitForExistence(timeout: 15), "No amount field\n" + app.debugDescription)
+            let shownAmount = (a.value as? String) ?? "", shownNote = n.exists ? ((n.value as? String) ?? "") : ""
+            XCTAssertFalse(shownAmount.contains(last.amount), "Add opened with the last entry's amount: \(shownAmount)")
+            XCTAssertFalse(shownNote.contains(last.note), "Add opened with the last entry's note: \(shownNote)")
+        }
+        lastFiled = (amount, note)
         type(app, "amount", amount)
         type(app, "note", note)
         tap(app, "category_chip_" + category)
