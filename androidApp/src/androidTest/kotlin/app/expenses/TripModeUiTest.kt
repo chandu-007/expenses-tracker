@@ -278,7 +278,8 @@ class TripModeUiTest {
         compose.onNodeWithTag("trip_average", useUnmergedTree = true).assertTextContains("Average ${Money(123_333, inr).formatted()} a day", substring = true)
         compose.onNodeWithTag("trip_average", useUnmergedTree = true).assertTextContains("6 entries", substring = true)
         compose.onNodeWithTag("trip_budget_line", useUnmergedTree = true).assertTextContains("Daily budget ${Money(100_000, inr).formatted()}", substring = true)
-        compose.onNodeWithTag("trip_budget_status", useUnmergedTree = true).assertTextEquals("${Money(70_000, inr).formatted()} over")
+        compose.onNodeWithTag("trip_budget_line", useUnmergedTree = true).assertTextContains("${Money(70_000, inr).formatted()} over", substring = true) // the days so far against the daily budget
+        compose.onNodeWithTag("trip_budget_status", useUnmergedTree = true).assertTextEquals("A little ahead") // Slice 174: the whole trip's budget in rule 7's words (₹4,588 of ₹5,000 with 3 of 5 days gone)
         assertTrue(mergedText("trip_cat_Transport").contains(Money(250_000, inr).formatted()), mergedText("trip_cat_Transport"))
         assertTrue(mergedText("trip_cat_Food").contains(Money(208_800, inr).formatted()), mergedText("trip_cat_Food"))
         for (i in 0 until 5) waitFor("trip_bar_$i")
