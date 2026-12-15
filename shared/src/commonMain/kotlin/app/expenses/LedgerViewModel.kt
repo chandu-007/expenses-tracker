@@ -2103,7 +2103,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
                     val refundId = ok.store.atomically { EntryActions(ok).gotItBack(entryId, accountId, amountText) }
                     val minor = ok.db.schemaQueries.entryById(refundId).executeAsOne().amount_minor
                     refresh(ok)
-                    _waitingUndo.value = ScreenUndo("refund:$refundId", "Got ${Money(minor, inr).formatted()} back")
+                    // decision 32 (Slice 173): the card goes and the bar says what happened, in the board's words
+                    _waitingUndo.value = ScreenUndo("refund:$refundId", "${Money(minor, inr).formatted()} recorded as a refund" + (accountNames[accountId]?.let { " into $it" } ?: ""))
                     null
                 }
             } catch (e: IllegalArgumentException) { e.message }
@@ -2113,10 +2114,10 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
 
     /** "Not expecting it any more": it leaves the list without any money; Undo brings it back. */
     fun notExpectingBack(entryId: String) = withStore { ok ->
-        val title = ok.expects.waiting().firstOrNull { it.entryId == entryId }?.title
+        val full = ok.db.schemaQueries.entryById(entryId).executeAsOneOrNull()?.amount_minor
         if (ok.expects.close(entryId)) {
             refresh(ok)
-            _waitingUndo.value = ScreenUndo("close:$entryId", "Not expecting ${title ?: "it"} back")
+            _waitingUndo.value = ScreenUndo("close:$entryId", full?.let { "The full ${Money(it, inr).formatted()} stays as your spending" } ?: "It stays as your spending")
         }
     }
 

@@ -1,6 +1,15 @@
 package app.expenses.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
+import app.expenses.core.domain.BaseCurrency
+import app.expenses.core.domain.Money
+import app.expenses.core.domain.formatted
+import app.expenses.core.domain.wholeAmounts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,117 +83,127 @@ fun LoansScreen(
         },
     ) { padding ->
         if (selected == null) {
-            LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("loans_list"), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                item {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Total("Owed to you", ui.owedToYou, amountColor(Flow3.IN), Modifier.weight(1f).testTag("loans_owed"))
-                            Total("You owe", ui.youOwe, amountColor(Flow3.OUT), Modifier.weight(1f).testTag("loans_owe"))
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { onNew(null, true, 0) }, modifier = Modifier.testTag("loan_give")) { Text("I gave") }
-                            OutlinedButton(onClick = { onNew(null, false, 0) }, modifier = Modifier.testTag("loan_got_btn")) { Text("I got") }
+            LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("loans_list"), contentPadding = PaddingValues(start = Space.L, end = Space.L, bottom = Space.XXL)) {
+                item(key = "head") { PeopleHead(ui) }
+                if (ui.rows.isEmpty()) item(key = "empty") {
+                    EmptyLine("Nobody yet. Note money you lend or borrow and who owes what is kept, part payments too.", "loans_empty")
+                } else {
+                    item(key = "people_label") { ListGroupLabel("People", tag = "loans_people") }
+                    item(key = "people") {
+                        ListCard {
+                            ui.rows.forEachIndexed { n, r ->
+                                if (n > 0) ListDivider()
+                                // decision 31: amounts in ink, "owes you" / "you owe" in the muted colour; no red
+                                ListRow(
+                                    r.name, r.state, "loan_row_${r.name}", onClick = { onSelect(r.id) }, onClickLabel = "Open", chevron = false,
+                                    leading = { Initial(r.name) },
+                                    amount = r.amountText.takeIf { r.minor != 0L }, amountTag = "loan_amount_${r.name}", lineTag = "loan_state_${r.name}",
+                                )
+                            }
                         }
                     }
+                }
+                item(key = "buttons") {
+                    ButtonPair("I gave money", { onNew(null, true, 0) }, "loan_give", "I got money", { onNew(null, false, 0) }, "loan_got_btn", Modifier.padding(top = Space.M), secondFilled = false)
                 }
                 if (ui.waiting.isNotEmpty()) {
                     item(key = "waiting_head") {
-                        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp).testTag("waiting_section")) {
-                            Text("Waiting to get back", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("waiting_title"))
-                            Text("Expenses you said you expect money back for. The expense counts as spending until the money comes in.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.fillMaxWidth().padding(top = Space.S).testTag("waiting_section")) {
+                            ListGroupLabel("Waiting to get back", tag = "waiting_title")
                         }
                     }
-                    itemsIndexed(ui.waiting, key = { _, it -> "w" + it.id }) { index, w ->
-                        val pos = CardPos.of(index == 0, index == ui.waiting.lastIndex)
-                        Column(Modifier.animateItem().entryCardClip(pos)) {
-                            Column(Modifier.fillMaxWidth().entryCardFill(pos).padding(horizontal = 16.dp, vertical = 12.dp).testTag("waiting_row_${w.title}")) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(w.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                                        Text(listOf(w.whoText, w.dateText).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("waiting_who_${w.title}"))
-                                        Text(w.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("waiting_detail_${w.title}"))
-                                    }
-                                    Text(w.remainingText, style = NumberStyle.Row, color = amountColor(Flow3.IN), modifier = Modifier.testTag("waiting_amount_${w.title}"))
-                                }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { gettingBack = w.id }, modifier = Modifier.testTag("waiting_got_${w.title}")) { Text("Got it back") }
-                                    TextButton(onClick = { onNotExpecting(w.id) }, modifier = Modifier.testTag("waiting_close_${w.title}")) { Text("Not expecting it any more") }
-                                }
-                            }
-                        }
-                    }
-                    item(key = "waiting_gap") { androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp)) }
-                }
-                if (ui.rows.isEmpty()) item {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        EmptyArt(EmptyKind.LOANS, Modifier.padding(top = 8.dp))
-                        Text(
-                            "Nobody yet. Add money you lend or borrow, and the app tracks who owes what, part payments included.",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp).testTag("loans_empty"),
-                        )
-                    }
-                }
-                itemsIndexed(ui.rows, key = { _, it -> it.id }) { index, r ->
-                  val pos = CardPos.of(index == 0, index == ui.rows.lastIndex)
-                  Column(Modifier.animateItem().entryCardClip(pos)) {
-                    Row(Modifier.fillMaxWidth().entryCardFill(pos).clickable { onSelect(r.id) }.padding(horizontal = 16.dp, vertical = 14.dp).testTag("loan_row_${r.name}"), verticalAlignment = Alignment.CenterVertically) {
-                        CategoryAvatar(r.name, r.name, Modifier.padding(end = 14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                            Text(r.state, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("loan_state_${r.name}"))
-                        }
-                        if (r.minor != 0L) Text(r.amountText, style = NumberStyle.Row, color = amountColor(if (r.minor > 0) Flow3.IN else Flow3.OUT), modifier = Modifier.testTag("loan_amount_${r.name}"))
-                    }
-                  }
+                    items(ui.waiting, key = { "w" + it.id }) { w -> WaitingCard(w, onGot = { gettingBack = w.id }, onNotExpecting = { onNotExpecting(w.id) }, Modifier.animateItem()) }
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("loan_detail")) {
+            LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("loan_detail"), contentPadding = PaddingValues(start = Space.L, end = Space.L, bottom = Space.XXL)) {
                 item {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Total(
-                            when { selected.minor > 0 -> "${selected.name} owes you"; selected.minor < 0 -> "You owe ${selected.name}"; else -> "Settled up" },
-                            if (selected.minor == 0L) "No balance" else selected.amountText,
-                            if (selected.minor > 0) amountColor(Flow3.IN) else if (selected.minor < 0) amountColor(Flow3.OUT) else MaterialTheme.colorScheme.onSurface,
-                            Modifier.fillMaxWidth().testTag("loan_balance"),
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { onNew(selected.id, true, 0) }, modifier = Modifier.testTag("loan_give")) { Text("I gave") }
-                            OutlinedButton(onClick = { onNew(selected.id, false, 0) }, modifier = Modifier.testTag("loan_got_btn")) { Text("I got") }
-                            if (selected.minor != 0L) TextButton(onClick = { onNew(selected.id, selected.minor < 0, kotlin.math.abs(selected.minor)) }, modifier = Modifier.testTag("loan_settle")) {
-                                Text(if (selected.minor > 0) "${selected.name} paid it back" else "I paid it back")
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.M)) {
+                        // one thing for a screen reader and a test: "Chandu owes you ₹5,000.00"
+                        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("loan_balance")) {
+                            if (selected.minor == 0L) {
+                                Text("Settled up", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("No balance", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            } else HeroFigure(
+                                if (selected.minor > 0) "${selected.name} owes you" else "You owe ${selected.name}", selected.amountText.wholeAmounts(), null, figureSpoken = selected.amountText,
+                            )
+                        }
+                        ButtonPair("I gave money", { onNew(selected.id, true, 0) }, "loan_give", "I got money", { onNew(selected.id, false, 0) }, "loan_got_btn", secondFilled = false)
+                        if (selected.minor != 0L) TextButton(onClick = { onNew(selected.id, selected.minor < 0, kotlin.math.abs(selected.minor)) }, modifier = Modifier.heightIn(min = 48.dp).testTag("loan_settle")) {
+                            Text(if (selected.minor > 0) "${selected.name} paid it back" else "I paid it back", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (ui.history.isNotEmpty()) {
+                    item { ListGroupLabel("History", tag = "loan_history_title") }
+                    item {
+                        ListCard {
+                            ui.history.forEachIndexed { n, e ->
+                                if (n > 0) ListDivider()
+                                ListRow(
+                                    if (e.gave) "You gave" else "You got", listOf(e.dateText, e.account, e.note).filter { it.isNotEmpty() }.joinToString(" · "), "loan_history_${e.id}",
+                                    onClick = { onOpenEntry(e.id) }, onClickLabel = "Open", chevron = false, amount = e.amountText,
+                                )
                             }
                         }
                     }
                 }
-                itemsIndexed(ui.history, key = { _, it -> it.id }) { index, e -> HistoryRow(e, CardPos.of(index == 0, index == ui.history.lastIndex), onOpenEntry, Modifier.animateItem()) }
                 if (selected.entries == 0) item {
-                    TextButton(onClick = { onRemove(selected.id) }, modifier = Modifier.padding(8.dp).testTag("loan_remove")) { Text("Remove ${selected.name} from the list") }
+                    TextButton(onClick = { onRemove(selected.id) }, modifier = Modifier.padding(top = Space.S).heightIn(min = 48.dp).testTag("loan_remove")) { Text("Remove ${selected.name} from the list") }
                 }
             }
         }
     }
 }
 
+/**
+ * The head (decision 30): "You get back ₹X" / "You owe ₹X" / "All settled" from the people only, and "₹A owed to you · ₹B you owe" under it ([LoansUi.owedToYou], [LoansUi.youOwe], each part tagged).
+ * Money expected back for an expense is not a loan: it stays in its own card below.
+ */
 @Composable
-private fun Total(label: String, amount: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
-    // one thing for a screen reader and a test: "Owed to you ₹5,000.00"
-    Column(modifier.semantics(mergeDescendants = true) {}.inlineCard(color).padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(amount, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
+private fun PeopleHead(ui: LoansUi) {
+    if (ui.rows.isEmpty()) return
+    val net = ui.rows.sumOf { it.minor }
+    val owed = ui.rows.filter { it.minor > 0 }.sumOf { it.minor }
+    val owe = ui.rows.filter { it.minor < 0 }.sumOf { -it.minor }
+    Column(Modifier.fillMaxWidth().padding(top = Space.XS), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (owed == 0L && owe == 0L) {
+            Text("All settled", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("loans_net"))
+        } else {
+            val exact = Money(kotlin.math.abs(net), BaseCurrency.current).formatted()
+            HeroFigure(if (net >= 0) "You get back" else "You owe", exact.wholeAmounts(), null, figureTag = "loans_net", figureSpoken = exact)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.XS)) {
+            Text("${ui.owedToYou} owed to you", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("loans_owed"))
+            Text("·", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${ui.youOwe} you owe", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("loans_owe"))
+        }
     }
 }
 
+/** A person's initial on a soft tile (decorative: the row says the name). */
 @Composable
-private fun HistoryRow(e: LoanEntryUi, pos: CardPos, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.entryCardClip(pos)) {
-        Row(Modifier.fillMaxWidth().entryCardFill(pos).clickable { onOpen(e.id) }.padding(horizontal = 16.dp, vertical = 12.dp).testTag("loan_history_${e.id}"), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(if (e.gave) "You gave" else "You got", style = MaterialTheme.typography.bodyLarge)
-                Text(listOf(e.dateText, e.account, e.note).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            SpokenAmount(e.amountText, if (e.gave) Flow3.OUT else Flow3.IN) { Text(signedAmount(e.amountText, if (e.gave) Flow3.OUT else Flow3.IN), style = NumberStyle.Row, color = amountColor(if (e.gave) Flow3.OUT else Flow3.IN)) }
-        }
+private fun Initial(name: String) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        Text(name.trim().take(1).uppercase(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** One expense waiting for money to come back: title and what is still expected, who and when, the detail, then "Not expecting it | Got it back" (decision 32: the card goes, the Undo bar says what happened). */
+@Composable
+private fun WaitingCard(w: app.expenses.WaitingRowUi, onGot: () -> Unit, onNotExpecting: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().padding(bottom = Space.S).standardCard().padding(Space.L).testTag("waiting_row_${w.title}"),
+        verticalArrangement = Arrangement.spacedBy(Space.XS),
+    ) {
+        TrailingOrBelow(
+            gap = Space.M, belowAtEnd = true,
+            main = { Text(w.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium) },
+            trailing = { Text(w.remainingText, style = NumberStyle.Row, textAlign = TextAlign.End, modifier = Modifier.testTag("waiting_amount_${w.title}")) },
+        )
+        Text(listOf(w.whoText, w.dateText).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("waiting_who_${w.title}"))
+        Text(w.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("waiting_detail_${w.title}"))
+        ButtonPair("Not expecting it", onNotExpecting, "waiting_close_${w.title}", "Got it back", onGot, "waiting_got_${w.title}", Modifier.padding(top = Space.S))
     }
 }
 
