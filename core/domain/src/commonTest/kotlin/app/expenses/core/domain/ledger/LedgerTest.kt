@@ -249,4 +249,19 @@ class LedgerTest {
             assertEquals(forward, backward)
         }
     }
+
+    /** 0.20, Slice 179: an amount over about 3 crore rupees split by weights of its own size overflowed (total * weight) and ended the iPhone app on save. */
+    @Test
+    fun aVeryLargeAmountIsSplitExactlyWithoutOverflow() {
+        val big = 89_989_989_900L // ₹89,98,99,899.00 in paise, as a field typed into twice gives
+        assertEquals(listOf(big), allocate(big, listOf(big)))
+        val parts = allocate(big, listOf(big / 3, big / 3, big - 2 * (big / 3)))
+        assertEquals(big, parts.sum()); assertEquals(listOf(29_996_663_300L, 29_996_663_300L, 29_996_663_300L), parts)
+        val share = allocate(big / 2, listOf(Long.MAX_VALUE / 4, Long.MAX_VALUE / 4))
+        assertEquals(big / 2, share.sum()); assertTrue(share.all { it == big / 4 })
+        // the same answer as the plain arithmetic wherever that does not overflow
+        assertEquals(listOf(34L, 33L, 33L), allocate(100, listOf(1, 1, 1)))
+        val e = Expense(EntryId("big"), 0, AccountId("cash"), Money(big, Currency.INR), listOf(CategorySplit(CategoryId("Food"), Money(big, Currency.INR))))
+        assertEquals(big, SpendLines.of(e).sumOf { it.mine })
+    }
 }
