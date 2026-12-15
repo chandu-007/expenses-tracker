@@ -1655,3 +1655,11 @@ SELECT EXISTS(SELECT 1 FROM entry);
 -- The time of the oldest live entry (null on an empty ledger): the Calendar marks quiet days only from here on. One index lookup.
 firstEntryAt:
 SELECT MIN(occurred_at) FROM entry WHERE deleted = 0;
+
+-- The Categories page's "what is inside" (0.20, Slice 166): how often each payee was paid from each category since a day, one grouped read when the page opens over the spending lines (spend_line_report: currency and
+-- day first). The ranking is done in CategoryInside. Timed on the 100,000-entry seed by CategoryInsidePerfTest.
+categoryPayeeCounts:
+SELECT l.category_id, e.merchant, COUNT(*) AS uses
+FROM spend_line l JOIN entry e ON e.id = l.entry_id
+WHERE l.currency = ? AND l.occurred_at >= ? AND l.category_id IS NOT NULL AND l.mine_minor > 0 AND e.deleted = 0 AND e.merchant IS NOT NULL AND e.merchant <> ''
+GROUP BY l.category_id, e.merchant;

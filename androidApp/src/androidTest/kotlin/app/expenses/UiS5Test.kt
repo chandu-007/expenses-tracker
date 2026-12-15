@@ -42,6 +42,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.test.assertEquals
+import androidx.compose.ui.test.assertTextContains
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -183,9 +184,13 @@ class UiS5Test {
     fun aCategoryShowsWhatItTookThisPeriodAndADragOfItsHandleMovesIt() {
         spend("a", 500, "Food")
         launch(); compose.openMore(); tap("manage_categories"); waitFor("cat_note_Food")
-        runCatching { compose.waitUntil(15_000) { textOf("cat_note_Food").contains("₹500.00 this period") } }
-        assertTrue(textOf("cat_note_Food").contains("₹500.00 this period"), "the note says: ${textOf("cat_note_Food")}")
-        assertTrue(has("cat_bar_Food"), "a mini bar for the one that took money")
+        // Slice 166 (board Categories): the period's total at the end of the row, "this month" under it (the budget period is the calendar month); no mini bar
+        runCatching { compose.waitUntil(15_000) { has("cat_total_Food") } }
+        assertEquals("₹500", textOf("cat_total_Food"))
+        compose.onNodeWithTag("cat_row_Food").assertTextContains("this month", substring = true)
+        assertTrue(!has("cat_bar_Food"), "the board has no mini bar")
+        // the handle and the arrows are behind "Reorder" (decision 10)
+        assertTrue(!has("drag_Food")); tap("cat_reorder"); waitFor("drag_Food")
         val before = node("cat_row_Food").getUnclippedBoundsInRoot().top.value
         val groceries = node("cat_row_Groceries").getUnclippedBoundsInRoot().top.value
         assertTrue(before < groceries)
