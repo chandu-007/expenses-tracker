@@ -176,7 +176,11 @@ final class CaptureUITests: XCTestCase {
         tap(app, "inbox_back")
         tap(app, "more_menu") // closes More
         tap(app, "row_TEST SHOP")
-        XCTAssertTrue(appears(app, "entry_origin_kind"), "the entry says where it came from\n" + app.debugDescription)
+        // the entry's detail (Slice 139) names the source on its card; the words are behind Show text (as OriginUiTest on Android)
+        XCTAssertTrue(appears(app, "detail_origin_kind"), "the entry says where it came from\n" + app.debugDescription)
+        XCTAssertTrue(el(app, "detail_origin_kind").label.contains("Text message from AX-HDFCBK-S"), el(app, "detail_origin_kind").label)
+        tap(app, "entry_origin_show")
+        XCTAssertTrue(appears(app, "entry_origin_kind"), app.debugDescription)
         XCTAssertTrue(el(app, "entry_origin_kind").label.contains("Text message from AX-HDFCBK-S"), el(app, "entry_origin_kind").label)
         XCTAssertTrue(el(app, "entry_origin_text").label.contains("Ref 123456789012"), el(app, "entry_origin_text").label)
         shot("entry-origin")

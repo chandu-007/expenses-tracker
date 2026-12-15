@@ -38,6 +38,12 @@ final class BillPhotoUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(el(app, "add").waitForExistence(timeout: 30))
         el(app, "add").tap()
+        // since the redesign (D2, 0.17) the photo reader is in the Details sheet under the form, as the attachments are
+        let more = el(app, "form_more")
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "the form's More details did not show\n" + app.debugDescription)
+        settle(more)
+        more.tap()
+        XCTAssertTrue(el(app, "details_sheet").waitForExistence(timeout: 10), "the Details sheet did not open\n" + app.debugDescription)
         let read = el(app, "bill_items_read")
         scrollToExist(app, read)
         reveal(app, read)

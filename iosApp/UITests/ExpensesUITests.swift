@@ -93,8 +93,9 @@ final class ExpensesUITests: XCTestCase {
         let app = launch()
         file(app, amount: "1250.50", note: "Lunch", category: "Food")
         XCTAssertTrue(appears(app, "row_Lunch"), app.debugDescription)
-        XCTAssertTrue(appears(app, "amount_Lunch"))
-        XCTAssertEqual(el(app, "amount_Lunch").label, "-₹1,250.50")
+        // the row's amount has no element of its own on iPhone since the redesign: find the exact amount on screen, unsigned (D1)
+        let amount = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "₹1,250.50")).firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 10), "the row says the exact amount, unsigned\n" + app.debugDescription)
         let total = el(app, "month_spend")
         XCTAssertTrue(NSPredicate(format: "label == %@", "₹1,250.50").evaluate(with: total) || total.waitForExistence(timeout: 5))
         XCTAssertEqual(total.label, "₹1,250.50")
@@ -172,11 +173,14 @@ final class ExpensesUITests: XCTestCase {
 
     func testSimilarEntriesAreOfferedAndReviewedOneByOne() {
         let app = launch()
-        file(app, amount: "899", note: "iCloud", category: "Other")
-        file(app, amount: "899", note: "iCloud+ 50GB", category: "Other")
+        file(app, amount: "899", note: "iCloud", category: "Food")
+        file(app, amount: "899", note: "iCloud+ 50GB", category: "Food")
         file(app, amount: "899", note: "iCloud", category: "Bills")
-        XCTAssertTrue(appears(app, "similar_review", timeout: 20), app.debugDescription)
+        // the offer is a bar with More since the redesign (as SimilarUiTest on Android): More, then Review one by one
+        XCTAssertTrue(appears(app, "similar_more", timeout: 20), app.debugDescription)
         shot("similar-offer")
+        tap(app, "similar_more")
+        XCTAssertTrue(appears(app, "similar_review"), app.debugDescription)
         tap(app, "similar_review")
         XCTAssertTrue(appears(app, "similar_progress"))
         XCTAssertEqual(el(app, "similar_progress").label, "1 of 2")
@@ -206,7 +210,8 @@ final class ExpensesUITests: XCTestCase {
     func testEveryMoreScreenOpens() {
         _ = launch()
         let tiles = ["open_inbox", "open_capture", "manage_accounts", "manage_categories", "open_recurring", "open_calendar", "open_loans", "open_bills",
-                     "open_goals", "open_subscriptions", "open_appearance", "open_home_layout", "open_currency", "open_notifications", "open_security", "open_privacy", "open_data", "open_guide"]
+                     "open_goals", "open_subscriptions", "open_trips", "open_earlier_spending", "open_transfer_candidates",
+                     "open_appearance", "open_home_layout", "open_currency", "open_notifications", "open_security", "open_privacy", "open_data", "open_guide"]
         for tile in tiles {
             let app = launch(reset: false)
             tap(app, "more_menu")
