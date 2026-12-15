@@ -28,6 +28,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,44 +77,59 @@ fun EarlierSpendingScreen(
     onAdd: (amount: String, categoryId: String, accountId: String, epochDay: Long, note: String, done: (String?) -> Unit) -> Unit,
     onBack: () -> Unit,
 ) {
-    Scaffold(topBar = { ScreenHeader("Bring in earlier spending", onBack, "earlier_spending_back") }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("earlier_spending"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Spent money before you started using the app?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }.testTag("earlier_spending_title"))
+    // board Earlier (Slice 167, decisions 33 and 34): the board's question and line, three numbered cards in order, the long words behind "How?", the note about old texts at the end
+    var adding by rememberSaveable { mutableStateOf(false) }
+    Scaffold(topBar = { ScreenHeader("Earlier spending", onBack, "earlier_spending_back") }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.L, vertical = Space.S).testTag("earlier_spending"), verticalArrangement = Arrangement.spacedBy(Space.M)) {
+            Text("Started after you'd already spent?", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }.testTag("earlier_spending_title"))
             Text(
-                "Then some balances and card amounts may look wrong. Here are three ways to catch up, best first. Do as many as you like, in any order, and stop whenever you want.",
-                style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("earlier_spending_intro"),
+                "Three ways to fill the gap. Do them in this order and your balances will match your bank.",
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("earlier_spending_intro"),
             )
-            Text("Best order: 1, then 2 for what the statement missed, then 3 so the balances match your bank app.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("earlier_spending_order"))
-
-            Way("1. Import a bank or card statement", "earlier_spending_way_statement") {
-                // UI S9 (U-18): one sentence on the card, the how-to behind "Details"
-                Text("The most exact way: a statement from your bank or card app, checked before anything is saved.", style = MaterialTheme.typography.bodyMedium)
-                Details("earlier_spending_statement_details") {
-                    Text("Download it as a CSV, Excel or PDF file (or take a photo of one) and choose it here. You check how it was read before anything is saved, and importing the same file twice adds nothing new.", style = MaterialTheme.typography.bodyMedium)
-                }
+            HowLink(
+                "The best order", "Best order: 1, then 2 for what the statement missed, then 3 so the balances match your bank app. Do as many as you like and stop whenever you want.",
+                "earlier_spending_order_how", textTag = "earlier_spending_order",
+            )
+            Way(1, "Bring in a statement", "The most exact way: a statement from your bank or card app, checked before anything is saved.", "earlier_spending_way_statement") {
+                HowLink(
+                    "Bring in a statement", "Download it as a CSV, Excel or PDF file (or take a photo of one) and choose it here. You check how it was read before anything is saved, and importing the same file twice adds nothing new.",
+                    "earlier_spending_statement_details",
+                )
                 Button(onClick = onImportStatement, modifier = Modifier.heightIn(min = 48.dp).testTag("earlier_spending_import")) { Text("Choose a statement") }
             }
-            Way("2. Add earlier spending by hand", "earlier_spending_way_manual") { QuickAdd(accounts, categories, onAdd) }
-            Way("3. Set your balances", "earlier_spending_way_balances") {
-                Text("Give each account the balance it had when you started, or match what your bank app says today.", style = MaterialTheme.typography.bodyMedium)
-                Details("earlier_spending_balances_details") {
-                    Text("If an account already held money, or a card already owed some, when you started, give it that opening balance. Or use Fix this balance on an account to match what your bank app says today: it moves the opening balance and adds no entry.", style = MaterialTheme.typography.bodyMedium)
-                }
+            Way(2, "Add what it missed", "Each one an expense on the day you choose; the date, category and account stay for the next.", "earlier_spending_way_manual") {
+                if (!adding) OutlinedButton(onClick = { adding = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("earlier_spending_add_open")) { Text("Add an old expense") }
+                else QuickAdd(accounts, categories, onAdd)
+            }
+            Way(3, "Match your balances", "Give each account the balance it had when you started, or match what your bank app says today.", "earlier_spending_way_balances") {
+                HowLink(
+                    "Match your balances", "If an account already held money, or a card already owed some, when you started, give it that opening balance. Or use Fix this balance on an account to match what your bank app says today: it moves the opening balance and adds no entry.",
+                    "earlier_spending_balances_details",
+                )
                 OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.heightIn(min = 48.dp).testTag("earlier_spending_balances")) { Text("Open Accounts") }
             }
-            Column(Modifier.fillMaxWidth().clip(Radius.S).background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)).padding(14.dp).semantics(mergeDescendants = true) {}.testTag("earlier_spending_no_scan"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("What the app cannot do: read your old texts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text("The app never looks through the messages already on your phone. It reads a bank text only as it arrives, from the time you set capture up. That keeps your inbox private; it also means older spending has to come from a statement or from you.", style = MaterialTheme.typography.bodyMedium)
-            }
+            Text(
+                "The app never looks through texts already on your phone. It only reads bank texts that arrive after you turn capture on.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.XS).testTag("earlier_spending_no_scan"),
+            )
         }
     }
 }
 
+/** A numbered card (board): the round number, the title, one line, then its action. */
 @Composable
-private fun Way(title: String, tag: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(Radius.S).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp).testTag(tag), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        content()
+private fun Way(n: Int, title: String, line: String, tag: String, content: @Composable () -> Unit) {
+    ListCard(tag = tag) {
+        Row(Modifier.fillMaxWidth().padding(Space.L), horizontalArrangement = Arrangement.spacedBy(Space.M)) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                Text("$n", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.S)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                content()
+            }
+        }
     }
 }
 
