@@ -95,10 +95,11 @@ class TransferCandidatesUiTest {
         waitFor("transfer_candidates_group_cash")
         assertTrue(!has("transfer_candidates_group_own") && !has("transfer_candidates_group_self"))
         assertTrue(!has("transfer_candidates_row_atmos") && !has("transfer_candidates_row_batman") && !has("transfer_candidates_row_lunch"), "false friends and ordinary spending are not suggested")
-        for (id in listOf("w1", "w2")) { waitFor("transfer_candidates_row_$id"); node("transfer_candidates_row_$id").assertIsOn() }
+        for (id in listOf("w1", "w2")) { waitFor("transfer_candidates_row_$id"); waitFor("transfer_candidates_do_$id") } // one card each (Slice 168): no ticks
         assertTrue(textOf("transfer_candidates_route_w1").contains("Bank → Cash"), textOf("transfer_candidates_route_w1"))
         assertEquals("₹3,000.00", textOf("transfer_candidates_amount_w1"))
-        node("transfer_candidates_make_cash").assertIsEnabled(); assertTrue(shown("Make 2 transfers"))
+        assertEquals("₹8,000", textOf("transfer_candidates_total"), "the total that may be counted as spending, whole rupees")
+        assertTrue(shown("Move to Cash")); assertTrue(!has("transfer_candidates_make_cash"), "Mark all only above a group of 3 or more")
         // nothing has been changed by looking
         assertEquals(setOf("EXPENSE"), kinds().values.toSet())
     }
@@ -107,9 +108,10 @@ class TransferCandidatesUiTest {
     fun makingTransfersMovesTheMoneyToCashChangesTheTotalsAndOneUndoPutsEverythingBack() {
         seedWithdrawals(); launch(); openScreen(); waitFor("transfer_candidates_row_w1")
         val bankBefore = balance("bank"); val cashBefore = balance("cash"); val spendBefore = spendTotal()
-        tap("transfer_candidates_make_cash")
-        compose.waitUntil(10_000) { has("transfer_candidates_notice") }
-        assertEquals("Made 2 transfers.", textOf("transfer_candidates_notice"))
+        // each card is one step (Slice 168); the second is added to the first's Undo
+        tap("transfer_candidates_do_w1"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
+        assertEquals("Made 1 transfer.", textOf("transfer_candidates_notice"))
+        tap("transfer_candidates_do_w2")
         waitGone("transfer_candidates_group_cash"); waitFor("transfer_candidates_empty")
         assertEquals(2, kinds().values.count { it == "TRANSFER" })
         assertEquals(bankBefore, balance("bank"), "the money still left the bank account"); assertEquals(cashBefore + 800_000, balance("cash"), "and it is in Cash now")
@@ -123,11 +125,9 @@ class TransferCandidatesUiTest {
     }
 
     @Test
-    fun aRowCanBeUntickedAndOnlyTheTickedOnesAreChanged() {
+    fun onlyTheCardWhoseActionIsTappedIsChanged() {
         seedWithdrawals(); launch(); openScreen(); waitFor("transfer_candidates_row_w2")
-        tap("transfer_candidates_row_w2"); node("transfer_candidates_row_w2").assertIsOff()
-        compose.waitUntil(10_000) { shown("Make 1 transfer") }
-        tap("transfer_candidates_make_cash"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
+        tap("transfer_candidates_do_w1"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
         assertEquals("TRANSFER", kinds().entries.single { it.key != "w2" && it.value == "TRANSFER" }.value)
         assertEquals("EXPENSE", kinds().getValue("w2")); waitFor("transfer_candidates_row_w2")
     }
@@ -146,9 +146,9 @@ class TransferCandidatesUiTest {
     }
 
     @Test
-    fun notATransferForTheTickedRowsDismissesThemTogether() {
+    fun realSpendingOnEachCardDismissesEachOneAndTheLastLeavesThePageSorted() {
         seedWithdrawals(); launch(); openScreen(); waitFor("transfer_candidates_row_w1")
-        tap("transfer_candidates_not_selected_cash")
+        tap("transfer_candidates_not_w1"); waitGone("transfer_candidates_row_w1"); tap("transfer_candidates_not_w2")
         waitFor("transfer_candidates_empty"); assertTrue(!has("transfer_candidates_row_w1") && !has("transfer_candidates_row_w2"))
     }
 
@@ -163,13 +163,11 @@ class TransferCandidatesUiTest {
         seedWithdrawals()
         db { ok -> ok.store.saveAccount(Account(AccountId("tin"), "Cash tin", AccountType.CASH, inr, 0, false)) }
         launch(); openScreen(); waitFor("transfer_candidates_row_w1")
-        node("transfer_candidates_row_w1").assertIsOff(); node("transfer_candidates_row_w2").assertIsOff()
-        node("transfer_candidates_make_cash").assertIsNotEnabled()
-        tap("transfer_candidates_row_w1")
-        node("transfer_candidates_make_cash").assertIsNotEnabled() // ticked, but no account to move the money to has been chosen
+        // no account to move the money to has been chosen: the card's action does nothing yet and says so
+        tap("transfer_candidates_do_w1"); assertTrue(shown("Choose where the money went, above.")); assertEquals(setOf("EXPENSE"), kinds().values.toSet())
         tap("transfer_candidates_dest_cash"); tap("transfer_candidates_to_cash_Cash tin")
-        node("transfer_candidates_make_cash").assertIsEnabled(); assertTrue(textOf("transfer_candidates_route_w1").contains("Bank → Cash tin"), textOf("transfer_candidates_route_w1"))
-        tap("transfer_candidates_make_cash"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
+        assertTrue(textOf("transfer_candidates_route_w1").contains("Bank → Cash tin"), textOf("transfer_candidates_route_w1"))
+        tap("transfer_candidates_do_w1"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
         assertEquals("TRANSFER", kinds().entries.single { it.key !in setOf("w1", "w2", "atmos", "batman", "lunch") }.value)
         assertEquals(300_000L, balance("tin"), "the money went to the chosen account")
         assertEquals(0L, balance("cash"))
@@ -180,15 +178,14 @@ class TransferCandidatesUiTest {
         seedWithdrawals()
         db { ok -> ok.store.deleteAccount(AccountId("cash")) }
         launch(); openScreen(); waitFor("transfer_candidates_row_w1")
-        node("transfer_candidates_row_w1").assertIsOff()
         tap("transfer_candidates_create_cash"); waitFor("transfer_candidates_create_cash_confirm")
         tap("transfer_candidates_create_cash_cancel"); waitGone("transfer_candidates_create_cash_confirm")
         assertTrue(db { ok -> ok.db.schemaQueries.selectAccounts().executeAsList().none { it.type == "CASH" } }, "not created until confirmed")
         tap("transfer_candidates_create_cash"); tap("transfer_candidates_create_cash_confirm")
         compose.waitUntil(10_000) { !has("transfer_candidates_create_cash") && has("transfer_candidates_row_w1") }
         assertEquals(listOf("Cash"), db { ok -> ok.db.schemaQueries.selectAccounts().executeAsList().filter { it.type == "CASH" }.map { it.name } })
-        // with exactly one Cash account the withdrawals are ticked, as they are for anyone who has one
-        node("transfer_candidates_row_w1").assertIsOn()
+        // with exactly one Cash account the card moves the money there in one tap
+        tap("transfer_candidates_do_w1"); compose.waitUntil(10_000) { kinds().values.count { it == "TRANSFER" } == 1 }
     }
 
     @Test
@@ -197,11 +194,9 @@ class TransferCandidatesUiTest {
         expense("x", "Funds transfer to savings", 1_200_000, agoDays = 2)
         income("i", "Transfer received", 1_200_000, agoDays = 2, minutesLater = 2)
         launch(); openScreen(); waitFor("transfer_candidates_group_own")
-        node("transfer_candidates_row_x").assertIsOff() // moves between accounts are never preselected
         assertTrue(textOf("transfer_candidates_route_x").contains("Bank → Savings"), textOf("transfer_candidates_route_x"))
-        node("transfer_candidates_make_own").assertIsNotEnabled()
         val bank = balance("bank"); val savings = balance("savings"); val spend = spendTotal(); val income = incomeTotal()
-        tap("transfer_candidates_row_x"); tap("transfer_candidates_make_own")
+        tap("transfer_candidates_do_x")
         compose.waitUntil(10_000) { has("transfer_candidates_notice") }
         assertEquals("Made 1 transfer.", textOf("transfer_candidates_notice"))
         assertEquals(listOf("TRANSFER"), kinds().values.toList(), "one transfer replaces both")
@@ -232,22 +227,22 @@ class TransferCandidatesUiTest {
         expense("s", "Self transfer", 450_000)
         income("t", "From self", 120_000, account = "bank")
         launch(); openScreen(); waitFor("transfer_candidates_group_self")
-        node("transfer_candidates_row_s").assertIsOff(); node("transfer_candidates_row_t").assertIsOff()
-        tap("transfer_candidates_row_s"); tap("transfer_candidates_dest_self"); tap("transfer_candidates_to_self_Savings")
+        tap("transfer_candidates_dest_self"); tap("transfer_candidates_to_self_Savings")
         assertTrue(textOf("transfer_candidates_route_s").contains("Bank → Savings"))
-        tap("transfer_candidates_make_self"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
+        tap("transfer_candidates_do_s"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
         assertEquals(1, kinds().values.count { it == "TRANSFER" }); assertTrue(!kinds().containsKey("s"), "the expense was replaced by a transfer")
         assertEquals("INCOME", kinds().getValue("t"), "the one not ticked is untouched")
     }
 
     @Test
     fun whatCannotBeChangedAnyMoreIsSkippedAndTheNoticeSaysHowManyAndWhy() {
-        seedWithdrawals(); launch(); openScreen(); waitFor("transfer_candidates_row_w1")
+        seedWithdrawals(); expense("w3", "ATM cash", 100_000, agoDays = 6) // three: "Mark all 3" (Slice 168)
+        launch(); openScreen(); waitFor("transfer_candidates_row_w1")
         // between reading the ledger and pressing the button, one of them gets an "I expect this back" (the screen's list is a moment old)
         db { ok -> ok.expects.set("w2", "Ravi", null, 500_000) }
         tap("transfer_candidates_make_cash"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
         val notice = textOf("transfer_candidates_notice")
-        assertTrue(notice.startsWith("Made 1 transfer, 1 skipped: "), notice)
+        assertTrue(notice.startsWith("Made 2 transfers, 1 skipped: "), notice)
         assertTrue(notice.contains("I expect this back"), notice)
         assertEquals("EXPENSE", kinds().getValue("w2"))
     }
@@ -262,14 +257,15 @@ class TransferCandidatesUiTest {
 
     @Test
     fun aWithdrawalWhoseReversalIsAlreadyInTheLedgerIsSkippedAtTheButtonEvenIfItAppearedAfterTheListWasRead() {
-        seedWithdrawals(); launch(); openScreen(); waitFor("transfer_candidates_row_w1")
+        seedWithdrawals(); expense("w3", "ATM cash", 100_000, agoDays = 6) // three: "Mark all 3" (Slice 168)
+        launch(); openScreen(); waitFor("transfer_candidates_row_w1")
         // the bank's reversal of the first withdrawal is captured while the page is open
         income("rev", "Reversal", 300_000, account = "bank", agoDays = 5, minutesLater = 30, ref = "REF-w1/reversal")
         val cashBefore = balance("cash")
         tap("transfer_candidates_make_cash"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
-        assertEquals("Made 1 transfer, 1 skipped: its matching money-in is already in your ledger.", textOf("transfer_candidates_notice"))
+        assertEquals("Made 2 transfers, 1 skipped: its matching money-in is already in your ledger.", textOf("transfer_candidates_notice"))
         assertEquals("EXPENSE", kinds().getValue("w1")); assertEquals("INCOME", kinds().getValue("rev"))
-        assertEquals(cashBefore + 500_000, balance("cash"), "only the withdrawal that was not reversed moved money to Cash")
+        assertEquals(cashBefore + 600_000, balance("cash"), "only the withdrawals that were not reversed moved money to Cash")
     }
 
     @Test
@@ -278,7 +274,7 @@ class TransferCandidatesUiTest {
         expense("s", "Self transfer", 450_000, agoDays = 2)
         launch(); openScreen(); waitFor("transfer_candidates_row_s")
         income("credit", "Credit", 450_000, account = "savings", agoDays = 2, minutesLater = 90)
-        tap("transfer_candidates_row_s"); tap("transfer_candidates_dest_self"); tap("transfer_candidates_to_self_Savings"); tap("transfer_candidates_make_self")
+        tap("transfer_candidates_dest_self"); tap("transfer_candidates_to_self_Savings"); tap("transfer_candidates_do_s")
         compose.waitUntil(10_000) { has("transfer_candidates_notice") }
         assertTrue(textOf("transfer_candidates_notice").startsWith("Made no transfers, 1 skipped: its matching money-in is already in your ledger"), textOf("transfer_candidates_notice"))
         assertEquals(mapOf("s" to "EXPENSE", "credit" to "INCOME"), kinds())
@@ -293,7 +289,7 @@ class TransferCandidatesUiTest {
         launch(); openScreen(); waitFor("transfer_candidates_row_x")
         fun tagsOf(id: String) = db { ok -> ok.store.tagsOf(EntryId(id)).sorted() }
         val xBefore = tagsOf("x"); val iBefore = tagsOf("i")
-        tap("transfer_candidates_row_x"); tap("transfer_candidates_make_own"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
+        tap("transfer_candidates_do_x"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
         val t = kinds().entries.single { it.value == "TRANSFER" }.key
         assertEquals(listOf("Rent", "Savings goal", "Trip"), tagsOf(t), "the union, each tag once whatever its capitals")
         assertEquals("for the flat", db { ok -> ok.db.schemaQueries.entryById(t).executeAsOne().note }, "the transfer had no note of its own")
@@ -309,7 +305,7 @@ class TransferCandidatesUiTest {
         expense("x", "Funds transfer to savings", 1_200_000, agoDays = 2); income("i", "Transfer received", 1_200_000, agoDays = 2, minutesLater = 2)
         launch(); openScreen(); waitFor("transfer_candidates_row_x")
         db { ok -> ok.attachments.add("photo", "i", "slip.jpg", "image/jpeg", 100, "h") }
-        tap("transfer_candidates_row_x"); tap("transfer_candidates_make_own"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
+        tap("transfer_candidates_do_x"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
         assertTrue(textOf("transfer_candidates_notice").contains("attachments"), textOf("transfer_candidates_notice"))
         assertEquals(mapOf("x" to "EXPENSE", "i" to "INCOME"), kinds())
     }
@@ -320,13 +316,12 @@ class TransferCandidatesUiTest {
         expense("w3", "ATM cash", 100_000, agoDays = 6)
         launch(); openScreen(); waitFor("transfer_candidates_row_w3")
         // make one, then answer "Not a transfer" for another: the bar of the first stays and its Undo still works
-        tap("transfer_candidates_row_w2"); tap("transfer_candidates_row_w3") // untick two, leaving w1
-        tap("transfer_candidates_make_cash"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
+        tap("transfer_candidates_do_w1"); compose.waitUntil(10_000) { has("transfer_candidates_notice") }
         assertEquals(1, kinds().values.count { it == "TRANSFER" })
         waitFor("transfer_candidates_row_w2"); tap("transfer_candidates_not_w3"); waitGone("transfer_candidates_row_w3")
         assertTrue(compose.onAllNodes(hasText("Undo"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "the bar is still there after Not a transfer")
         // a second batch is added to the first and says so
-        tap("transfer_candidates_row_w2"); tap("transfer_candidates_make_cash")
+        tap("transfer_candidates_do_w2")
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Undo puts back all 2 made so far", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(2, kinds().values.count { it == "TRANSFER" })
         tapUndo()

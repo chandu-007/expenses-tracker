@@ -432,6 +432,8 @@ data class SubscriptionsUi(val rows: List<SubscriptionRowUi> = emptyList(), val 
 data class TransferCandidateRowUi(
     val id: String, val partnerId: String?, val title: String, val dateText: String, val amountText: String, val fromName: String, val outgoing: Boolean,
     val toId: String, val toName: String, val reason: String,
+    /** The amount in minor units, for the page's total (Slice 168). */
+    val amountMinor: Long = 0L
 )
 
 /**
@@ -4781,7 +4783,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             return TransferCandidateRowUi(
                 e.id, c.partner?.id, e.title?.takeIf { it.isNotBlank() } ?: e.note?.takeIf { it.isNotBlank() } ?: if (e.outgoing) "Expense" else "Income",
                 fmt.format(dateOfMillis(e.at)), Money(e.amountMinor, BaseCurrency.current).formatted(), names[e.accountId] ?: "an account", e.outgoing,
-                c.partner?.accountId.orEmpty(), c.partner?.let { names[it.accountId] }.orEmpty(), c.reason,
+                c.partner?.accountId.orEmpty(), c.partner?.let { names[it.accountId] }.orEmpty(), c.reason, amountMinor = e.amountMinor,
             )
         }
         val cashAccounts = pickable.filter { it.type == "CASH" }
