@@ -121,7 +121,8 @@ fun ListRow(
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.XS)) {
             TrailingOrBelow(
-                gap = Space.M, belowAtEnd = true,
+                // the amount goes under the words when beside it they would get less than 140 dp (360 dp at 200%: one word a line otherwise)
+                gap = Space.M, belowAtEnd = true, minMain = 140.dp,
                 main = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
