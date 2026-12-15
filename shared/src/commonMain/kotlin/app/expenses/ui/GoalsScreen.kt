@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import app.expenses.core.domain.wholeAmounts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,80 +63,77 @@ fun GoalsScreen(
     onDelete: (String) -> Unit,
 ) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) } // a goal's id, or "" for a new one
-    var adjusting by rememberSaveable { mutableStateOf<String?>(null) }
+    var adjusting by rememberSaveable { mutableStateOf<String?>(null) } // "put|id" or "take|id" (decision 22: the card's two buttons open the dialog in that mode)
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val rows = state?.rows.orEmpty()
     editing?.let { id -> GoalDialog(rows.firstOrNull { it.id == id }, state, onSave, { editing = null }) }
-    adjusting?.let { id -> rows.firstOrNull { it.id == id }?.let { AdjustDialog(it, onAdjust) { adjusting = null } } }
+    adjusting?.let { key -> rows.firstOrNull { it.id == key.substringAfter('|') }?.let { AdjustDialog(it, key.startsWith("put|"), onAdjust) { adjusting = null } } }
     deleting?.let { id -> rows.firstOrNull { it.id == id }?.let { g ->
         AlertDialog(
             onDismissRequest = { deleting = null }, title = { Text("Remove \"${g.name}\"?") }, text = { Text("Only the goal goes. No entries or accounts are touched.") },
-            confirmButton = { TextButton(onClick = { onDelete(g.id); deleting = null }, modifier = Modifier.testTag("goal_delete_ok")) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Keep") } },
+            confirmButton = { TextButton(onClick = { onDelete(g.id); deleting = null }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal_delete_ok")) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { deleting = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Keep") } },
         )
     } }
-    Scaffold(topBar = { ScreenHeader("Savings goals", onBack, "goals_back") }) { padding ->
+    // board Goals (Slice 169): the header's "+", one card per goal, the footer
+    Scaffold(topBar = { ScreenHeader("Savings goals", onBack, "goals_back", actions = { HeaderAddButton("New goal", "goal_new") { editing = "" } }) }) { padding ->
         if (state == null) return@Scaffold
-        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("goals_list"), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).testTag("goals_list"),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Space.L, end = Space.L, bottom = Space.XXL), verticalArrangement = Arrangement.spacedBy(Space.S),
+        ) {
             item(key = "tip") { TipSlot("goals") }
-            item {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (rows.isEmpty()) Text("Nothing to save for yet. A goal is a target, like a trip or a laptop. Put money towards it by hand, or let it follow a savings account.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("goals_empty"))
-                    Button(onClick = { editing = "" }, modifier = Modifier.testTag("goal_new")) { Text("New goal") }
-                }
-            }
+            if (rows.isEmpty()) item(key = "empty") { EmptyLine("Nothing to save for yet. A trip, a laptop: tap + to start one.", "goals_empty") }
             items(rows, key = { it.id }) { g ->
-                GoalCard(g, onAdd = { adjusting = g.id }, onEdit = { editing = g.id }, onRemove = { deleting = g.id })
+                GoalCard(g, onPut = { adjusting = "put|${g.id}" }, onTake = { adjusting = "take|${g.id}" }, onEdit = { editing = g.id }, onRemove = { deleting = g.id })
+            }
+            item(key = "footer") {
+                Text(
+                    "A goal is a note of money set aside. It does not move money between accounts.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.XS, vertical = Space.S).testTag("goals_footer"),
+                )
             }
         }
     }
 }
 
 /**
- * One goal (UI S5): a ring of how far along it is with a flag in the middle, the saved amount large, what is left and by when, "Add or take out" as the one button and Edit and Remove behind the three dots.
- * The ring is drawn from one animated value (at once under Reduce motion); the percentage is also written, so the ring is never the only signal.
+ * One goal (board, decision 23): the name with a chip ("42%", "Reached") and the ⋯ menu, "₹42,000 of ₹90,000", a bar (empty under Hide amounts; the chip stays), what is left and by when, the monthly
+ * amount or "Done. Well saved.", and "Take out | Put in" when the goal is kept by hand; a goal that follows an account says so and has no buttons (decision 22).
  */
 @Composable
-private fun GoalCard(g: GoalRowUi, onAdd: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
-    val reduce = LocalReduceMotion.current
-    val fill by animateFloatAsState((g.percent / 100f).coerceIn(0f, 1f), Motion.tweenOrSnap(reduce, Motion.STANDARD), label = "goal_ring")
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val accent = MaterialTheme.colorScheme.primary
+private fun GoalCard(g: GoalRowUi, onPut: () -> Unit, onTake: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(Radius.M).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp).testTag("goal_${g.name}"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val stroke = 9.dp.toPx()
-                    val inset = stroke / 2
-                    val arc = Size(size.width - stroke, size.height - stroke)
-                    drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
-                    if (fill > 0f) drawArc(accent, -90f, 360f * fill, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+    val reached = g.percent >= 100
+    ListCard(tag = "goal_${g.name}") {
+        Column(Modifier.fillMaxWidth().padding(start = Space.L, end = Space.XS, top = Space.M, bottom = Space.M), verticalArrangement = Arrangement.spacedBy(Space.S)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TrailingOrBelow(Modifier.weight(1f), minMain = 120.dp, main = {
+                    Text(g.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }, trailing = {
+                    Text(
+                        if (reached) "Reached" else "${g.percent}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("goal_percent_${g.name}").clip(Radius.Full).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)).padding(horizontal = Space.M, vertical = Space.XS),
+                    )
+                })
+                Box {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.testTag("goal_more_${g.name}")) { Icon(Icons.Outlined.MoreVert, contentDescription = "More for ${g.name}: edit or remove") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal_edit_${g.name}"))
+                        DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() }, modifier = Modifier.heightIn(min = 48.dp).testTag("goal_remove_${g.name}"))
+                    }
                 }
-                Icon(Icons.Outlined.Flag, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(g.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2)
-                    Text("${g.percent}%", style = MaterialTheme.typography.titleMedium, color = accent, modifier = Modifier.padding(start = 8.dp).testTag("goal_percent_${g.name}"))
-                }
-                Text(g.savedText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, autoSize = amountFit(22), modifier = Modifier.testTag("goal_saved_${g.name}"))
-            }
-            Box {
-                IconButton(onClick = { menu = true }, modifier = Modifier.testTag("goal_more_${g.name}")) { Icon(Icons.Outlined.MoreVert, contentDescription = "More for ${g.name}: edit or remove") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() }, modifier = Modifier.testTag("goal_edit_${g.name}"))
-                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() }, modifier = Modifier.testTag("goal_remove_${g.name}"))
-                }
+            Column(Modifier.padding(end = Space.M), verticalArrangement = Arrangement.spacedBy(Space.S)) {
+                Text("${g.savedText.wholeAmounts()} of ${g.targetText.wholeAmounts()}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("goal_saved_${g.name}"))
+                ListBar(g.percent / 100f, tag = "goal_bar_${g.name}")
+                if (!reached) Text(g.leftText + if (g.dueText.isNotEmpty()) " · ${g.dueText}" else "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("goal_line_${g.name}"))
+                if (reached) Text("Done. Well saved.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("goal_line_${g.name}"))
+                else if (g.monthlyText.isNotEmpty()) Text(g.monthlyText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("goal_monthly_${g.name}"))
+                if (g.accountName.isNotEmpty()) Text("Follows ${g.accountName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("goal_follows_${g.name}"))
+                if (g.accountId.isEmpty()) ButtonPair("Take out", onTake, "goal_takeout_${g.name}", "Put in", onPut, "goal_add_${g.name}", secondLabel = "Put money in ${g.name}", firstLabel = "Take money out of ${g.name}")
             }
         }
-        Text("${g.savedText} of ${g.targetText} · ${g.leftText}" + if (g.dueText.isNotEmpty()) " · ${g.dueText}" else "", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("goal_line_${g.name}"))
-        if (g.monthlyText.isNotEmpty()) Text(g.monthlyText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("goal_monthly_${g.name}"))
-        if (g.accountName.isNotEmpty()) Text("Follows ${g.accountName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (g.accountId.isEmpty()) Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("goal_add_${g.name}")) { Text("Add or take out") }
     }
 }
 
@@ -172,12 +170,13 @@ private fun GoalDialog(
     )
 }
 
+/** Put in or take out (the card's button chooses which): an amount, then the one button. `goal_put` / `goal_take` on it. */
 @Composable
-private fun AdjustDialog(goal: GoalRowUi, onAdjust: (String, String, Boolean, (String?) -> Unit) -> Unit, onClose: () -> Unit) {
+private fun AdjustDialog(goal: GoalRowUi, put: Boolean, onAdjust: (String, String, Boolean, (String?) -> Unit) -> Unit, onClose: () -> Unit) {
     var amount by rememberSaveable(goal.id) { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     AlertDialog(
-        onDismissRequest = onClose, title = { Text(goal.name) },
+        onDismissRequest = onClose, title = { Text(if (put) "Put in: ${goal.name}" else "Take out: ${goal.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("A note of what you have set aside. It does not move money between accounts.", style = MaterialTheme.typography.bodySmall)
@@ -185,7 +184,7 @@ private fun AdjustDialog(goal: GoalRowUi, onAdjust: (String, String, Boolean, (S
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("goal_problem")) }
             }
         },
-        confirmButton = { TextButton(onClick = { onAdjust(goal.id, amount, true) { p -> if (p == null) onClose() else problem = p } }, modifier = Modifier.testTag("goal_put")) { Text("Put in") } },
-        dismissButton = { Row { TextButton(onClick = { onAdjust(goal.id, amount, false) { p -> if (p == null) onClose() else problem = p } }, modifier = Modifier.testTag("goal_take")) { Text("Take out") }; TextButton(onClick = onClose) { Text("Cancel") } } },
+        confirmButton = { TextButton(onClick = { onAdjust(goal.id, amount, put) { p -> if (p == null) onClose() else problem = p } }, modifier = Modifier.heightIn(min = 48.dp).testTag(if (put) "goal_put" else "goal_take")) { Text(if (put) "Put in" else "Take out") } },
+        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
     )
 }

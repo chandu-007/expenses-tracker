@@ -48,15 +48,17 @@ class GoalsUiTest {
         open(); waitFor("goals_empty")
         tap("goal_new"); type("goal_name", "Trip"); type("goal_target", "50000"); type("goal_months", "5"); tap("goal_save")
         waitFor("goal_Trip")
-        assertTrue(textOf("goal_line_Trip").startsWith("₹0.00 of ₹50,000.00 · ₹50,000.00 to go · by "), textOf("goal_line_Trip"))
+        // board Goals (Slice 169): "₹0 of ₹50,000" over the bar, then what is left and by when
+        assertEquals("₹0 of ₹50,000", textOf("goal_saved_Trip"))
+        assertTrue(textOf("goal_line_Trip").startsWith("₹50,000.00 to go · by "), textOf("goal_line_Trip"))
         assertEquals("₹10,000.00 a month to get there", textOf("goal_monthly_Trip"))
         tap("goal_add_Trip"); type("goal_amount", "12000"); tap("goal_put")
         compose.waitUntil(10_000) { textOf("goal_percent_Trip") == "24%" }
-        tap("goal_add_Trip"); type("goal_amount", "2000"); tap("goal_take")
+        tap("goal_takeout_Trip"); type("goal_amount", "2000"); tap("goal_take")
         compose.waitUntil(10_000) { textOf("goal_percent_Trip") == "20%" }
         // a refused entry says why and keeps the dialog
         tap("goal_add_Trip"); tap("goal_put"); waitFor("goal_problem")
-        compose.onNodeWithTag("goal_amount", useUnmergedTree = true).performTextInput("1"); tap("goal_take"); compose.waitUntil(10_000) { !has("goal_problem") }
+        compose.onNodeWithTag("goal_amount", useUnmergedTree = true).performTextInput("1"); tap("goal_put"); compose.waitUntil(10_000) { !has("goal_problem") }
     }
 
     @Test
@@ -66,7 +68,8 @@ class GoalsUiTest {
         tap("goal_new"); type("goal_name", "Laptop"); type("goal_target", "80000"); tap("goal_account_Savings pot"); tap("goal_save")
         waitFor("goal_Laptop")
         compose.waitUntil(10_000) { textOf("goal_percent_Laptop") == "25%" }
-        assertTrue(!has("goal_add_Laptop"), "an account's money moves with the account: no hand adjustments")
+        assertTrue(!has("goal_add_Laptop") && !has("goal_takeout_Laptop"), "an account's money moves with the account: no hand adjustments")
+        assertEquals("Follows Savings pot", textOf("goal_follows_Laptop"))
         tap("goal_more_Laptop"); tap("goal_edit_Laptop"); compose.onNodeWithTag("goal_target", useUnmergedTree = true).performTextClearance(); type("goal_target", "40000"); tap("goal_save")
         compose.waitUntil(10_000) { textOf("goal_percent_Laptop") == "50%" }
     }
