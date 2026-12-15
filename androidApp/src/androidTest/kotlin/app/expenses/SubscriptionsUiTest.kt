@@ -55,7 +55,7 @@ class SubscriptionsUiTest {
         // 649.00 a month is paid twelve times a year: 7,788.00
         assertEquals("About ₹649.00 a month", textOf("subscriptions_monthly"))
         assertTrue(textOf("subscriptions_yearly").startsWith("₹7,788.00 a year"), textOf("subscriptions_yearly"))
-        tap("subscription_not_Netflix")
+        tap("subscription_menu_Netflix"); tap("subscription_not_Netflix") // in the row's ⋯ menu since Slice 171
         compose.waitUntil(10_000) { !has("subscription_Netflix") && has("subscriptions_empty") }
         tap("subscriptions_show_ignored"); waitFor("subscription_Netflix")
     }

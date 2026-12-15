@@ -273,6 +273,8 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
             var reporting by rememberSaveable { mutableStateOf(false) }
             var calendaring by rememberSaveable { mutableStateOf(false) }
             var subscribing by rememberSaveable { mutableStateOf(false) }
+            // Slice 171: the repeating item Subscriptions' bell opens over it (decision 16)
+            var repeatingOpen by rememberSaveable { mutableStateOf<String?>(null) }
             var transferring by rememberSaveable { mutableStateOf(false) }
             var goaling by rememberSaveable { mutableStateOf(false) }
             var searching by rememberSaveable { mutableStateOf(false) }
@@ -886,7 +888,8 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                     k == 24 -> {
                         val subs by viewModel.subscriptions.collectAsStateWithLifecycle(context = MAIN)
                         ScreenBackHandler { subscribing = false; viewModel.closeSubscriptions() }
-                        app.expenses.ui.SubscriptionsScreen(subs, onBack = { subscribing = false; viewModel.closeSubscriptions() }, onNotOne = viewModel::ignoreSubscription, onShowIgnored = viewModel::showIgnoredSubscriptions, onRepeat = viewModel::repeatSubscription)
+                        app.expenses.ui.SubscriptionsScreen(subs, onBack = { subscribing = false; viewModel.closeSubscriptions() }, onNotOne = viewModel::ignoreSubscription, onShowIgnored = viewModel::showIgnoredSubscriptions, onRepeat = viewModel::repeatSubscription,
+                            onOpenReminder = { name -> s.recurring.firstOrNull { it.name.trim().equals(name.trim(), ignoreCase = true) }?.let { repeatingOpen = it.id; repeating = true } })
                     }
                     k == 27 -> {
                         ScreenBackHandler { categorising = false; viewModel.closeCategorise() }
@@ -976,6 +979,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onDelete = viewModel::deleteRecurring,
                             sinkingFunds = s.sinkingFunds, onSinkingFunds = viewModel::setSinkingFunds,
                             monthlyLimitMinor = s.budget.overall.limitMinor.takeIf { it > 0 && s.budget.period is app.expenses.core.domain.BudgetPeriod.Monthly },
+                            openItem = repeatingOpen, onOpened = { repeatingOpen = null },
                         )
                     }
                     k == 20 -> {

@@ -146,8 +146,12 @@ fun RecurringScreen(
     onSinkingFunds: (Boolean) -> Unit = {},
     /** The overall limit in minor units when the budget runs by the month (decision 13: the share only then), else null. */
     monthlyLimitMinor: Long? = null,
+    /** An item to open in the editor as the page opens (Subscriptions' bell on a subscription that already has its reminder); [onOpened] says it was taken. */
+    openItem: String? = null,
+    onOpened: () -> Unit = {},
 ) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) } // an item id, or NEW
+    LaunchedEffect(openItem) { if (openItem != null) { editing = openItem; onOpened() } }
     var asking by remember { mutableStateOf<DueUi?>(null) }
     asking?.let { d -> AmountDialog("Amount for ${d.name}", onConfirm = { onPost(d, it); asking = null }, onDismiss = { asking = null }) }
 
