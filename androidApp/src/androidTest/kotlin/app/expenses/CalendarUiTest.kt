@@ -75,14 +75,18 @@ class CalendarUiTest {
     }
 
     @Test
-    fun tappingADayListsItsEntriesAndOpeningOneEditsItAndTheCalendarFollows() {
+    fun tappingADaySaysItsTotalAndItsEntriesOpenOnActivityWhereEditingOneMovesTheCalendar() {
         expense("a", 12_000, 3, "Alpha"); expense("b", 8_000, 3, "Bravo")
         open(); tap("cal_day_3")
-        waitFor("cal_day_title"); text("cal_day_total").assertTextEquals("Spent ₹200.00")
-        waitFor("cal_line_Alpha"); waitFor("cal_line_Bravo")
-        tap("cal_line_Alpha"); compose.continueToForm() // an entry opens its detail first (UI S2); Edit puts the form up
+        waitFor("cal_day_title"); text("cal_day_total").assertTextEquals("₹200.00 spent")
+        // Slice 172 (decision 21): the entries are on Activity, on that one day; the panel no longer lists them
+        assertEquals(false, has("cal_line_Alpha"))
+        tap("cal_see_day"); waitFor("result_a"); waitFor("result_b")
+        tap("result_a"); compose.continueToForm() // an entry opens its detail first (UI S2); Edit puts the form up
         compose.onNodeWithTag("amount").performTextClearance(); compose.onNodeWithTag("amount").performTextInput("500"); tap("save")
-        waitFor("cal_month")                                   // back on the calendar, not the list
+        waitFor("result_a")                                   // back on that day's entries
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor("cal_month")                                   // and Back is the calendar
         compose.waitUntil(10_000) { runCatching { text("cal_amount_3").assertTextEquals("₹580") }.isSuccess }
         text("cal_total").assertTextEquals("Spent ₹580.00")
     }
@@ -113,7 +117,8 @@ class CalendarUiTest {
 
     @Test
     fun anEmptyDayAndTheHintAreSaidInWords() {
-        open(); waitFor("cal_hint"); tap("cal_day_9"); waitFor("cal_empty_day")
+        open(); waitFor("cal_hint"); tap("cal_day_1"); waitFor("cal_day_total")
+        text("cal_day_total").assertTextEquals("No spending") // the 1st is never after today
         text("cal_total").assertTextEquals("Spent ₹0.00")
     }
 }
