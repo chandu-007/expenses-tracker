@@ -69,6 +69,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material.icons.outlined.DragHandle
 import app.expenses.core.domain.formatted
+import app.expenses.core.domain.wholeAmounts
+import app.expenses.core.domain.CategoryInside
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.sizeIn
 import app.expenses.CategoryUi
 import app.expenses.core.domain.Category
 import app.expenses.core.domain.CategoryKind
@@ -108,11 +112,14 @@ fun CategoriesScreen(
     /** True once for a ledger that had categories before they got glyphs and colours (UI S3): a line at the top says so until the person taps "Got it". */
     lookNotice: Boolean = false,
     onLookNoticeSeen: () -> Unit = {},
+    /** Slice 166: each category's top payees of the last 90 days and the words under the totals, read when the page opens. */
+    inside: app.expenses.CategoryInsideUi = app.expenses.CategoryInsideUi(),
 ) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var suggesting by rememberSaveable { mutableStateOf(false) }
     var incomeTab by rememberSaveable { mutableStateOf(false) }
+    var reordering by rememberSaveable { mutableStateOf(false) } // decision 10: the handle and the arrows only after "Reorder"
     if (suggesting) {
         PlatformBackHandler(true) { suggesting = false }
         SuggestedCategoriesScreen(categories, onAdd = { onAddSuggested(it); suggesting = false }, onBack = { suggesting = false })
@@ -148,134 +155,156 @@ fun CategoriesScreen(
         topBar = {
             ScreenHeader(
                 "Categories", onBack, "categories_back",
-                actions = { if (!incomeTab) TextButton(onClick = { suggesting = true }, modifier = Modifier.testTag("suggested_categories")) { Text("Suggested") } },
+                actions = {
+                    HeaderTextButton(if (reordering) "Done" else "Reorder", "cat_reorder", onClick = { reordering = !reordering })
+                    // the board's "+" (decision 3): the old button's words and tag
+                    if (!reordering) HeaderAddButton("New category", "new_category") { creating = true }
+                },
             )
         },
-        floatingActionButton = { androidx.compose.material3.ExtendedFloatingActionButton(onClick = { creating = true }, modifier = Modifier.testTag("new_category"), icon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Add, contentDescription = null) }, text = { Text("New category") }) },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-        TipSlot("categories")
-        if (lookNotice) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).inlineCard(MaterialTheme.colorScheme.primary).padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp).testTag("look_notice"), verticalAlignment = Alignment.CenterVertically) {
-            Text("New look: every category now has an icon and a colour of its own. Tap a category to change them.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onLookNoticeSeen, modifier = Modifier.heightIn(min = 48.dp).testTag("look_notice_ok")) { Text("Got it") }
-        }
-        KindTabs(incomeTab = incomeTab, onSelect = { incomeTab = it })
         val shown = categories.filter { it.kind.serves(incomeTab) }
-        // this period's spend per category (UI S5): the mini bars are relative to the biggest one on the page; colours differ within the page ([CategoryLook.chartHues])
-        val biggest = shown.maxOfOrNull { it.spentMinor } ?: 0L
-        val hues = remember(shown) { app.expenses.core.domain.CategoryLook.chartHues(shown.map { it.id }, shown.map { c -> c.colorArgb?.let { (it and 0xFFFFFF).toInt() } }) }
         val feel = rememberFeel()
         // where each row is on the screen, for a drag: read only when a finger is down (a plain map, not state)
         val bounds = remember { HashMap<String, Pair<Float, Float>>() }
         var dragging by remember { mutableStateOf<String?>(null) }
         var dragDy by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-        LazyColumn(Modifier.fillMaxSize().testTag("categories_list"), contentPadding = PaddingValues(bottom = 88.dp)) {
-            items(shown, key = { it.id }) { c ->
-                val level = if (c.parentId == null) 0 else 1
-                val siblings = shown.filter { it.parentId == c.parentId }
-                val index = siblings.indexOfFirst { it.id == c.id }
-                val lifted = dragging == c.id
-                val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.4f
-                val rowModifier =
-                    Modifier.fillMaxWidth()
-                        .onGloballyPositioned { bounds[c.id] = it.positionInRoot().y to it.size.height.toFloat() }
-                        .zIndex(if (lifted) 1f else 0f)
-                        .graphicsLayer { translationY = if (lifted) dragDy else 0f; shadowElevation = if (lifted) 12f else 0f }
-                        .background(if (lifted) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-                        .clickable { editing = c.id }.padding(start = (16 + 28 * level).dp, end = 4.dp, top = 6.dp, bottom = 6.dp).testTag("cat_row_${c.id}")
-                val info: @Composable () -> Unit = {
-                    Column(Modifier.weight(1f)) {
-                        Text(c.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                        val note = buildList {
-                            if (c.hidden) add("hidden")
-                            if (c.kind == CategoryKind.BOTH) add("both")
-                            if (c.spentMinor > 0 && !incomeTab) add(app.expenses.core.domain.Money(c.spentMinor, app.expenses.core.domain.BaseCurrency.current).formatted() + " this period")
-                            add(if (c.usage == 0L) "not used yet" else "${c.usage} ${if (c.usage == 1L) "item" else "items"}")
-                        }.joinToString(" · ")
-                        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("cat_note_${c.id}"))
-                        if (!incomeTab && c.spentMinor > 0 && biggest > 0 && !LocalHideAmounts.current) {
-                            val hue = rgbColor(hues[shown.indexOf(c)])
-                            Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(hue.copy(alpha = 0.18f)).testTag("cat_bar_${c.id}")) {
-                                Box(Modifier.fillMaxWidth((c.spentMinor.toFloat() / biggest).coerceIn(0.02f, 1f)).fillMaxHeight().background(hue, androidx.compose.foundation.shape.CircleShape))
+        val currency = app.expenses.core.domain.BaseCurrency.current
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).testTag("categories_list"),
+            contentPadding = PaddingValues(start = Space.L, end = Space.L, bottom = Space.XXL), verticalArrangement = Arrangement.spacedBy(Space.S),
+        ) {
+            item(key = "tip") { TipSlot("categories") }
+            if (lookNotice) item(key = "look") {
+                Row(Modifier.fillMaxWidth().testTag("look_notice").inlineCard(MaterialTheme.colorScheme.primary).padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("New look: every category now has an icon and a colour of its own. Tap a category to change them.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onLookNoticeSeen, modifier = Modifier.heightIn(min = 48.dp).testTag("look_notice_ok")) { Text("Got it") }
+                }
+            }
+            item(key = "tabs") {
+                KindTabs(
+                    incomeTab = incomeTab, onSelect = { incomeTab = it },
+                    expenses = categories.count { it.kind.serves(false) }, income = categories.count { it.kind.serves(true) },
+                )
+            }
+            item(key = "rows_${incomeTab}") {
+                ListCard(tag = "categories_card") {
+                    shown.forEachIndexed { at, c ->
+                        if (at > 0) ListDivider()
+                        val level = if (c.parentId == null) 0 else 1
+                        val siblings = shown.filter { it.parentId == c.parentId }
+                        val index = siblings.indexOfFirst { it.id == c.id }
+                        val lifted = dragging == c.id
+                        val children = shown.filter { it.parentId == c.id }.map { it.name }
+                        val what = CategoryInside.line(children, inside.payees[c.id], c.uses)
+                        val note = listOfNotNull("Hidden".takeIf { c.hidden }, "Expenses and income".takeIf { c.kind == CategoryKind.BOTH }, what).joinToString(" · ")
+                        val total = c.spentMinor.takeIf { it > 0 && !incomeTab && !reordering }?.let { app.expenses.core.domain.Money(it, currency).formatted().wholeAmounts() }
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .onGloballyPositioned { bounds[c.id] = it.positionInRoot().y to it.size.height.toFloat() }
+                                .zIndex(if (lifted) 1f else 0f)
+                                .graphicsLayer { translationY = if (lifted) dragDy else 0f; shadowElevation = if (lifted) 12f else 0f }
+                                .background(if (lifted) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                                .padding(start = (28 * level).dp),
+                        ) {
+                            ListRow(
+                                c.name, note, "cat_row_${c.id}", onClick = { editing = c.id }, onClickLabel = "Change ${c.name}", chevron = false, lineTag = "cat_note_${c.id}",
+                                leading = { CategoryTilePreview(c.id, c.name, c.colorArgb, c.glyph, size = 40.dp) },
+                                amount = total, amountTag = "cat_total_${c.id}", amountLine = total?.let { inside.totalLabel },
+                            )
+                            if (reordering) Row(Modifier.fillMaxWidth().padding(end = Space.S), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                // the handle: press and hold, then drag to another place among the same level's categories (the arrows stay: a drag is not for everyone, WCAG 2.5.7)
+                                Box(
+                                    Modifier.size(48.dp).testTag("drag_${c.id}").semantics { contentDescription = "Drag to move ${c.name}, or use the arrows" }
+                                        .pointerInput(c.id, index, siblings.size) {
+                                            var last = index
+                                            fun target(): Int {
+                                                val me = bounds[c.id] ?: return index
+                                                val centre = me.first + me.second / 2f + dragDy
+                                                var best = index; var bestD = Float.MAX_VALUE
+                                                siblings.forEachIndexed { i, sib -> bounds[sib.id]?.let { (top, h) -> val d = kotlin.math.abs(top + h / 2f - centre); if (d < bestD) { bestD = d; best = i } } }
+                                                return best
+                                            }
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { dragging = c.id; dragDy = 0f; last = index; feel(Feel.LONG_PRESS) },
+                                                onDrag = { change, amount -> change.consume(); dragDy += amount.y; val t = target(); if (t != last) { last = t; feel(Feel.STEP) } },
+                                                onDragEnd = { val steps = target() - index; dragging = null; dragDy = 0f; repeat(kotlin.math.abs(steps)) { onMove(c.id, if (steps < 0) -1 else 1) } },
+                                                onDragCancel = { dragging = null; dragDy = 0f },
+                                            )
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Outlined.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                TextButton(onClick = { onMove(c.id, -1) }, enabled = index > 0, contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("up_${c.id}").semantics { contentDescription = "Move ${c.name} up" }) { Text("▲") }
+                                TextButton(onClick = { onMove(c.id, 1) }, enabled = index < siblings.lastIndex, contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("down_${c.id}").semantics { contentDescription = "Move ${c.name} down" }) { Text("▼") }
                             }
                         }
                     }
                 }
-                val controls: @Composable () -> Unit = {
-                    // the handle: press and hold, then drag to another place among the same level's categories (the arrows stay: a drag is not for everyone, WCAG 2.5.7)
-                    Box(
-                        Modifier.size(44.dp).testTag("drag_${c.id}").semantics { contentDescription = "Drag to move ${c.name}, or use the arrows" }
-                            .pointerInput(c.id, index, siblings.size) {
-                                var last = index
-                                fun target(): Int {
-                                    val me = bounds[c.id] ?: return index
-                                    val centre = me.first + me.second / 2f + dragDy
-                                    var best = index; var bestD = Float.MAX_VALUE
-                                    siblings.forEachIndexed { i, sib -> bounds[sib.id]?.let { (top, h) -> val d = kotlin.math.abs(top + h / 2f - centre); if (d < bestD) { bestD = d; best = i } } }
-                                    return best
-                                }
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { dragging = c.id; dragDy = 0f; last = index; feel(Feel.LONG_PRESS) },
-                                    onDrag = { change, amount -> change.consume(); dragDy += amount.y; val t = target(); if (t != last) { last = t; feel(Feel.STEP) } },
-                                    onDragEnd = { val steps = target() - index; dragging = null; dragDy = 0f; repeat(kotlin.math.abs(steps)) { onMove(c.id, if (steps < 0) -1 else 1) } },
-                                    onDragCancel = { dragging = null; dragDy = 0f },
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Outlined.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    TextButton(onClick = { onMove(c.id, -1) }, enabled = index > 0, contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.widthIn(min = 40.dp).testTag("up_${c.id}").semantics { contentDescription = "Move ${c.name} up" }) { Text("▲") }
-                    TextButton(onClick = { onMove(c.id, 1) }, enabled = index < siblings.lastIndex, contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.widthIn(min = 40.dp).testTag("down_${c.id}").semantics { contentDescription = "Move ${c.name} down" }) { Text("▼") }
-                }
-                // from 140% text the handle and the arrows go under the words: beside them the note had room for a word a line
-                if (stacked) Column(rowModifier) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CategoryTilePreview(c.id, c.name, c.colorArgb, c.glyph, size = 36.dp, modifier = Modifier.padding(end = 12.dp))
-                        info()
+            }
+            // "Ideas: Rent, EMI, School fees, Pets… Browse" (decision 12): the suggested groups not made yet; Browse opens the suggested list. Expenses only, as before.
+            if (!incomeTab && !reordering) {
+                val have = categories.map { it.name.lowercase() }.toSet()
+                val ideas = app.expenses.core.domain.CategoryCatalog.groups.map { it.name }.filter { it.lowercase() !in have }
+                item(key = "ideas") {
+                    ListCard {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = Space.L, end = Space.XS), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (ideas.isEmpty()) "Ideas: every suggested group is here" else "Ideas: " + ideas.take(4).joinToString(", ") + if (ideas.size > 4) "…" else "",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).testTag("cat_ideas"),
+                            )
+                            HeaderTextButton("Browse", "suggested_categories", onClick = { suggesting = true })
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { controls() }
-                } else Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
-                    CategoryTilePreview(c.id, c.name, c.colorArgb, c.glyph, size = 36.dp, modifier = Modifier.padding(end = 12.dp))
-                    info()
-                    controls()
                 }
-                HorizontalDivider()
+            }
+            item(key = "footer") {
+                Text(
+                    "Tap a category to rename it, change its icon and colour, nest it inside another, or merge it into one you keep.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.XS, vertical = Space.S),
+                )
             }
             if (stopped.isNotEmpty()) {
                 item(key = "stopped_heading") {
-                    Column(Modifier.padding(16.dp, 20.dp, 16.dp, 4.dp)) {
-                        Text("Suggestions turned off", style = MaterialTheme.typography.titleSmall)
-                        Text("After you file an entry, the app offers the same category to earlier entries with the same name. For these names you chose \"Stop asking\".", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column {
+                        ListGroupLabel("Suggestions turned off")
+                        Text("After you file an entry, the app offers the same category to earlier entries with the same name. For these names you chose \"Stop asking\".", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.XS))
                     }
                 }
-                items(stopped, key = { "stopped_${it.first}" }) { (key, name) ->
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 80.dp).testTag("similar_off_$key"), verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1)
-                        TextButton(onClick = { onAskAgain(key) }, modifier = Modifier.testTag("similar_ask_again_$key")) { Text("Ask again") }
+                item(key = "stopped") {
+                    ListCard {
+                        stopped.forEachIndexed { i, (key, name) ->
+                            if (i > 0) ListDivider()
+                            Row(Modifier.fillMaxWidth().padding(start = Space.L).testTag("similar_off_$key"), verticalAlignment = Alignment.CenterVertically) {
+                                Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { onAskAgain(key) }, modifier = Modifier.heightIn(min = 48.dp).testTag("similar_ask_again_$key")) { Text("Ask again") }
+                            }
+                        }
                     }
-                    HorizontalDivider()
                 }
             }
-        }
         }
     }
 }
 
-/** The two lists of categories. A simple pair of segments; the selected one is filled. */
+/** The two lists of categories with their counts (board: "Expenses · 23 | Income · 4"): a white thumb on the muted track (decision 2: this private switch only). The words wrap at a large text size. */
 @Composable
-private fun KindTabs(incomeTab: Boolean, onSelect: (Boolean) -> Unit) {
-    val indicator = androidx.compose.animation.core.animateFloatAsState(if (incomeTab) 1f else 0f, Motion.spring(), label = "catTab")
-    Box(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, Radius.M)) {
-            listOf(false to "Expenses", true to "Income").forEach { (inc, label) ->
-                val on = incomeTab == inc
-                Box(
-                    Modifier.weight(1f).padding(3.dp)
-                        .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, Radius.M)
-                        .clickable { onSelect(inc) }.padding(vertical = 10.dp)
-                        .testTag(if (inc) "cat_tab_income" else "cat_tab_expense")
-                        .semantics { selected = on },
-                    contentAlignment = Alignment.Center,
-                ) { Text(label, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge) }
+private fun KindTabs(incomeTab: Boolean, onSelect: (Boolean) -> Unit, expenses: Int, income: Int) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Space.XS).background(MaterialTheme.colorScheme.surfaceVariant, Radius.M).padding(3.dp)) {
+        listOf(Triple(false, "Expenses", expenses), Triple(true, "Income", income)).forEach { (inc, label, n) ->
+            val on = incomeTab == inc
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .then(if (on) Modifier.shadow(Elevation.Flat, Radius.M) else Modifier)
+                    .background(if (on) MaterialTheme.colorScheme.surface else Color.Transparent, Radius.M)
+                    .testTag(if (inc) "cat_tab_income" else "cat_tab_expense")
+                    .selectable(selected = on, role = androidx.compose.ui.semantics.Role.Tab, onClick = { onSelect(inc) }).padding(horizontal = Space.S, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "$label \u00B7 $n", textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                )
             }
         }
     }

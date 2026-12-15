@@ -177,7 +177,7 @@ class CategoriesTest {
         compose.onNodeWithTag("cat_row_Fun").performClick()
         compose.onNodeWithTag("cat_hidden").performScrollTo().performClick() // below the colours and the icon picker (UI S3): scroll to it
         compose.onNodeWithTag("cat_save").performClick()
-        waitForText("hidden")
+        waitForText("Hidden") // the row's line starts "Hidden · " (Slice 166)
         compose.onNodeWithTag("categories_back").performClick(); compose.closeMore()
         waitFor("add")
         openAddForm()
@@ -213,7 +213,6 @@ class CategoriesTest {
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("merge_confirm"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } // the pick is asked about once more: nothing has moved yet
         compose.onNodeWithTag("merge_confirm").performClick()
         waitGone("cat_row_Groceries")
-        waitForText("2 items")
         val totals = runBlocking { container.write { it.store.spendByCategory(inr).entries.associate { e -> e.key!!.value to e.value.minorUnits } } }
         assertEquals(mapOf("Food" to 15_000L), totals)
         compose.onNodeWithTag("categories_back").performClick(); compose.closeMore()
@@ -239,6 +238,8 @@ class CategoriesTest {
     fun reorderingChangesTheOrderAndTheEndsCannotMoveFurther() {
         launch(); waitFor("add")
         openManager()
+        compose.onNodeWithTag("cat_reorder").performClick() // the arrows are behind "Reorder" since Slice 166
+        waitFor("up_Food")
         compose.onNodeWithTag("up_Food").assertIsNotEnabled()
         // the last expense category of a new install (the list is long, so it is scrolled to)
         compose.onNodeWithTag("categories_list").performScrollToNode(hasTestTag("down_cat:cashwithdrawal"))

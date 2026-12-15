@@ -826,8 +826,9 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                     }
                     k == 12 -> {
                         ScreenBackHandler { managingCategories = false }
+                        val inside by viewModel.categoryInside.collectAsStateWithLifecycle(context = MAIN)
                         CategoriesScreen(
-                            categories = s.categories,
+                            categories = s.categories, inside = inside,
                             onBack = { managingCategories = false },
                             onCreate = { name, parent, color, kind -> viewModel.createCategory(name, parent, color, kind) },
                             onUpdate = viewModel::updateCategory,

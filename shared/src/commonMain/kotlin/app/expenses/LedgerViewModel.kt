@@ -98,6 +98,7 @@ import app.expenses.core.domain.CardTerms
 import app.expenses.core.domain.CardText
 import app.expenses.core.domain.CardSummaryText
 import app.expenses.core.domain.AccountsPage
+import app.expenses.core.domain.CategoryInside
 import app.expenses.core.domain.wholeAmounts
 import app.expenses.core.domain.CurrencyChoices
 import app.expenses.core.domain.Appearances
@@ -418,6 +419,9 @@ data class SubscriptionRowUi(
     /** "Last charged ₹99 on 12 Oct": the latest price and day. */ val lastText: String = "",
     /** "Price went up from ₹75" or "Price went down from ₹99" when the latest price differs from what it was by 5% or more; empty otherwise. */ val priceNote: String = "", val priceUp: Boolean = false,
 )
+
+/** The Categories page's extra words (Slice 166): each category's top payees of the last 90 days, and "this month" or "this period" under the totals. */
+data class CategoryInsideUi(val payees: Map<String, List<String>> = emptyMap(), val totalLabel: String = "this period")
 
 data class SubscriptionsUi(val rows: List<SubscriptionRowUi> = emptyList(), val monthlyText: String = "", val yearlyText: String = "", val ignored: Int = 0)
 
@@ -1638,7 +1642,21 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     private var balancesJob: kotlinx.coroutines.Job? = null
 
     fun setAccountsScreenOpen(open: Boolean) { accountsOpen = open; if (open) scheduleSlowFigures() }
-    fun setCategoriesScreenOpen(open: Boolean) { categoriesOpen = open; if (open) scheduleSlowFigures() }
+    fun setCategoriesScreenOpen(open: Boolean) { categoriesOpen = open; if (open) { scheduleSlowFigures(); loadCategoryInside() } }
+
+    private val _categoryInside = MutableStateFlow(CategoryInsideUi())
+    /** The Categories page's "what is inside" and its total's words (Slice 166), read when the page opens. */
+    val categoryInside: StateFlow<CategoryInsideUi> get() = _categoryInside
+
+    /** Slice 166, decision 9: ONE grouped read of the last 90 days' payees per category (timed by CategoryInsidePerfTest), under the write lock like every page read; [done] runs once it is published. */
+    fun loadCategoryInside(done: () -> Unit = {}) = withStore { ok -> _categoryInside.value = categoryInsideOf(ok, nowMillis()); done() }
+
+    /** The read and the ranking alone (public for CategoryInsidePerfTest, which times it inside the lock). */
+    fun categoryInsideOf(ok: AppContainer.Opened.Ok, now: Long): CategoryInsideUi {
+        val rows = ok.db.schemaQueries.categoryPayeeCounts(BaseCurrency.current.code, now - CategoryInside.DAYS * 86_400_000L).executeAsList()
+            .mapNotNull { r -> val cat = r.category_id; val who = r.merchant; if (cat == null || who == null) null else CategoryInside.PayeeCount(cat, who, r.uses) }
+        return CategoryInsideUi(CategoryInside.topPayees(rows), CategoryInside.totalLabel(ok.budgets.period()))
+    }
 
     /**
      * The two figures that read the whole ledger, the account balances and the live entry count behind the backup reminder, are not part of a

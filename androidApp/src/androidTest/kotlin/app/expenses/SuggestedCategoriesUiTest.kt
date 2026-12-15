@@ -1,6 +1,7 @@
 package app.expenses
 
 import android.content.Intent
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,7 +33,11 @@ class SuggestedCategoriesUiTest {
 
     private fun has(tag: String) = compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun waitFor(tag: String) = FailureShot.around("SuggestedCategories_waitFor_$tag") { compose.waitUntil(10_000) { has(tag) } }
-    private fun tap(tag: String) { waitFor(tag); compose.onNodeWithTag(tag, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performClick() }
+    private fun tap(tag: String) {
+        // Browse (`suggested_categories`) is in the Ideas row under the categories since Slice 166: the lazy list is scrolled to it first
+        if (tag == "suggested_categories") compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("categories_list", useUnmergedTree = true).performScrollToNode(hasTestTag(tag)) }.isSuccess }
+        waitFor(tag); compose.onNodeWithTag(tag, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performClick()
+    }
     private fun cats() = runBlocking { container.write { it.categories.list() } }!!
 
     @Test

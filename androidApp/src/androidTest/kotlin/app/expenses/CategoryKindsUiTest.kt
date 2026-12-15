@@ -76,6 +76,8 @@ class CategoryKindsUiTest {
         tap("cat_tab_expense")
         waitFor("cat_row_Food")
         assertFalse(has("cat_row_income:salary"))
+        // Browse sits in the Ideas row under the list (Slice 166): scrolled to
+        runCatching { compose.onNodeWithTag("categories_list", useUnmergedTree = true).performScrollToNode(hasTestTag("suggested_categories")) }
         assertTrue(has("suggested_categories"))
     }
 
