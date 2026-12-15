@@ -37,6 +37,11 @@ import androidx.compose.ui.unit.dp
 import app.expenses.TransferCandidateRowUi
 import app.expenses.TransferCandidatesUi
 import app.expenses.TransferGroupUi
+import androidx.compose.foundation.layout.PaddingValues
+import app.expenses.core.domain.wholeAmounts
+import app.expenses.core.domain.formatted
+import app.expenses.core.domain.BaseCurrency
+import app.expenses.core.domain.Money
 
 /**
  * Entries already in the ledger that look like money moving between the person's own accounts (cash taken out at an ATM, a move from one account to another, a transfer to oneself), found for
@@ -50,22 +55,16 @@ fun TransferCandidatesScreen(
     state: TransferCandidatesUi?, onBack: () -> Unit, onMake: (String, List<String>, String) -> Unit, onNotOne: (String, List<String>) -> Unit, onShowDismissed: () -> Unit,
     onCreateCash: () -> Unit, onUndo: (String) -> Unit, onUndoGone: (String) -> Unit,
 ) {
-    // "key|id" for a ticked row, the keys of the groups whose ticks the person has touched (until then a group's own preselection stands), and "key|accountId" for a chosen destination:
-    // plain strings survive a rotation
-    var ticked by rememberSaveable { mutableStateOf(setOf<String>()) }
-    var touched by rememberSaveable { mutableStateOf(setOf<String>()) }
+    // board Transfers (Slice 168, decisions 35 to 37): the total, then one card per candidate with "Real spending" and its action, each one step with an Undo; "Mark all N" above a group of 3 or
+    // more; the account the money went to is chosen once per group, and only when there is a choice (two or more Cash accounts, or any account for a transfer to yourself)
     var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
     var creating by rememberSaveable { mutableStateOf(false) }
     val snackbar = rememberUndoSnackbar(state?.undo, onUndo, onUndoGone)
-    fun selection(g: TransferGroupUi): List<String> {
-        val ids = g.rows.map { it.id }
-        return if (g.key in touched) ids.filter { "${g.key}|$it" in ticked } else if (g.preselect) ids else emptyList()
-    }
     fun destination(g: TransferGroupUi): String? = chosen.firstOrNull { it.startsWith("${g.key}|") }?.substringAfter('|')?.takeIf { id -> g.destinations.any { it.id == id } } ?: g.suggested
-    fun setSelection(g: TransferGroupUi, ids: Set<String>) { ticked = ticked.filterNot { it.startsWith("${g.key}|") }.toSet() + ids.map { "${g.key}|$it" }; touched = touched + g.key }
+    val currency = BaseCurrency.current
 
     Scaffold(
-        topBar = { ScreenHeader("Transfer candidates", onBack, "transfer_candidates_back") },
+        topBar = { ScreenHeader("Transfers counted as spending", onBack, "transfer_candidates_back") },
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
     ) { padding ->
         if (state == null) return@Scaffold
@@ -73,91 +72,100 @@ fun TransferCandidatesScreen(
             onDismissRequest = { creating = false },
             title = { Text("Create a Cash account?") },
             text = { Text("You have no Cash account yet. This adds one named Cash with nothing in it, so withdrawals have somewhere to go. You can rename or remove it under Accounts.") },
-            confirmButton = { TextButton(onClick = { creating = false; onCreateCash() }, modifier = Modifier.testTag("transfer_candidates_create_cash_confirm")) { Text("Create Cash") } },
-            dismissButton = { TextButton(onClick = { creating = false }, modifier = Modifier.testTag("transfer_candidates_create_cash_cancel")) { Text("Not now") } },
+            confirmButton = { TextButton(onClick = { creating = false; onCreateCash() }, modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_candidates_create_cash_confirm")) { Text("Create Cash") } },
+            dismissButton = { TextButton(onClick = { creating = false }, modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_candidates_create_cash_cancel")) { Text("Not now") } },
         )
-        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("transfer_candidates_list")) {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).testTag("transfer_candidates_list"),
+            contentPadding = PaddingValues(start = Space.L, end = Space.L, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Space.S),
+        ) {
             item(key = "head") {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Entries that look like money moving between your own accounts. Nothing changes until you press Make transfers, and Undo puts everything back.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    state.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp).testTag("transfer_candidates_notice")) }
-                    if (state.loading) Text("Looking through your entries…", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp).testTag("transfer_candidates_loading"))
+                Column(verticalArrangement = Arrangement.spacedBy(Space.XS)) {
+                    if (state.loading) Text("Looking through your entries…", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Space.S).testTag("transfer_candidates_loading"))
                     else if (state.groups.isEmpty()) {
-                        Text("Nothing to fix.", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp).testTag("transfer_candidates_empty"))
-                        Text("No cash withdrawals or moves between your own accounts are being counted as spending. This page looks again every time you open it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("All sorted.", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = Space.S).testTag("transfer_candidates_empty"))
+                        Text("Nothing left to fix. Your spending figures now count only real spending.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        val total = state.groups.sumOf { g -> g.rows.sumOf { it.amountMinor } }
+                        HeroFigure(
+                            null, Money(total, currency).formatted().wholeAmounts(),
+                            "may be counted as spending but only moved between your own accounts. Nothing changes until you choose.",
+                            figureTag = "transfer_candidates_total", lineTag = "transfer_candidates_intro",
+                        )
                     }
+                    state.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Space.XS).testTag("transfer_candidates_notice")) }
                 }
-                HorizontalDivider()
             }
             for (g in state.groups) {
-                val picked = selection(g)
                 val dest = destination(g)
                 val destName = g.destinations.firstOrNull { it.id == dest }?.name
+                val cash = g.destinations.filter { it.type == "CASH" }
+                // a cash withdrawal goes to Cash: a choice only with two or more Cash accounts; a transfer to yourself needs the other account
+                val chooser = if (g.key == "cash") cash.size >= 2 else g.destinations.isNotEmpty()
+                val offered = if (g.key == "cash") cash else g.destinations
+                val ready = g.key == "own" || dest != null
                 item(key = "g_${g.key}") {
-                    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp).testTag("transfer_candidates_group_${g.key}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${g.title} (${g.rows.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("transfer_candidates_title_${g.key}"))
-                        Text(g.blurb, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.fillMaxWidth().testTag("transfer_candidates_group_${g.key}"), verticalArrangement = Arrangement.spacedBy(Space.XS)) {
+                        ListGroupLabel("${g.title} · ${g.rows.size}", tag = "transfer_candidates_title_${g.key}")
+                        if (chooser) {
+                            var menu by rememberSaveable(g.key) { mutableStateOf(false) }
+                            TrailingOrBelow(Modifier.fillMaxWidth(), minMain = 120.dp, main = {
+                                Text(if (g.key == "cash") "The money went to" else "The other account", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }, trailing = {
+                                androidx.compose.foundation.layout.Box {
+                                    OutlinedButton(onClick = { menu = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_candidates_dest_${g.key}")) { Text(destName ?: "Choose an account") }
+                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        offered.forEach { a -> DropdownMenuItem(text = { Text(a.name) }, onClick = { menu = false; chosen = chosen.filterNot { it.startsWith("${g.key}|") } + "${g.key}|${a.id}" }, modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_candidates_to_${g.key}_${a.name}")) }
+                                    }
+                                }
+                            })
+                        }
+                        if (g.canCreateCash) TextButton(onClick = { creating = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_candidates_create_cash")) { Text("Create a Cash account") }
+                        if (g.rows.size >= 3) Button(
+                            onClick = { onMake(g.key, g.rows.map { it.id }, dest.orEmpty()) }, enabled = ready,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("transfer_candidates_make_${g.key}"),
+                        ) { Text("Mark all ${g.rows.size} as transfers") }
                     }
                 }
                 items(g.rows, key = { "r_${g.key}_${it.id}" }) { r ->
-                    CandidateRow(r, g.key, r.id in picked, destName) { on -> setSelection(g, if (on) picked.toSet() + r.id else picked.toSet() - r.id) }
-                    Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { onNotOne(g.key, listOf(r.id)) }, modifier = Modifier.testTag("transfer_candidates_not_${r.id}")) { Text("Not a transfer") }
-                    }
-                    HorizontalDivider()
-                }
-                item(key = "f_${g.key}") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (g.destinations.isNotEmpty()) {
-                            var menu by rememberSaveable(g.key) { mutableStateOf(false) }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(if (g.key == "cash") "Move the money to" else "Other account", style = MaterialTheme.typography.bodyMedium)
-                                androidx.compose.foundation.layout.Box {
-                                    OutlinedButton(onClick = { menu = true }, modifier = Modifier.testTag("transfer_candidates_dest_${g.key}")) { Text(destName ?: "Choose an account") }
-                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        g.destinations.forEach { a -> DropdownMenuItem(text = { Text(a.name) }, onClick = { menu = false; chosen = chosen.filterNot { it.startsWith("${g.key}|") } + "${g.key}|${a.id}" }, modifier = Modifier.testTag("transfer_candidates_to_${g.key}_${a.name}")) }
-                                    }
-                                }
-                            }
-                            if (g.canCreateCash) TextButton(onClick = { creating = true }, modifier = Modifier.testTag("transfer_candidates_create_cash")) { Text("Create a Cash account") }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                            val all = picked.size == g.rows.size
-                            OutlinedButton(onClick = { setSelection(g, if (all) emptySet() else g.rows.map { it.id }.toSet()) }, modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_candidates_all_${g.key}")) { Text(if (all) "Clear all" else "Select all") }
-                            Button(
-                                onClick = { onMake(g.key, picked, dest.orEmpty()) }, enabled = picked.isNotEmpty() && (g.key == "own" || dest != null),
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_candidates_make_${g.key}"),
-                            ) { Text(if (picked.isEmpty()) "Make transfers" else "Make ${picked.size} ${if (picked.size == 1) "transfer" else "transfers"}") }
-                            OutlinedButton(onClick = { onNotOne(g.key, picked) }, enabled = picked.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_candidates_not_selected_${g.key}")) { Text("Not a transfer") }
-                        }
-                    }
-                    HorizontalDivider()
+                    CandidateCard(
+                        r, g.key, destName, ready,
+                        onReal = { onNotOne(g.key, listOf(r.id)) }, onDo = { if (ready) onMake(g.key, listOf(r.id), dest.orEmpty()) },
+                    )
                 }
             }
             if (state.dismissed > 0) item(key = "dismissed") {
-                TextButton(onClick = onShowDismissed, modifier = Modifier.padding(8.dp).testTag("transfer_candidates_show_dismissed")) {
-                    Text("Show the ${state.dismissed} you marked as not ${if (state.dismissed == 1) "a transfer" else "transfers"}")
+                TextButton(onClick = onShowDismissed, modifier = Modifier.heightIn(min = 48.dp).testTag("transfer_candidates_show_dismissed")) {
+                    Text("Show the ${state.dismissed} you marked as real spending")
                 }
             }
         }
     }
 }
 
-/** One suggestion: a tick box row (the whole row toggles, as one control for a screen reader), with where the money moves from and to. */
+/**
+ * One candidate (board): its name and amount, "Bank · 9 Nov · probably went into Cash", the reason, then "Real spending" (`transfer_candidates_not_<id>`) and the action
+ * (`transfer_candidates_do_<id>`: "Move to Cash" for a withdrawal, "Mark as transfer" otherwise), off until the account the money went to is known.
+ */
 @Composable
-private fun CandidateRow(r: TransferCandidateRowUi, group: String, on: Boolean, destName: String?, onToggle: (Boolean) -> Unit) {
+private fun CandidateCard(r: TransferCandidateRowUi, group: String, destName: String?, ready: Boolean, onReal: () -> Unit, onDo: () -> Unit) {
     val other = if (group == "own") r.toName else destName ?: "…"
     val route = if (r.outgoing) "${r.fromName} → $other" else "$other → ${r.fromName}"
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = on, role = Role.Checkbox, onValueChange = onToggle).padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).testTag("transfer_candidates_row_${r.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp).testTag("transfer_candidates_check_${r.id}"))
-        Column(Modifier.weight(1f)) {
-            Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, modifier = Modifier.testTag("transfer_candidates_title_${r.id}"))
-            Text("${r.dateText} · $route", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("transfer_candidates_route_${r.id}"))
-            Text(r.reason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(r.amountText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp).testTag("transfer_candidates_amount_${r.id}"))
+    ListCard(tag = "transfer_candidates_row_${r.id}") {
+        ListRow(
+            r.title, "${r.dateText} · $route", "transfer_candidates_card_${r.id}", onClick = null,
+            titleTag = "transfer_candidates_title_${r.id}", lineTag = "transfer_candidates_route_${r.id}",
+            amount = r.amountText, amountTag = "transfer_candidates_amount_${r.id}",
+            below = { Text(r.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        )
+        ButtonPair(
+            "Real spending", onReal, "transfer_candidates_not_${r.id}",
+            if (group == "cash") "Move to ${destName ?: "Cash"}" else "Mark as transfer", onDo, "transfer_candidates_do_${r.id}",
+            Modifier.padding(start = Space.L, end = Space.L, bottom = Space.M), enabled = true,
+        )
+        if (!ready) Text(
+            if (group == "cash") "Choose where the money went, above." else "Choose the other account, above.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Space.L, end = Space.L, bottom = Space.M),
+        )
     }
 }

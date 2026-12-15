@@ -305,7 +305,7 @@ class AccessibilityUiTest {
         }
         launch(); compose.openMore(); tap("open_transfer_candidates"); waitFor("transfer_candidates_row_atm"); waitFor("transfer_candidates_row_self")
         check("Transfer candidates", "transfer_candidates_list")
-        tap("transfer_candidates_row_self"); tap("transfer_candidates_dest_self"); waitFor("transfer_candidates_to_self_Cash")
+        tap("transfer_candidates_dest_self"); waitFor("transfer_candidates_to_self_Cash")
         check("Transfer candidates with a destination menu open", "transfer_candidates_to_self_Cash")
     }
 
