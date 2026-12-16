@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.expenses.AccountUi
 import app.expenses.CaptureSettingsUi
@@ -358,8 +359,9 @@ private fun InboxCard(
                 CategoryAvatar(r.payee ?: r.issuer, r.payee ?: r.issuer, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(r.payee ?: r.issuer, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    // the date stays on one line ("5 Dec", never "5 / Dec" at a line end at 200%): no-break spaces inside it; the spoken words below keep plain ones
                     Text(
-                        "${r.issuer}" + (r.last4?.let { " ··$it" } ?: "") + " · ${r.dateText}" + when (r.payeeKind) { "person" -> " · ${if (credit) "from" else "to"} a person"; "business" -> " · ${if (credit) "from" else "to"} a business"; else -> "" },
+                        "${r.issuer}" + (r.last4?.let { " ··$it" } ?: "") + " · ${unbrokenDate(r.dateText)}" + when (r.payeeKind) { "person" -> " · ${if (credit) "from" else "to"} a person"; "business" -> " · ${if (credit) "from" else "to"} a business"; else -> "" },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = "${if (credit) "Money in" else "Money out"}, ${r.issuer}${r.last4?.let { " ending $it" } ?: ""}, ${r.dateText}" }.testTag("inbox_meta_${r.id}"),
                     )
                 }
@@ -523,27 +525,26 @@ private fun InboxCard(
                     OutlinedButton(onClick = { onDismiss(r.id) }, modifier = Modifier.testTag("inbox_billpay_ignore_${r.id}")) { Text("Ignore") }
                 }
             } else if (legMode) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { feel(Feel.SAVE); onJoin(r.id, r.otherLegEntryId) { p -> problem = p } },
-                        modifier = Modifier.weight(1f).testTag("inbox_join_${r.id}"),
-                    ) { Text("Add to that transfer") }
-                    OutlinedButton(onClick = { onDismiss(r.id) }, modifier = Modifier.testTag("inbox_skip_${r.id}")) { Text("Skip") }
-                }
+                ActionAndSkip(
+                    action = { m -> Button(onClick = { feel(Feel.SAVE); onJoin(r.id, r.otherLegEntryId) { p -> problem = p } }, modifier = m.testTag("inbox_join_${r.id}")) { Text("Add to that transfer", textAlign = TextAlign.Center) } },
+                    skip = { m -> OutlinedButton(onClick = { onDismiss(r.id) }, modifier = m.testTag("inbox_skip_${r.id}")) { Text("Skip") } },
+                )
                 TextButton(onClick = { asNew = true }, modifier = Modifier.testTag("inbox_leg_apart_${r.id}")) { Text("It is a different payment") }
-            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = {
-                        feel(Feel.SAVE)
-                        // a transfer the person chose goes from the text's account to the other (or the other way for money in); one the app proposed goes where its card says
-                        val from = if (pickedTransfer) (if (credit) other else account) else fromAcct
-                        val to = if (pickedTransfer) (if (credit) account else other) else toAcct
-                        onConfirm(r.id, account, category, if (paired) r.treatment else if (pickedTransfer) "TRANSFER" else "PAYMENT", from, to, r.refundOfEntry) { p -> problem = p }
-                    },
-                    enabled = if (pickedTransfer) account.isNotEmpty() && other.isNotEmpty() else account.isNotEmpty() || paired, modifier = Modifier.weight(1f).testTag("inbox_add_${r.id}"),
-                ) { Text(if (r.duplicateNote != null) "Add anyway" else if (pickedTransfer) "Add as transfer" else if (paired) "Add as ${r.treatmentLabel}" else "Add") }
-                OutlinedButton(onClick = { onDismiss(r.id) }, modifier = Modifier.testTag("inbox_skip_${r.id}")) { Text("Skip") }
-            }
+            } else ActionAndSkip(
+                action = { m ->
+                    Button(
+                        onClick = {
+                            feel(Feel.SAVE)
+                            // a transfer the person chose goes from the text's account to the other (or the other way for money in); one the app proposed goes where its card says
+                            val from = if (pickedTransfer) (if (credit) other else account) else fromAcct
+                            val to = if (pickedTransfer) (if (credit) account else other) else toAcct
+                            onConfirm(r.id, account, category, if (paired) r.treatment else if (pickedTransfer) "TRANSFER" else "PAYMENT", from, to, r.refundOfEntry) { p -> problem = p }
+                        },
+                        enabled = if (pickedTransfer) account.isNotEmpty() && other.isNotEmpty() else account.isNotEmpty() || paired, modifier = m.testTag("inbox_add_${r.id}"),
+                    ) { Text(if (r.duplicateNote != null) "Add anyway" else if (pickedTransfer) "Add as transfer" else if (paired) "Add as ${r.treatmentLabel}" else "Add", textAlign = TextAlign.Center) }
+                },
+                skip = { m -> OutlinedButton(onClick = { onDismiss(r.id) }, modifier = m.testTag("inbox_skip_${r.id}")) { Text("Skip") } },
+            )
             // what is not needed to answer: the other categories, and why the account is asked. One toggle, the same place on every card that has any of it (right under Add and Skip).
             if (hasMore) {
                 TextButton(onClick = { moreOptions = !moreOptions }, modifier = Modifier.testTag("inbox_more_options_${r.id}")) { Text(if (moreOptions) "Fewer options" else "More options") }
@@ -669,7 +670,7 @@ private fun TransferPairCard(r: InboxRowUi, accounts: List<AccountUi>, onConfirm
                 Column(Modifier.weight(1f)) {
                     Text("Transfer from ${nameOf(r.fromAccountId)} to ${nameOf(r.toAccountId)} ${r.amountText}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("inbox_transfer_${r.id}"))
                     Text(
-                        "Between your own accounts · ${r.dateText}" + (r.payee?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                        "Between your own accounts · ${unbrokenDate(r.dateText)}" + (r.payee?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("inbox_meta_${r.id}"),
                     )
                 }
@@ -790,3 +791,29 @@ private const val CREDIT_QUICK_CHIPS = 4
 
 /** How many other waiting payees "Same shop as..." on a card offers as chips; the rest are typed. */
 private const val SAME_SHOP_CARD_SUGGESTIONS = 6
+
+/** A short date as one unbreakable piece ("5 Dec", "5 Dec 2025"): its spaces made no-break, so a line ends before it or after it, never inside it. */
+internal fun unbrokenDate(s: String): String = s.replace(' ', '\u00A0')
+
+/**
+ * A card's main button and Skip: side by side, the main one taking the rest of the row, while its words fit there on one line; else one above the other at full width, the main one first
+ * (360 dp at 200%: "Add as cash withdrawal" broke inside "withdrawal" in a round button beside Skip). Each gets the [Modifier] to put its tag on.
+ */
+@Composable
+private fun ActionAndSkip(action: @Composable (Modifier) -> Unit, skip: @Composable (Modifier) -> Unit) {
+    val gap = 8.dp
+    androidx.compose.ui.layout.Layout(contents = listOf({ action(Modifier.heightIn(min = 48.dp)) }, { skip(Modifier.heightIn(min = 48.dp)) }), modifier = Modifier.fillMaxWidth()) { (ma, ms), c ->
+        val a = ma.first(); val s = ms.first(); val g = gap.roundToPx(); val w = c.maxWidth
+        val skipW = s.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity)
+        if (a.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) + g + skipW <= w) {
+            val aw = w - g - skipW
+            val h = maxOf(a.minIntrinsicHeight(aw), s.minIntrinsicHeight(skipW))
+            val pa = a.measure(androidx.compose.ui.unit.Constraints.fixed(aw, h)); val ps = s.measure(androidx.compose.ui.unit.Constraints.fixed(skipW, h))
+            layout(w, h) { pa.place(0, 0); ps.place(aw + g, 0) }
+        } else {
+            val full = androidx.compose.ui.unit.Constraints(minWidth = w, maxWidth = w)
+            val pa = a.measure(full); val ps = s.measure(full)
+            layout(w, pa.height + g + ps.height) { pa.place(0, 0); ps.place(0, pa.height + g) }
+        }
+    }
+}

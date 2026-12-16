@@ -104,9 +104,11 @@ fun PrivacyScreen(permissions: List<PermissionRow>, canUseInternet: Boolean, onB
                 Section("Never asks for", "verify_not_have") {
                     if (declared != null) {
                         val claims = PermissionClaims.of(declared)
-                        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 2, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // two a row; one a row at large text, where a half row broke "Contacts" and "Microphone" inside the word (200%)
+                        val perRow = if (isLargeText()) 1 else 2
+                        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = perRow, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             claims.notRequested.forEach { c -> NotAskedChip(c, Modifier.weight(1f)) }
-                            if (claims.notRequested.size % 2 == 1) Box(Modifier.weight(1f))
+                            if (perRow == 2 && claims.notRequested.size % 2 == 1) Box(Modifier.weight(1f))
                         }
                         Text(PermissionClaims.summary(claims), style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.testTag("verify_summary"))
                         Text("Read from the installed app just now. Android shows the same under Settings › Apps › Expenses › Permissions.", style = MaterialTheme.typography.bodySmall, color = quiet)

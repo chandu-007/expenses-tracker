@@ -178,7 +178,7 @@ private fun AccountListRow(a: AccountRowUi, onClick: () -> Unit) {
     ListRow(
         a.name, a.kindLine(), "account_${a.name}", onClick = onClick, onClickLabel = "Open ${a.name}", chevron = false,
         leading = { ListIconTile(a.icon()) },
-        amount = if (a.owed) a.balanceText.removePrefix("-") else a.balanceText, amountTag = "balance_${a.name}",
+        amount = shownBalance(a), amountTag = "balance_${a.name}",
         amountLine = if (a.owed) "owed" else null,
         below = if (card == null || (limit.isEmpty() && status.isEmpty())) null else ({
             if (limit.isNotEmpty()) {
@@ -253,13 +253,15 @@ private fun AccountDialog(
         text = {
             // The dialog always leaves room for the keyboard below it (it comes up by itself when the dialog opens), so its content scrolls above the keyboard and Save and Cancel stay in view.
             // The room is fixed, so nothing moves when the keyboard comes: resizing the window for it made taps miss.
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // what the balance is now comes right under the name, so at 200% it is in view; while more is below, the last lines fade out (as the Add form's): a line half under the edge reads as "scroll", not as cut
+            val scroll = rememberScrollState()
+            Column(Modifier.then(if (scroll.canScrollForward) Modifier.fadeBottomEdge(FORM_EDGE_FADE_DP.dp) else Modifier).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it; problem = null }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("account_name"))
+                // what the balance is now and the way to correct it (the opening balance below is what the balance started from, which is not what most people mean by a wrong balance)
+                if (existing != null) FixBalanceSection(existing, onOpen = { onFixThis(existing.id) })
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ACCOUNT_TYPE_LABELS.forEach { (key, label) -> FilterChip(selected = type == key, onClick = { type = key; problem = null }, label = { Text(label) }, modifier = Modifier.testTag("type_$key")) }
                 }
-                // what the balance is now and the way to correct it (the opening balance below is what the balance started from, which is not what most people mean by a wrong balance)
-                if (existing != null) FixBalanceSection(existing, onOpen = { onFixThis(existing.id) })
                 OutlinedTextField(
                     opening, { opening = it; problem = null },
                     label = { Text(if (liability) "Amount owed today (optional)" else "Balance today (optional)") },

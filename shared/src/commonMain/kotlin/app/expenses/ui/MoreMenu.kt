@@ -130,9 +130,11 @@ private fun RowView(r: MoreRow) {
             Icon(r.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
-            Text(r.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // two lines each, ellipsized, at the usual sizes; at large text every word shows (200% cut "Why isn't capture work…" and "says w…")
+            val lines = if (isLargeText()) Int.MAX_VALUE else 2
+            Text(r.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = lines, overflow = TextOverflow.Ellipsis)
             // a line can carry a figure (the budget left, the accounts' net): whole units, as the board (the app's Text masks it under Hide amounts)
-            Text(r.subtitle.wholeAmounts(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(r.subtitle.wholeAmounts(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = lines, overflow = TextOverflow.Ellipsis)
         }
         if (r.switchOn != null) Switch(checked = r.switchOn, onCheckedChange = null)
         else Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)

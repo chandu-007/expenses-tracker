@@ -75,7 +75,7 @@ fun AccountTile(a: AccountRowUi, compact: Boolean, onClick: () -> Unit, modifier
     val tag = if (compact) "balance_chip_${a.name}" else "account_${a.name}"
     // what the small chip reads out and what the tests read: masked like every other amount while Hide amounts is on; a card's due words ("due in 6 d") are drawn on the tile, so they are read too
     val due = if (compact) a.card?.dueShort?.takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty() else ""
-    val label = privately(a.name + (if (a.owed) " · owed" else "") + " " + a.balanceText + due)
+    val label = privately(a.name + (if (a.owed) " · owed" else "") + " " + shownBalance(a) + due)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val reduce = LocalReduceMotion.current
@@ -134,7 +134,7 @@ private fun CompactTileBody(a: AccountRowUi, ink: Color, isCard: Boolean) {
         Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Text(a.name, color = ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Column {
-                Text((if (a.owed) a.balanceText.removePrefix("-") else a.balanceText).wholeAmounts(), color = ink, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp))
+                Text(shownBalance(a).wholeAmounts(), color = ink, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp))
                 val sub = listOfNotNull("owed".takeIf { a.owed }, a.card?.dueShort?.takeIf { it.isNotEmpty() }).joinToString(" · ")
                 if (sub.isNotEmpty()) Text(sub, color = if (a.owed) Signal.watch else ink.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -147,6 +147,14 @@ private fun CompactTileBody(a: AccountRowUi, ink: Color, isCard: Boolean) {
         }
     }
 }
+
+/**
+ * A balance as Home shows it: what is owed without its minus ("owed" says it), and while amounts are hidden with no sign at all ("-₹••••" said the account was below zero).
+ * The tile's spoken label is unchanged.
+ */
+@Composable
+internal fun shownBalance(a: AccountRowUi): String =
+    if (a.owed || LocalHideAmounts.current) a.balanceText.removePrefix("-").removePrefix("+") else a.balanceText
 
 /** A network's mark, drawn as plain shapes or its name in type. These imitate no logo: they say which network the card is on. */
 @Composable

@@ -62,8 +62,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.expenses.AccountUi
@@ -377,10 +379,16 @@ private fun QuietRow(icon: ImageVector, label: String, tag: String, onClick: () 
 private fun DetailOrigin(origin: OriginUi) {
     var shown by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().inlineCard(MaterialTheme.colorScheme.primary).padding(horizontal = 16.dp, vertical = 8.dp).testTag("detail_origin_card"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(origin.kindLabel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).testTag("detail_origin_kind"))
-            TextButton(onClick = { shown = !shown }, modifier = Modifier.heightIn(min = 48.dp).testTag("entry_origin_show")) { Text(if (shown) "Hide text" else "Show text") }
-        }
+        // the sender's code ("AX-HDFCBK-S") never breaks: its hyphens are drawn non-breaking and Show text goes under when the words do not fit beside it (360 dp at 200% broke "AX-HDFC|BK-S");
+        // a screen reader and the tests read the words as they are
+        TrailingOrBelow(Modifier.fillMaxWidth().heightIn(min = 48.dp), gap = 12.dp, main = {
+            Text(unbrokenCodes(origin.kindLabel), style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("detail_origin_kind").clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(origin.kindLabel) })
+        }, trailing = { TextButton(onClick = { shown = !shown }, modifier = Modifier.heightIn(min = 48.dp).testTag("entry_origin_show")) { Text(if (shown) "Hide text" else "Show text") } })
         if (shown) OriginSection(origin)
     }
+}
+
+/** [s] with every hyphen between two letters or digits made non-breaking (U+2011), so a code such as a bank's sender "AX-HDFCBK-S" stays on one line. */
+internal fun unbrokenCodes(s: String): String = buildString(s.length) {
+    s.forEachIndexed { i, ch -> append(if (ch == '-' && i > 0 && i < s.length - 1 && s[i - 1].isLetterOrDigit() && s[i + 1].isLetterOrDigit()) '\u2011' else ch) }
 }

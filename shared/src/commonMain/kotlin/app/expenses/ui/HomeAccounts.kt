@@ -64,7 +64,8 @@ fun BalancesStrip(accounts: List<AccountRowUi>, selectedId: String? = null, onSe
 @Composable
 private fun LargeAccounts(accounts: List<AccountRowUi>, selectedId: String?, onSelect: (String) -> Unit, onOpenAccounts: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val summary = accounts.joinToString(" · ") { a -> a.name + " " + (if (a.owed) "owed " else "") + a.balanceText.wholeAmounts() }
+    val shown = accounts.map { shownBalance(it) }
+    val summary = accounts.zip(shown).joinToString(" · ") { (a, b) -> a.name + " " + (if (a.owed) "owed " else "") + b.wholeAmounts() }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).standardCard().testTag("balances"),
     ) {
@@ -81,7 +82,7 @@ private fun LargeAccounts(accounts: List<AccountRowUi>, selectedId: String?, onS
         if (open) {
             accounts.forEach { a ->
                 val chosen = a.id == selectedId
-                val label = privately(a.name + (if (a.owed) " · owed" else "") + " " + a.balanceText)
+                val label = privately(a.name + (if (a.owed) " · owed" else "") + " " + shownBalance(a))
                 Column(
                     // the tag comes before clearAndSetSemantics: what follows it is cleared (the tile's own order)
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onSelect(a.id) }.testTag("balance_chip_${a.name}").padding(horizontal = 16.dp, vertical = 8.dp)
@@ -89,7 +90,7 @@ private fun LargeAccounts(accounts: List<AccountRowUi>, selectedId: String?, onS
                         .clearAndSetSemantics { text = AnnotatedString(label); this.selected = chosen },
                 ) {
                     Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
-                    Text((if (a.owed) "owed " else "") + a.balanceText.wholeAmounts(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                    Text((if (a.owed) "owed " else "") + shownBalance(a).wholeAmounts(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                 }
             }
             TextButton(onClick = onOpenAccounts, modifier = Modifier.heightIn(min = 48.dp).padding(start = 4.dp).testTag("balances_manage")) { Text("All accounts") }

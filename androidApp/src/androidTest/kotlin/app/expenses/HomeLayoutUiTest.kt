@@ -87,7 +87,7 @@ class HomeLayoutUiTest {
         }
         welcomeDone(); launch(); waitFor("balance_chip_Amex")
         assertTrue(!has("balance_chip_OldCard"), "archived accounts are not shown")
-        assertEquals("Amex · owed -₹2,500.00", chip("Amex"))
+        assertEquals("Amex · owed ₹2,500.00", chip("Amex"), "what a card owes is said without a minus: \"owed\" says it (Slice 180)")
     }
 
     @Test
