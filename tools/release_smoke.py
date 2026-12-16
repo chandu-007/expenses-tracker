@@ -15,7 +15,7 @@ Steps (each is named in the summary; the first failure stops the run and the exi
     assert that the dialog lists the receipt's three items and its total (the real ML Kit recognizer runs inside the release build)
   Widget steps (Android 12 and later: the launcher's own widget picker is driven; the Android 8 emulator's is not, so there they are listed as skipped; see docs/RELEASE_CHECKLIST.md):
   8 save a quick entry "Chai" of 20   9 place the "Spending: month and quick add (4 x 2)" widget on the home screen through the launcher's widget picker
-  10 the widget is masked, tap the eye: the total appears (₹143.00) and the eye offers to hide it; tap again: masked   11 tap the "Chai" chip: "Added Chai" appears on the widget and
+  10 the widget is masked, tap the eye: the total appears (₹143, whole rupees since 0.20) and the eye offers to hide it; tap again: masked   11 tap the "Chai" chip: "Added Chai" appears on the widget and
   the entry is in the app (Search)   12 the same from a COLD process (the app force-stopped before each tap)   13 Hide amounts on: the widget says "Amounts hidden", has no eye, and a chip still adds
   (the confirmation has no amount); off again   14 no `GlanceAppWidget` error in the device log during all of this (a failed tap logs one: `NoSuchMethodException` is what R8 caused in 0.10.0 to 0.10.2)
 On every exit path the pushed picture is deleted, the release app is uninstalled (it is signed with another key than the debug build that other users of the emulator install)
@@ -212,7 +212,9 @@ def scroll_to_and_tap(what, text, max_swipes=14):
             n = screen.find(text=text)
             # only when it is well inside the form: a node cut off by the pinned Save bar would be tapped on the bar
             # the new Add form (UI S2) pins the number pad and Save at the bottom: the bar starts at about 64% of the screen, so a chip scrolled to just above it has its centre at about 62%
-            if n and n.centre[1] < h * 0.63 and n.bounds[3] - n.bounds[1] >= 20 and n.centre[1] > h * 0.12:
+            # a sheet with nothing pinned (the Details sheet) may not scroll at all when its content fits: once no column moves it, a node whole on the screen is tapped where it is
+            settled = stuck >= len(columns) and n is not None and n.bounds[3] < h * 0.97
+            if n and (n.centre[1] < h * 0.63 or settled) and n.bounds[3] - n.bounds[1] >= 20 and n.centre[1] > h * 0.12:
                 tap_xy(*n.centre)
                 time.sleep(0.8)
                 return n
@@ -478,9 +480,10 @@ WIDGET_LABEL = "Spending: month and quick add (4 x 2)"
 QUICK_NOTE = "Chai"
 QUICK_AMOUNT = "20"
 MASKED = "₹••••"
-TOTAL_AFTER_QUICK_ENTRY = "₹143.00"   # 123 from step 4 and 20 from step 8
-TOTAL_AFTER_CHIP = "₹163.00"          # and one tap on the chip
-TOTAL_AFTER_COLD_CHIP = "₹183.00"     # and one more from a process that was not running
+# the widget's figure is in whole rupees since 0.20 (decision 43)
+TOTAL_AFTER_QUICK_ENTRY = "₹143"   # 123 from step 4 and 20 from step 8
+TOTAL_AFTER_CHIP = "₹163"          # and one tap on the chip
+TOTAL_AFTER_COLD_CHIP = "₹183"     # and one more from a process that was not running
 
 
 def sdk_level():
@@ -754,7 +757,8 @@ def toggle_hide_amounts():
 def step_widget_hide_amounts():
     toggle_hide_amounts()
     go_home()  # leaving the app redraws the widgets
-    wait_for("the widget saying why it is masked", text=f"Spent this month · Amounts hidden", timeout=30)
+    # since 0.20 (decision 47) the reason is a line of its own under the bar, with a lock: "Amounts hidden"
+    wait_for("the widget saying why it is masked", text="Amounts hidden", timeout=30)
     if screen.find(desc="Show the amount") or screen.find(desc="Hide the amount"):
         raise StepFailed("the widget offers the eye although Hide amounts is on")
     chip = wait_for(f"the {QUICK_NOTE} chip", text=QUICK_NOTE, timeout=15)
