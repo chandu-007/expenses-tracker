@@ -45,7 +45,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Share, "Expenses", from a message or any text: opens Check a message with those words (shown and forgotten; nothing is saved) -->
+            <!-- Share, "RupeeLog", from a message or any text: opens Check a message with those words (shown and forgotten; nothing is saved) -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

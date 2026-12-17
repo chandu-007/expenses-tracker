@@ -1,7 +1,7 @@
 import UIKit
 import UniformTypeIdentifiers
 
-/// "Share to Expenses": the Share sheet of Messages, Mail or any app can hand a bank text or email to the app without a Shortcuts automation. A share extension
+/// "Share to RupeeLog": the Share sheet of Messages, Mail or any app can hand a bank text or email to the app without a Shortcuts automation. A share extension
 /// cannot open the app's database (it runs apart, briefly), so the words are put in the App Group's preferences and the app reads them the next time it comes forward
 /// (Kotlin, IosSharedTexts), judging them exactly as a pasted text: a bank transaction goes to To review, anything else is thrown away.
 private let group = "group.app.expenses.tracker.ios"
@@ -36,7 +36,7 @@ final class ShareViewController: UIViewController {
                 guard let self else { return }
                 if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Self.enqueue(String(text.prefix(maxLength)))
-                    self.label.text = "Sent to Expenses.\nOpen the app and look in To review."
+                    self.label.text = "Sent to RupeeLog.\nOpen the app and look in To review."
                 } else {
                     self.label.text = "There was no text to read."
                 }

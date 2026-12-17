@@ -184,7 +184,7 @@ class CaptureCheckupModel(private val container: AppContainer, private val platf
                 val extra = TrustedSenders.parse(t.setting(CaptureKeys.SETTING_EXTRA_ROOTS)).toSet()
                 val reading = MessageCheck.read(sender, words, extra, todayLocal())
                 describe(ok, reading, words)
-            } ?: MessageCheckUi("ignore", "Expenses could not open its data.", emptyList(), "Nothing was read.")
+            } ?: MessageCheckUi("ignore", "RupeeLog could not open its data.", emptyList(), "Nothing was read.")
             if (mine == generation) _result.value = answer
         }
     }

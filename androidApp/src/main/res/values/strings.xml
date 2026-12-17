@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Expenses</string>
+    <string name="app_name">RupeeLog</string>
     <string name="add_expense">Add expense</string>
     <string name="widget_quick_add">Spending: month and quick add (4 x 2)</string>
     <string name="widget_description">This month\'s spending, how it compares with last month, and one-tap quick entries. Amounts stay hidden until you show them.</string>

@@ -621,7 +621,7 @@ def place_widget(label_text, drop_y=0.34, drop_x=0.5, check_text="Spent this mon
                 go_home()
             tap("the launcher's Widgets entry", text="Widgets", timeout=15)
             time.sleep(2)
-            tap_xy(*find_in_picker("Expenses").centre)  # the app's entry opens its list of widgets
+            tap_xy(*find_in_picker("RupeeLog").centre)  # the app's entry opens its list of widgets
             time.sleep(1.5)
             label = find_in_picker(label_text, low=0.35)
             # the preview is drawn above its name: drag it onto the empty part of the home screen

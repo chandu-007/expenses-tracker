@@ -111,7 +111,7 @@ fun PrivacyScreen(permissions: List<PermissionRow>, canUseInternet: Boolean, onB
                             if (perRow == 2 && claims.notRequested.size % 2 == 1) Box(Modifier.weight(1f))
                         }
                         Text(PermissionClaims.summary(claims), style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.testTag("verify_summary"))
-                        Text("Read from the installed app just now. Android shows the same under Settings › Apps › Expenses › Permissions.", style = MaterialTheme.typography.bodySmall, color = quiet)
+                        Text("Read from the installed app just now. Android shows the same under Settings › Apps › RupeeLog › Permissions.", style = MaterialTheme.typography.bodySmall, color = quiet)
                     } else {
                         Text("There is no account and no sign-in.", style = MaterialTheme.typography.bodyMedium)
                         Text("Your entries are kept in the app's own storage on this iPhone, and the app does not send them anywhere.", style = MaterialTheme.typography.bodyMedium)

@@ -18,7 +18,7 @@ masks it again), taps the Chai chip ("✓ Chai ₹20 added  Undo" appears on the
 by itself (about 10 seconds after the tap, drawn again by the one-time WorkManager job: the log must say `undo line: the time is up`), turns Hide amounts on (the widget says "Spent this month · Amounts hidden",
 has no eye, a chip still adds and its confirmation has no amount) and off again, and finally requires that the device log has no `GlanceAppWidget` error. It exits non-zero and names the failing step (with the
 matching log lines and a screenshot at `/tmp/release_smoke_failure.png`). With 0.10.3 it passed 14 of 14 steps on the API34 AVD in each of the last runs before release (three in a row on the final commit; the
-emulator itself sometimes needs a cold boot after many runs: "Expenses isn't responding" and a 60 s install are the sign).
+emulator itself sometimes needs a cold boot after many runs: "RupeeLog isn't responding" and a 60 s install are the sign).
 
 **The widget steps need the API34 AVD** (Android 14 with Google APIs, the Pixel Launcher); on the API26 emulator they are listed as `SKIP`, and the rest runs as before. Create it once:
 `sdkmanager --install "system-images;android-34;google_apis;arm64-v8a"`, `avdmanager create avd -n API34 -k "system-images;android-34;google_apis;arm64-v8a" -d pixel_6`, then in

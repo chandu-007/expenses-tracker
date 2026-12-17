@@ -52,7 +52,7 @@ class FeedbackUiTest {
         assertTrue(platform.osVersionText.startsWith("Android "), platform.osVersionText)
         assertTrue(platform.deviceModelText.isNotBlank())
         val url = FeedbackMail.build(platform.appVersionText, platform.osVersionText, platform.deviceModelText)
-        assertTrue(url.startsWith("mailto:nelluri.c@gmail.com?subject=Expenses%20feedback%20%28version%20${BuildConfig.VERSION_NAME}%2C%20Android%29"), url)
+        assertTrue(url.startsWith("mailto:nelluri.c@gmail.com?subject=RupeeLog%20feedback%20%28version%20${BuildConfig.VERSION_NAME}%2C%20Android%29"), url)
         assertTrue(url.contains("Describe%20what%20happened%3A"), url)
     }
 }

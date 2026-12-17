@@ -35,7 +35,7 @@ targets:
     info:
       path: Resources/Info.plist
       properties:
-        CFBundleDisplayName: Expenses
+        CFBundleDisplayName: RupeeLog
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -47,7 +47,7 @@ targets:
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [app.expenses.tracker.ios.refresh]
         CFBundleURLTypes: [{CFBundleURLName: app.expenses.tracker.ios, CFBundleURLSchemes: [expenses]}]
-        NSFaceIDUsageDescription: Face ID unlocks Expenses when you turn on the app lock. Your face is checked by the iPhone; the app never sees it.
+        NSFaceIDUsageDescription: Face ID unlocks RupeeLog when you turn on the app lock. Your face is checked by the iPhone; the app never sees it.
         NSCameraUsageDescription: Take a photo of a bill to keep it with an expense. The photo stays on this iPhone.
     settings:
       base:
@@ -68,7 +68,7 @@ targets:
     info:
       path: Resources/ExpensesWidget-Info.plist
       properties:
-        CFBundleDisplayName: Expenses
+        CFBundleDisplayName: RupeeLog
         # The app's MARKETING_VERSION and CURRENT_PROJECT_VERSION (settings.base above): an extension must carry the app's version and build.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -91,7 +91,7 @@ targets:
     info:
       path: Resources/ExpensesShare-Info.plist
       properties:
-        CFBundleDisplayName: Expenses
+        CFBundleDisplayName: RupeeLog
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

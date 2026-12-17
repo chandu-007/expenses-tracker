@@ -124,7 +124,7 @@ internal object WidgetAccents {
  * app's name, so that a masked or empty widget never looks broken; tapping the figure or the caption opens the app.
  */
 internal fun caption(model: WidgetModel, long: Boolean, withWhy: Boolean = false): String {
-    val base = if (model.monthSpend == null) "Expenses" else if (long) model.caption else model.shortCaption
+    val base = if (model.monthSpend == null) "RupeeLog" else if (long) model.caption else model.shortCaption
     val why = model.hiddenBy ?: return base
     return if (!long) why.caption else if (withWhy) "$base · ${why.caption}" else base
 }

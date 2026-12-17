@@ -37,7 +37,7 @@ import app.expenses.PasteOutcome
 /** Where the words come from on a platform with no access to texts: the steps of the Shortcuts automation are [SHORTCUTS_STEPS]. Shown only where `Platform.supportsShortcutsCapture` is true. */
 internal val SHORTCUTS_STEPS = listOf(
     "Open the Shortcuts app (the button below does it), tap + to make a new shortcut, and name it Capture bank message.",
-    "Tap Add Action, search for Expenses, and choose Capture bank message.",
+    "Tap Add Action, search for RupeeLog, and choose Capture bank message.",
     "In the action, tap Message and choose Shortcut Input (its Content). Optionally tap Sender and choose Shortcut Input, then Sender.",
     "Tap Edit, then Automation (on iOS 27 an automation belongs to a shortcut). Choose the Message trigger.",
     "Under Message Contains, type words your bank's texts always have, for example: debited. Leave Sender empty. Add a second shortcut for credited if you want those too.",
@@ -47,7 +47,7 @@ internal val SHORTCUTS_STEPS = listOf(
 
 /** The same for a bank's alert email: Shortcuts has a "When I get an email" automation, and the action Capture bank email hands the email to the app. */
 internal val SHORTCUTS_EMAIL_STEPS = listOf(
-    "In Shortcuts make a new shortcut called Capture bank email, tap Add Action, search for Expenses and choose Capture bank email.",
+    "In Shortcuts make a new shortcut called Capture bank email, tap Add Action, search for RupeeLog and choose Capture bank email.",
     "In the action, tap Email and choose Shortcut Input (its Content), tap Sender and choose Shortcut Input (its Sender), and Subject the same way.",
     "Tap Edit, then Automation, and choose the Email trigger. Under Sender, choose your bank's alert address (a bank's name is enough: it is matched to the list of banks).",
     "Turn on Allow Running When Locked in the shortcut's Privacy and choose Always Allow, as for texts. Only emails from known banks are kept; any other email is dropped unread.",
@@ -134,7 +134,7 @@ private fun ShortcutsHowDialog(onClose: () -> Unit) {
                 Column(Modifier.testTag("shortcuts_email_steps"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SHORTCUTS_EMAIL_STEPS.forEachIndexed { i, step -> Text("${i + 1}. $step", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("shortcuts_email_step_${i + 1}")) }
                 }
-                Text("For a text or an email you already have, no setup is needed: touch and hold the message, tap Share (in Mail, the share button), choose Expenses, then open Expenses and look in To review. Or copy it and use Paste there.", style = MaterialTheme.typography.bodyMedium)
+                Text("For a text or an email you already have, no setup is needed: touch and hold the message, tap Share (in Mail, the share button), choose RupeeLog, then open RupeeLog and look in To review. Or copy it and use Paste there.", style = MaterialTheme.typography.bodyMedium)
                 Text("What happens to the words", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text("The words of a text that is not a bank transaction (a person's message, a one-time password, an offer) are thrown away as soon as they are looked at: only a count is kept, shown in How capture is doing. The words of a transaction or a bill are kept until you add or skip it; after that only the amount, date and reference stay. Everything is read on this phone and nothing is sent anywhere.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("shortcuts_privacy"))
                 Text("What iPhone does not allow", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

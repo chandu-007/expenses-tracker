@@ -148,7 +148,7 @@ object MessageIngest {
             ok.inbox.recordEvent(now, if (verdict is CaptureOutcome.Bill) verdict.headerRoot else (verdict as? CaptureOutcome.Transaction)?.headerRoot, outcome)
             if (outcome == CaptureEventOutcome.CAPTURED || outcome == CaptureEventOutcome.BILL) changes.value += 1
             MessageResult(outcome, wording(outcome), detail)
-        } ?: MessageResult(null, "Expenses could not open its data, so nothing was captured.")
+        } ?: MessageResult(null, "RupeeLog could not open its data, so nothing was captured.")
     }
 
     /** What [classifyText] returns for a text that came with no sender and carries no evidence of being a bank's: counted, never read. */
@@ -207,8 +207,8 @@ object MessageIngest {
 
     /** The sentence for each outcome: what a Shortcuts dialog says and what the paste box shows. */
     fun wording(outcome: CaptureEventOutcome): String = when (outcome) {
-        CaptureEventOutcome.CAPTURED -> "Captured, review it in Expenses"
-        CaptureEventOutcome.BILL -> "Captured a bill, see Bills in Expenses"
+        CaptureEventOutcome.CAPTURED -> "Captured, review it in RupeeLog"
+        CaptureEventOutcome.BILL -> "Captured a bill, see Bills in RupeeLog"
         CaptureEventOutcome.DUPLICATE -> "Already captured: the same message was seen before"
         CaptureEventOutcome.PERSONAL_SENDER -> "Ignored: a text from a person"
         CaptureEventOutcome.NOT_ALLOWLISTED -> "Ignored: the sender is not on the list of banks"

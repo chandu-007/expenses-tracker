@@ -10,7 +10,7 @@ object FeedbackMail {
     /** "Android" for an [os] that starts with Android, otherwise "iPhone" (the only other platform). */
     fun platformName(os: String): String = if (os.trim().startsWith("Android", ignoreCase = true)) "Android" else "iPhone"
 
-    fun subject(version: String, os: String): String = "Expenses feedback (version $version, ${platformName(os)})"
+    fun subject(version: String, os: String): String = "RupeeLog feedback (version $version, ${platformName(os)})"
 
     fun body(version: String, os: String, model: String): String =
         "Describe what happened:\n\n\n\n---\nApp version: $version\nSystem: $os\nDevice: $model\n"
@@ -24,7 +24,7 @@ object FeedbackMail {
      * until the person sends it from their own mail app.
      */
     fun buildReport(version: String, os: String, report: String): String =
-        "mailto:$ADDRESS?subject=${encode("Expenses: a bank message to fix (version $version, ${platformName(os)})")}&body=${encode(report)}"
+        "mailto:$ADDRESS?subject=${encode("RupeeLog: a bank message to fix (version $version, ${platformName(os)})")}&body=${encode(report)}"
 
     /** RFC 3986 percent-encoding of the UTF-8 bytes: letters, digits and `-._~` stay, everything else becomes %XX. */
     internal fun encode(text: String): String {

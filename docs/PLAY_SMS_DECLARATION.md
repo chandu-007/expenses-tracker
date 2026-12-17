@@ -9,7 +9,7 @@ Policy: https://support.google.com/googleplay/android-developer/answer/10208820 
 **Permission:** RECEIVE_SMS.
 
 **Core functionality (the form asks for the feature that needs it):**
-"Expenses is a personal expense and budget tracker. Its core feature is SMS-based money management: when a text arrives from a bank, card issuer or biller, the app reads it on the phone to find the transaction (amount, date, account) or the bill (amount and due date) and puts it in a review list. Nothing is added to the user's records until the user approves it. Without the text permission the user must type every transaction by hand."
+"RupeeLog is a personal expense and budget tracker. Its core feature is SMS-based money management: when a text arrives from a bank, card issuer or biller, the app reads it on the phone to find the transaction (amount, date, account) or the bill (amount and due date) and puts it in a review list. Nothing is added to the user's records until the user approves it. Without the text permission the user must type every transaction by hand."
 
 **Which exception applies:** SMS-based money management.
 
@@ -23,7 +23,7 @@ Policy: https://support.google.com/googleplay/android-developer/answer/10208820 
 - Separately from the receiver, one screen (More > Capture > Why isn't capture working? > Check a message) lets the user paste a text, or share one from another app's Share sheet, to see how the app would read it. It reads only the words the user pastes or shares, shows the result on the screen, saves, counts and sends nothing, and does not use RECEIVE_SMS or open the inbox (the app has no READ_SMS permission).
 
 **Prominent disclosure:** a screen shown before Android's permission question, with an explicit "Agree and continue" / "No thanks" (More > Capture from texts > turn on "Read bank texts"). Text in the app:
-"Allow Expenses to read your bank texts? This app uses the permission to receive text messages (RECEIVE_SMS) for one purpose: to find the payments, credits and bills in texts from your bank, card or biller, and put them in a list for you to approve, so you can track your money. Each text is read on this phone, and the sender is checked first. Texts from people, one-time passwords and senders that are not a known bank or biller are ignored and thrown away: only a count is kept. Nothing is sent anywhere: the app has no internet access at all. You can turn this off in this screen at any time."
+"Allow RupeeLog to read your bank texts? This app uses the permission to receive text messages (RECEIVE_SMS) for one purpose: to find the payments, credits and bills in texts from your bank, card or biller, and put them in a list for you to approve, so you can track your money. Each text is read on this phone, and the sender is checked first. Texts from people, one-time passwords and senders that are not a known bank or biller are ignored and thrown away: only a count is kept. Nothing is sent anywhere: the app has no internet access at all. You can turn this off in this screen at any time."
 
 ## Store listing (Google wants the feature stated in the description)
 Add to the full description:

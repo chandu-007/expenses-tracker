@@ -60,7 +60,7 @@ class MainActivity : FragmentActivity() {
     private val sharedTexts = MutableStateFlow<SharedText?>(null)
     private var sharedCount = 0 // counts shares for the screen to tell a new one from one it took; it never goes back, whatever happens to [sharedTexts]
 
-    /** Words another app shared (Share, Expenses): handed to "Check a message" and dropped from the intent, so they live in memory only. */
+    /** Words another app shared (Share, RupeeLog): handed to "Check a message" and dropped from the intent, so they live in memory only. */
     private fun takeShared(from: Intent) {
         if (from.action != Intent.ACTION_SEND || from.type != "text/plain") return
         val words = from.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: return
@@ -242,7 +242,7 @@ class MainActivity : FragmentActivity() {
 
     /** The shortcuts, in the system's keyboard shortcuts list (Meta + /). */
     override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>, menu: android.view.Menu?, deviceId: Int) {
-        data.add(android.view.KeyboardShortcutGroup("Expenses", listOf(
+        data.add(android.view.KeyboardShortcutGroup("RupeeLog", listOf(
             android.view.KeyboardShortcutInfo("Add an expense", android.view.KeyEvent.KEYCODE_N, android.view.KeyEvent.META_CTRL_ON),
             android.view.KeyboardShortcutInfo("Activity", android.view.KeyEvent.KEYCODE_F, android.view.KeyEvent.META_CTRL_ON),
         )))

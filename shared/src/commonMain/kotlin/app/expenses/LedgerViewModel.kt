@@ -2497,7 +2497,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
                     EntryActions(ok).save(EntryDraft(null, DraftKind.EXPENSE, amountText, categoryId, emptyList(), accountId, "", note.trim(), noon))
                     refresh(ok)
                 }
-                if (ran == null) problem = "Expenses could not open its data."
+                if (ran == null) problem = "RupeeLog could not open its data."
             } catch (e: IllegalArgumentException) {
                 problem = plainMessage(e)
             }
@@ -4634,7 +4634,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
                         TripSaveOutcome(null, offer)
                     } catch (e: IllegalArgumentException) { TripSaveOutcome(TripProblem(TripField.DATES, e.message ?: "That trip could not be saved."), null) }
                 }
-            } ?: TripSaveOutcome(TripProblem(TripField.NAME, "Expenses could not open its data."), null)
+            } ?: TripSaveOutcome(TripProblem(TripField.NAME, "RupeeLog could not open its data."), null)
             withContext(Dispatchers.Main) { onDone(outcome) }
         }
     }

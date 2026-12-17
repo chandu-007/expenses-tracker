@@ -175,7 +175,7 @@ class AndroidPlatform(context: Context) : Platform {
 
     /** Puts [text] on the clipboard (no permission needed to write to it). */
     override fun copyText(text: String): Boolean = try {
-        (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Expenses", text)); true
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("RupeeLog", text)); true
     } catch (_: RuntimeException) { false }
 
     /** The text on the clipboard, read only when the person taps Paste (the checkup's "Check a message"); null when there is none. */

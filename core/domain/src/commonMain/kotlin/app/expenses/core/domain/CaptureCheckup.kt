@@ -237,15 +237,15 @@ object CaptureCheckup {
             PhoneMaker.SAMSUNG -> add(
                 CheckRow(
                     "battery_list", if (i.batteryListTicked) CheckLevel.GOOD else CheckLevel.ATTENTION, "Samsung: Deep sleeping apps",
-                    "Samsung can put an app to deep sleep without telling it, and no app can see that. Open Settings, Battery, Background usage limits, Deep sleeping apps, and make sure Expenses is not in that list. Tick when you have looked.",
-                    listOf(CheckAction(CheckAct.OPEN_BATTERY, "Open battery settings")), CheckTick(BATTERY_TICK_KEY, i.batteryListTicked, "I checked: Expenses is not in Deep sleeping apps"),
+                    "Samsung can put an app to deep sleep without telling it, and no app can see that. Open Settings, Battery, Background usage limits, Deep sleeping apps, and make sure RupeeLog is not in that list. Tick when you have looked.",
+                    listOf(CheckAction(CheckAct.OPEN_BATTERY, "Open battery settings")), CheckTick(BATTERY_TICK_KEY, i.batteryListTicked, "I checked: RupeeLog is not in Deep sleeping apps"),
                 ),
             )
             PhoneMaker.STRICT -> add(
                 CheckRow(
                     "battery_list", if (i.batteryListTicked) CheckLevel.GOOD else CheckLevel.NOTE, "Your phone's own battery list",
-                    "Some makers keep their own list of apps that may run in the background (it may be called Autostart, App launch or Battery saver). No app can see that list. Allow Expenses there if it is listed. Tick when you have looked.",
-                    listOf(CheckAction(CheckAct.OPEN_BATTERY, "Open battery settings")), CheckTick(BATTERY_TICK_KEY, i.batteryListTicked, "I checked: Expenses is allowed to run in the background"),
+                    "Some makers keep their own list of apps that may run in the background (it may be called Autostart, App launch or Battery saver). No app can see that list. Allow RupeeLog there if it is listed. Tick when you have looked.",
+                    listOf(CheckAction(CheckAct.OPEN_BATTERY, "Open battery settings")), CheckTick(BATTERY_TICK_KEY, i.batteryListTicked, "I checked: RupeeLog is allowed to run in the background"),
                 ),
             )
             PhoneMaker.OTHER -> Unit
@@ -355,7 +355,7 @@ object CaptureCheckup {
             ),
         )
         listOf(
-            "shortcut" to "The shortcut Capture bank message exists in Shortcuts, with the action Capture bank message from Expenses",
+            "shortcut" to "The shortcut Capture bank message exists in Shortcuts, with the action Capture bank message from RupeeLog",
             "automation" to "An automation with the Message trigger runs that shortcut, with words your bank's texts always have (debited, credited)",
             "locked" to "The shortcut's Allow Running When Locked is on, and Always Allow was chosen",
         ).forEach { (key, label) ->

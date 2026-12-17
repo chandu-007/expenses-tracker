@@ -122,15 +122,15 @@ struct QuickAddView: View {
             }
             if let last = entry.lastText {
                 HStack {
-                    Text(last + ". Counts when you open Expenses.").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(last + ". Counts when you open RupeeLog.").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
                     Button(intent: UndoQuickAddIntent()) { Text("Undo").font(.caption2.bold()) }.buttonStyle(.plain)
                 }
             }
             if !entry.allowed {
-                Text("Turn them on in Expenses: More, App lock.").font(.caption2).foregroundStyle(.secondary)
+                Text("Turn them on in RupeeLog: More, App lock.").font(.caption2).foregroundStyle(.secondary)
             } else if entry.buttons.isEmpty {
-                Text("Save a quick entry in Expenses (add an expense and tick Save as a quick entry) and it shows here.").font(.caption2).foregroundStyle(.secondary)
+                Text("Save a quick entry in RupeeLog (add an expense and tick Save as a quick entry) and it shows here.").font(.caption2).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 8) {
                     ForEach(entry.buttons.prefix(3)) { b in QuickChip(button: b, showDetail: entry.revealed) }
@@ -146,7 +146,7 @@ struct QuickAddWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ExpensesQuickAdd", provider: QuickProvider()) { QuickAddView(entry: $0) }
             .configurationDisplayName("Quick add")
-            .description("One-tap buttons for your saved quick entries, and what is left of this month's budget (or what you spent). A tapped entry is recorded the next time Expenses runs. Amounts stay hidden until you tap the eye, and always while Hide amounts or the app lock is on.")
+            .description("One-tap buttons for your saved quick entries, and what is left of this month's budget (or what you spent). A tapped entry is recorded the next time RupeeLog runs. Amounts stay hidden until you tap the eye, and always while Hide amounts or the app lock is on.")
             .supportedFamilies([.systemMedium])
     }
 }

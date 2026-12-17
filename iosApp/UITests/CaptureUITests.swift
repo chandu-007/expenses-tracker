@@ -151,7 +151,7 @@ final class CaptureUITests: XCTestCase {
         type(app, "inbox_paste_field", "Rs.250.00 debited from a/c XX4321 on 18-10-26 to PASTE SHOP. Ref 555566667777. -HDFC Bank")
         tap(app, "inbox_paste_add")
         XCTAssertTrue(appears(app, "inbox_paste_result"), app.debugDescription)
-        XCTAssertTrue(el(app, "inbox_paste_result").label.hasPrefix("Captured, review it in Expenses"), el(app, "inbox_paste_result").label)
+        XCTAssertTrue(el(app, "inbox_paste_result").label.hasPrefix("Captured, review it in RupeeLog"), el(app, "inbox_paste_result").label)
         XCTAssertTrue(appears(app, "inbox_count"), app.debugDescription)
         XCTAssertEqual(el(app, "inbox_count").label, "1 entry to check") // was "1 to review" (Slice 140)
         shot("capture-pasted")

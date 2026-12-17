@@ -7,7 +7,7 @@ import WidgetKit
 /// Privacy, in three layers:
 /// 1. What the app writes (`WidgetFeeds.of`): nothing at all while "Allow widgets" is off; only masked text and no pace while Hide amounts or the App lock is on.
 /// 2. The same eye as the Home Screen widgets (`widget_revealed`, off until the person taps it): masked, these widgets show no figure, no bar and no quick entry, only
-///    "Expenses" and Add, so nothing personal is on the Lock Screen by default.
+///    "RupeeLog" and Add, so nothing personal is on the Lock Screen by default.
 /// 3. Every figure, bar and per-day line is `.privacySensitive()`: iOS redacts it while the iPhone is locked, so even a shown figure appears only after Face ID or the passcode.
 ///    (Whether a placed widget is redacted depends on the person's settings; it must be checked on a device: the simulator does not show the locked state reliably.)
 /// The Lock Screen draws in one tint (`vibrant`): no colour is used here.
@@ -95,13 +95,13 @@ struct LockView: View {
                 Text(figure).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.6).widgetAccentable().privacySensitive()
             } else {
                 HStack {
-                    Label("Expenses", systemImage: "plus.circle").font(.headline)
+                    Label("RupeeLog", systemImage: "plus.circle").font(.headline)
                     Spacer(minLength: 0)
                     if entry.canToggle {
                         Button(intent: ToggleAmountsIntent()) { Image(systemName: "eye") }.buttonStyle(.plain).accessibilityLabel("Show the amounts")
                     }
                 }
-                Text(entry.allowed ? "Tap to add an expense" : "Widgets are off in Expenses").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                Text(entry.allowed ? "Tap to add an expense" : "Widgets are off in RupeeLog").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,8 +112,8 @@ struct LockView: View {
 struct LockScreenWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ExpensesLockScreen", provider: LockProvider()) { LockView(entry: $0) }
-            .configurationDisplayName("Expenses")
-            .description("Add an expense from the Lock Screen. What is left of this month's budget (or what you spent) appears only after you tap the eye on an Expenses widget, never while Hide amounts or the app lock is on, and is hidden while the iPhone is locked.")
+            .configurationDisplayName("RupeeLog")
+            .description("Add an expense from the Lock Screen. What is left of this month's budget (or what you spent) appears only after you tap the eye on a RupeeLog widget, never while Hide amounts or the app lock is on, and is hidden while the iPhone is locked.")
             .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }

@@ -46,7 +46,7 @@ import app.expenses.core.domain.LockSettings
 import app.expenses.core.domain.LockTimeout
 
 /**
- * Shown instead of everything else while the app is locked (Slice 155, board `Locked`): a lock in a soft tile, "Expenses is locked", what stays hidden, Unlock, and the line that the system's prompt takes
+ * Shown instead of everything else while the app is locked (Slice 155, board `Locked`): a lock in a soft tile, "RupeeLog is locked", what stays hidden, Unlock, and the line that the system's prompt takes
  * a fingerprint, a face or the phone PIN (decision 19: no separate "Use phone PIN instead": the prompt already offers it, and Android 8 to 10 cannot ask for the PIN alone). After an attempt that did not
  * unlock ([message], the system's own words), the board's "Didn't match" and "Try again", in ink, not red (decision 20); the system's words stay under `lock_message` (a lockout says how long).
  * Backing out of the prompt is not a failure and changes nothing. Nothing about the ledger is drawn here.
@@ -60,7 +60,7 @@ fun LockedScreen(message: String?, onUnlock: () -> Unit) {
                 Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
             }
             Text(
-                if (failed) "Didn’t match" else "Expenses is locked", textAlign = TextAlign.Center,
+                if (failed) "Didn’t match" else "RupeeLog is locked", textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.headlineSmall.copy(fontFamily = LocalDisplayFamily.current), fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }.testTag("lock_title"),
             )

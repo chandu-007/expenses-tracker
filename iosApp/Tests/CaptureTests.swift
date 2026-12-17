@@ -18,7 +18,7 @@ final class CaptureTests: XCTestCase {
         let before = try await IosCapture.shared.pendingCount(host: host)
         let reply = try await IosCapture.shared.captureMessage(host: host, sender: "AX-HDFCBK-S", message: bank())
         XCTAssertEqual(reply.code, "CAPTURED")
-        XCTAssertEqual(reply.message, "Captured, review it in Expenses")
+        XCTAssertEqual(reply.message, "Captured, review it in RupeeLog")
         XCTAssertTrue(reply.kept)
         XCTAssertEqual(reply.pending, before.int64Value + 1)
     }
@@ -118,7 +118,7 @@ final class CaptureTests: XCTestCase {
         let before = try await IosCapture.shared.pendingCount(host: host).int64Value
         let first = try await IosCapture.shared.captureMessage(host: host, sender: nil, message: text)
         XCTAssertEqual(first.code, "BILL")
-        XCTAssertEqual(first.message, "Captured a bill, see Bills in Expenses")
+        XCTAssertEqual(first.message, "Captured a bill, see Bills in RupeeLog")
         XCTAssertTrue(first.kept)
         XCTAssertEqual(first.pending, before, "nothing waits in To review")
         let again = try await IosCapture.shared.captureMessage(host: host, sender: nil, message: text)
@@ -165,7 +165,7 @@ final class CaptureTests: XCTestCase {
     }
 }
 
-/// "Share to Expenses": the Share extension queues the words, the app takes them when it comes forward.
+/// "Share to RupeeLog": the Share extension queues the words, the app takes them when it comes forward.
 final class SharedTextTests: XCTestCase {
     private let host = CryptoServices()
     private func ref() -> String { String((0..<12).map { _ in "0123456789".randomElement()! }) }

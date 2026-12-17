@@ -1,6 +1,6 @@
-# Rename checklist (not applied)
+# Rename checklist (applied: RupeeLog)
 
-The app is still called **Expenses**. A new name has been considered (a first attempt, "Rupee Log", was made and withdrawn before release; nothing of it is in the repository). This page is the list to use when a name is chosen: what must never change, and what a rename touches by hand. `IdentifierGuardTest` (host: backup format and seal headers; device: ids, package, actions, widget receivers, channel ids, auto-copy names) fails if one of the identifiers below is changed by accident.
+The app is called **RupeeLog** (owner decision, 17 December 2026; it was called "Expenses" before). Only the name people read changed; every identifier in the first table below kept "expenses", and the default backup and Excel file names kept `expenses-…` (see the last row of that table). This page is the list for any later rename: what must never change, and what a rename touches by hand. `IdentifierGuardTest` (host: backup format and seal headers; device: ids, package, actions, widget receivers, channel ids, auto-copy names) fails if one of the identifiers below is changed by accident.
 
 ## What must NEVER change (an update or a restore would break)
 | | Keep |

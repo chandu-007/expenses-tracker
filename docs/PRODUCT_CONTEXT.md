@@ -2,7 +2,7 @@
 
 Status: **draft for phase planning**. Date: 2026-10-05.
 Evidence base: [`MARKET_RESEARCH.md`](MARKET_RESEARCH.md) (pain points `PP-xx`) and the reports in [`research/`](research/).
-Working name: **the app** (a brand name is still to be chosen).
+Name: **RupeeLog** (chosen by the owner on 17 Dec 2026; the code, package and bundle ids keep "expenses", see `RENAME.md`). The text below says "the app".
 
 ---
 

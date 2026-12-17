@@ -255,7 +255,7 @@ private fun PermissionStep(f: SetupFacts, a: SetupActions) {
             Heading("Read payment app alerts", "The alert Google Pay, PhonePe, Paytm or BHIM shows after a payment becomes an entry waiting for your OK. Alerts from other apps are never read.")
             val on = f.notifOn && f.notifAccess
             StateLine(on, "Reading payment apps is on", if (f.notifOn) "Switched on, but notification access is not given" else "Not on yet", "setup_permission_state", Modifier.padding(horizontal = 4.dp))
-            if (!on) Small("Android opens its list of apps that may see notifications: choose Expenses and come back.", Modifier.padding(horizontal = 4.dp))
+            if (!on) Small("Android opens its list of apps that may see notifications: choose RupeeLog and come back.", Modifier.padding(horizontal = 4.dp))
         }
         CaptureWay.SHORTCUTS -> {
             Heading("Hand your bank texts to the app", "iPhone lets no app read your messages. An automation in Shortcuts can pass each bank text to this app as it arrives. It takes a few minutes, once.")

@@ -3,10 +3,10 @@
 Package name on Play: **`io.github.chandu007.expenses`** (`app.expenses` is already taken on Play by another developer; the directly installed APK keeps `app.expenses`, so existing testers keep their data, but the Play app and the APK are two different apps on a phone). Build the file to upload with `./gradlew :androidApp:bundlePlaySms` (output `androidApp/build/outputs/bundle/playSms/androidApp-playSms.aab`): the release build WITH the SMS permission and the text receiver, under the accepted SMS declaration (`docs/PLAY_SMS_DECLARATION.md`, `docs/RELEASE_CHECKLIST.md` step 5). Upload that file and no other. `./gradlew :androidApp:bundlePlay` (the same build without the SMS permission and the text receiver, checked in the built manifest) is only the fallback if the declaration is ever withdrawn.
 
 ## Store listing (draft, English India)
-- **App name** (30 max): `Expenses: private tracker`
+- **App name** (30 max): `RupeeLog: Expense Tracker`
 - **Short description** (80 max): `Track spending, budgets and bills. Private: your data never leaves your phone.`
 - **Full description** (4000 max):
-  Expenses is a fast, private expense tracker built for how people in India spend: UPI, cards, cash and bills.
+  RupeeLog is a fast, private expense tracker built for how people in India spend: UPI, cards, cash and bills.
   - Add an expense in seconds, with Indian number grouping and the amount read back in words.
   - Accounts shown as cards; credit-card bill and due-date reminders.
   - Budgets for the month or per category, with a clear "left to spend".

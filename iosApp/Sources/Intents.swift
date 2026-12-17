@@ -8,8 +8,8 @@ import Shared
 struct CaptureBankMessageIntent: AppIntent {
     static var title: LocalizedStringResource = "Capture bank message"
     static var description = IntentDescription(
-        "Hands a bank text message to Expenses. It is read on this phone: a transaction goes to To review, a bill to Bills, anything else is thrown away and only counted.",
-        categoryName: "Expenses")
+        "Hands a bank text message to RupeeLog. It is read on this phone: a transaction goes to To review, a bill to Bills, anything else is thrown away and only counted.",
+        categoryName: "RupeeLog")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Message", description: "The words of the text message: choose Shortcut Input.")
@@ -33,8 +33,8 @@ struct CaptureBankMessageIntent: AppIntent {
 struct CaptureBankEmailIntent: AppIntent {
     static var title: LocalizedStringResource = "Capture bank email"
     static var description = IntentDescription(
-        "Hands a bank's alert email to Expenses. It is read on this phone: a transaction goes to To review, a bill to Bills, anything else is thrown away.",
-        categoryName: "Expenses")
+        "Hands a bank's alert email to RupeeLog. It is read on this phone: a transaction goes to To review, a bill to Bills, anything else is thrown away.",
+        categoryName: "RupeeLog")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Email", description: "The words of the email: choose Shortcut Input (its Content).")
@@ -56,13 +56,13 @@ struct CaptureBankEmailIntent: AppIntent {
     }
 }
 
-/// Records an expense now, with no screen: for Siri ("Add expense in Expenses"), the Action button and Shortcuts. The amount is text so that "250", "99.50" or
+/// Records an expense now, with no screen: for Siri ("Add expense in RupeeLog"), the Action button and Shortcuts. The amount is text so that "250", "99.50" or
 /// "₹250" all work; the category is optional (the one used last is used when it is empty) and must be one that exists.
 struct AddExpenseIntent: AppIntent {
     static var title: LocalizedStringResource = "Add expense"
     static var description = IntentDescription(
-        "Adds an expense to Expenses without opening it, in the account and (unless you name one) the category you used last.",
-        categoryName: "Expenses")
+        "Adds an expense to RupeeLog without opening it, in the account and (unless you name one) the category you used last.",
+        categoryName: "RupeeLog")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Amount", description: "For example 250 or 99.50.", requestValueDialog: "How much was it?")

@@ -63,7 +63,7 @@ object IosCapture {
             val categories = ok.categories.list().filter { !it.hidden && it.kind.forExpense }
             val wanted = categoryName?.trim().orEmpty()
             val category = when {
-                wanted.isNotEmpty() -> categories.firstOrNull { it.name.equals(wanted, ignoreCase = true) } ?: return@write ExpenseReply(false, "There is no expense category called $wanted in Expenses.")
+                wanted.isNotEmpty() -> categories.firstOrNull { it.name.equals(wanted, ignoreCase = true) } ?: return@write ExpenseReply(false, "There is no expense category called $wanted in RupeeLog.")
                 else -> ok.templates.setting("last_category")?.let { id -> categories.firstOrNull { it.id == id } } ?: categories.firstOrNull()
             }
             val accounts = ok.db.schemaQueries.allAccounts().executeAsList().filter { it.archived == 0L }
@@ -75,7 +75,7 @@ object IosCapture {
             }
             val money = parseAmount(cleaned, BaseCurrency.current)?.let { Money(it.minorUnits, BaseCurrency.current).formatted() } ?: cleaned
             ExpenseReply(true, "Added $money" + (category?.let { " to ${it.name}" } ?: ""))
-        } ?: ExpenseReply(false, "Expenses could not open its data, so nothing was added.")
+        } ?: ExpenseReply(false, "RupeeLog could not open its data, so nothing was added.")
         if (result.added) MessageIngest.changes.value += 1 // an open Home shows it at once
         return result
     }

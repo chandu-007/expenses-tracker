@@ -70,7 +70,7 @@ import app.expenses.ui.ReportsScreen
 import app.expenses.ui.SearchScreen
 import app.expenses.ui.RecurringScreen
 
-/** Text another app shared to this one (Android's Share, "Expenses") for "Check a message": [n] counts shares, so the same words shared twice are two. Kept in memory only. */
+/** Text another app shared to this one (Android's Share, "RupeeLog") for "Check a message": [n] counts shares, so the same words shared twice are two. Kept in memory only. */
 data class SharedText(val n: Int, val text: String)
 
 private val NoSharedTexts: StateFlow<SharedText?> = kotlinx.coroutines.flow.MutableStateFlow(null)

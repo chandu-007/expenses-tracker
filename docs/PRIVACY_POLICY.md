@@ -1,6 +1,6 @@
-# Privacy Policy for Expenses
+# Privacy Policy for RupeeLog
 
-Effective 21 November 2026. Applies to the Expenses app for Android and iPhone ("the app"), published by Chandrashekhar Nelluri ("I", "me").
+Effective 21 November 2026. Applies to the RupeeLog app for Android and iPhone ("the app"), published by Chandrashekhar Nelluri ("I", "me").
 
 **In one sentence: everything you enter stays on your phone, the app has no way to send it anywhere by itself, and I collect nothing about you unless you choose to email me.**
 

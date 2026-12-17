@@ -7,13 +7,13 @@ import kotlin.test.assertTrue
 
 class FeedbackMailTest {
     @Test fun subjectNamesVersionAndPlatform() {
-        assertEquals("Expenses feedback (version 0.6.0, Android)", FeedbackMail.subject("0.6.0", "Android 15"))
-        assertEquals("Expenses feedback (version 0.6.0, iPhone)", FeedbackMail.subject("0.6.0", "iOS 19.1"))
+        assertEquals("RupeeLog feedback (version 0.6.0, Android)", FeedbackMail.subject("0.6.0", "Android 15"))
+        assertEquals("RupeeLog feedback (version 0.6.0, iPhone)", FeedbackMail.subject("0.6.0", "iOS 19.1"))
     }
 
     @Test fun urlIsMailtoWithEncodedSubjectAndBody() {
         val url = FeedbackMail.build("0.6.0", "Android 15", "Google Pixel 8")
-        assertTrue(url.startsWith("mailto:nelluri.c@gmail.com?subject=Expenses%20feedback%20%28version%200.6.0%2C%20Android%29&body="), url)
+        assertTrue(url.startsWith("mailto:nelluri.c@gmail.com?subject=RupeeLog%20feedback%20%28version%200.6.0%2C%20Android%29&body="), url)
         assertFalse(url.contains(' ') || url.contains('\n') || url.contains(','), url)
         assertTrue(url.contains("body=Describe%20what%20happened%3A%0A"), url)
         assertTrue(url.contains("App%20version%3A%200.6.0%0A"), url)
@@ -23,7 +23,7 @@ class FeedbackMailTest {
 
     @Test fun aMessageReportIsMailtoWithTheRedactedTextEncodedAndNothingElse() {
         val url = FeedbackMail.buildReport("0.7.2", "iOS 19.1", "Sender: AX-NEWBNK-S\nRs.NNN.NN & more")
-        assertTrue(url.startsWith("mailto:nelluri.c@gmail.com?subject=Expenses%3A%20a%20bank%20message%20to%20fix%20%28version%200.7.2%2C%20iPhone%29&body=Sender%3A%20AX-NEWBNK-S%0ARs.NNN.NN%20%26%20more"), url)
+        assertTrue(url.startsWith("mailto:nelluri.c@gmail.com?subject=RupeeLog%3A%20a%20bank%20message%20to%20fix%20%28version%200.7.2%2C%20iPhone%29&body=Sender%3A%20AX-NEWBNK-S%0ARs.NNN.NN%20%26%20more"), url)
         assertEquals(1, url.count { it == '?' }); assertEquals(2, url.count { it == '=' }); assertEquals(1, url.count { it == '&' })
         assertFalse(url.contains(' ') || url.contains('\n'), url)
     }

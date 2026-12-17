@@ -61,7 +61,7 @@ The boards are web mock-ups (px ≈ dp). Build them in Compose with the app's ow
 | 4 | **Privacy** (`HealthScreens.kt` PrivacyScreen + `VerifyScreen.kt`, D3) | "Nothing leaves this phone."; *Asks for, and why* (with on/off); *Never asks for* as a grid of ticks; the airplane-mode test as 3 steps; the OTP warning in amber. The permission list stays read from the installed app. |
 | 5 | **Your data** (`DataScreen.kt`) | Backup status card with a Due / Safe chip, Back up now, weekly backup switch; *Open in a spreadsheet* (Excel, CSV, FY summary); *Bring back* (Restore, Test, Import). |
 | 6 | **Customise home** (`HomeLayoutScreen.kt`, `HomeSection`) | The 4 movable blocks between two locked rows (Month summary on top, Entries last), each with a drag handle, ▲/▼ buttons (TalkBack, switch access) and a show switch; Reset. |
-| 7 | **App lock** (`LockScreens.kt`) | Lock screen: one icon, "Expenses is locked", Unlock, "Use phone PIN instead"; widgets show no figures while locked. |
+| 7 | **App lock** (`LockScreens.kt`) | Lock screen: one icon, "RupeeLog is locked", Unlock, "Use phone PIN instead"; widgets show no figures while locked. |
 | 8 | **Currency**, **Guide / tour** | Same layout and flow, new styles. |
 
 ## 4. Capture and bills
