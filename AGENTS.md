@@ -2,12 +2,11 @@
 
 Expense tracker: Kotlin Multiplatform with a shared Compose UI (`shared/src/commonMain/kotlin/app/expenses/ui`), Android app (`androidApp`), iPhone app (`iosApp`, widgets in Swift), domain, storage and parsers in `core/`. Product context: `docs/PRODUCT_CONTEXT.md`. Work log: `docs/PHASE2_PROGRESS.md`.
 
-## Current work: the redesign (releases 0.17 to 0.20)
+## Current work: release 0.21 (UPI settle-up, due dates for lent and borrowed money, splits by percent and shares)
 
-- The spec is `docs/REDESIGN.md`. Read it before touching any screen: decisions D1 to D6, the rules in section 1, the screen tables and the release plan in section 8.
-- Exact values (colours, sizes, radii, gaps, copy) are in `docs/redesign/screens/<Board>.dc.html`, in the inline styles and text; board data is in `renderVals()` at the bottom of each file. Pictures of every board: `../expenses_builds/redesign_final/png/`. Build in Compose with the app's own components; never port the HTML structure.
-- Work on a branch per release (`redesign-0.17`, …), never directly on `main`.
-- One slice at a time, in the order of `docs/REDESIGN.md` section 8. Stop after each slice and show the owner the before and after screenshots before starting the next.
+- The plan is `docs/REDESIGN.md` section 8, "0.21 plan" (approved 2026-12-24): decisions 1 to 19, Slices 181 to 186, the gate rows. Work on branch `release-0.21`, never directly on `main`.
+- The redesign (releases 0.17 to 0.20) is finished; its spec stays the reference for every screen: decisions D1 to D6, the rules in section 1, the screen tables. Exact values are in `docs/redesign/screens/<Board>.dc.html`; pictures of every board: `../expenses_builds/redesign_final/png/`. New 0.21 screens have no board: build them from the app's own parts (`ui/ListParts.kt`, `ui/SettingsParts.kt`) and tokens; never port HTML structure.
+- One slice at a time, in the order of the plan. Stop after each slice and show the owner the before and after screenshots before starting the next. Slice 185 (Pay via UPI) waits for the owner's ₹1 test (decision 1).
 
 ## Rules that are not negotiable
 
