@@ -91,4 +91,30 @@ class SplitBillUiTest {
         compose.waitUntil(10_000) { textOf("loan_state_Asha") == "you owe" }
         compose.onNodeWithTag("loans_owe").assertTextContains("50.00", substring = true)
     }
+
+    @Test
+    fun aBillSplitByPercentOrBySharesAddsUpToThePaisaAndOnlyTheAmountsAreKept() {
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java)); waitFor("add")
+        tap("add"); waitFor("amount"); type("amount", "100"); tap("category_chip_Food"); compose.openFormMore(); tap("split_toggle"); tap("split_mode_3")
+        newPerson("Asha", "split_new_person"); waitFor("split_percent_Asha"); type("split_percent_Asha", "33.33")
+        newPerson("Ravi", "split_new_person"); waitFor("split_percent_Ravi"); type("split_percent_Ravi", "33.33")
+        compose.waitUntil(10_000) { has("split_percent_me") && textOf("split_percent_me") == "You: 33.34%" }
+        compose.waitUntil(10_000) { textOf("split_summary") == "You pay ₹33.34 of it; Asha owes ₹33.33, Ravi ₹33.33. The whole bill leaves your account." }
+        compose.closeFormMore(); tap("save"); waitFor("add")
+        runBlocking { container.write { ok ->
+            val e = ok.db.schemaQueries.recentEntries(5).executeAsList().single()
+            assertEquals(listOf(3_334L, 3_333L, 3_333L), ok.db.schemaQueries.sharesOf(e.id).executeAsList().map { it.amount_minor }, "you first; the odd paisa is yours")
+        } }
+        // by shares: you 2, Asha 1, Ravi 3 of ₹1,200
+        tap("add"); waitFor("amount"); type("amount", "1200"); tap("category_chip_Food"); compose.openFormMore(); tap("split_toggle"); tap("split_mode_4")
+        tap("split_person_Asha"); tap("split_person_Ravi"); waitFor("split_shares_Ravi")
+        tap("split_shares_me_plus"); tap("split_shares_Ravi_plus"); tap("split_shares_Ravi_plus")
+        compose.waitUntil(10_000) { textOf("split_summary") == "You pay ₹400.00 of it; Asha owes ₹200.00, Ravi ₹600.00. The whole bill leaves your account." }
+        compose.closeFormMore(); tap("save"); waitFor("add")
+        runBlocking { container.write { ok ->
+            val e = ok.db.schemaQueries.recentEntries(5).executeAsList().maxBy { it.amount_minor }
+            assertEquals(120_000L, e.amount_minor)
+            assertEquals(listOf(40_000L, 20_000L, 60_000L), ok.db.schemaQueries.sharesOf(e.id).executeAsList().map { it.amount_minor })
+        } }
+    }
 }

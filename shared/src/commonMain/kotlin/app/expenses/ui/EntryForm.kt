@@ -191,10 +191,10 @@ internal fun kindChangeNote(from: DraftKind, to: DraftKind, wasSplit: Boolean, c
 typealias DraftSave = (draft: EntryDraft, saveAsTemplate: Boolean) -> Unit
 
 private val DraftSaver = listSaver<EntryDraft, Any?>(
-    save = { d -> listOf(d.id, d.kind.name, d.amountText, d.category, d.accountId, d.toAccountId, d.note, d.occurredAt, d.refundsEntry, d.refundableMinor, d.splits.flatMap { listOf(it.category, it.amountText) }, d.tags, d.personId, d.gave, d.splitWith, d.foreignCode, d.foreignAmount, d.foreignRate, d.splitAmounts, d.paidBy, d.expectBack, d.expectFrom, d.expectPersonId, d.expectAmount, d.noTripTag) },
+    save = { d -> listOf(d.id, d.kind.name, d.amountText, d.category, d.accountId, d.toAccountId, d.note, d.occurredAt, d.refundsEntry, d.refundableMinor, d.splits.flatMap { listOf(it.category, it.amountText) }, d.tags, d.personId, d.gave, d.splitWith, d.foreignCode, d.foreignAmount, d.foreignRate, d.splitAmounts, d.paidBy, d.expectBack, d.expectFrom, d.expectPersonId, d.expectAmount, d.noTripTag, d.splitBy?.name, d.splitWeights, d.splitMyShares) },
     restore = { l ->
         @Suppress("UNCHECKED_CAST") val parts = (l[10] as List<String>).chunked(2).map { SplitDraft(it[0], it[1]) }
-        EntryDraft(l[0] as String?, DraftKind.valueOf(l[1] as String), l[2] as String, l[3] as String, parts, l[4] as String, l[5] as String, l[6] as String, l[7] as Long, l[8] as String?, l[9] as Long, @Suppress("UNCHECKED_CAST") (l[11] as List<String>), l[12] as String, l[13] as Boolean, @Suppress("UNCHECKED_CAST") (l[14] as List<String>), l[15] as String, l[16] as String, l[17] as String, @Suppress("UNCHECKED_CAST") (l[18] as List<String>), l[19] as String, l[20] as Boolean, l[21] as String, l[22] as String, l[23] as String, l[24] as Boolean)
+        EntryDraft(l[0] as String?, DraftKind.valueOf(l[1] as String), l[2] as String, l[3] as String, parts, l[4] as String, l[5] as String, l[6] as String, l[7] as Long, l[8] as String?, l[9] as Long, @Suppress("UNCHECKED_CAST") (l[11] as List<String>), l[12] as String, l[13] as Boolean, @Suppress("UNCHECKED_CAST") (l[14] as List<String>), l[15] as String, l[16] as String, l[17] as String, @Suppress("UNCHECKED_CAST") (l[18] as List<String>), l[19] as String, l[20] as Boolean, l[21] as String, l[22] as String, l[23] as String, l[24] as Boolean, (l[25] as String?)?.let { app.expenses.core.domain.SplitWeighting.valueOf(it) }, @Suppress("UNCHECKED_CAST") (l[26] as List<String>), l[27] as String)
     },
 )
 
@@ -261,7 +261,7 @@ fun EntryFormScreen(
     var creatingCategory by rememberSaveable { mutableStateOf(false) }
     var pickingCategory by rememberSaveable { mutableStateOf(false) }
     var creatingPerson by rememberSaveable { mutableStateOf(false) }
-    var splitMode by rememberSaveable { mutableStateOf((restored ?: start).let { if (it.paidBy.isNotEmpty()) 2 else if (it.splitAmounts.isNotEmpty()) 1 else 0 }) } // 0 equally, 1 by typed amounts, 2 a friend paid
+    var splitMode by rememberSaveable { mutableStateOf((restored ?: start).let { if (it.paidBy.isNotEmpty()) 2 else if (it.splitBy == app.expenses.core.domain.SplitWeighting.PERCENT) 3 else if (it.splitBy == app.expenses.core.domain.SplitWeighting.SHARES) 4 else if (it.splitAmounts.isNotEmpty()) 1 else 0 }) } // 0 equally, 1 by typed amounts, 2 a friend paid, 3 by percent, 4 by shares (0.21)
     val currency = BaseCurrency.current
     // what is typed in the amount: a number, or maths ("450+800"); the draft holds what it comes to, so everything else (saving, the split, the checks) sees one plain amount
     var expr by rememberSaveable { mutableStateOf((restored ?: start).amountText) }
@@ -324,7 +324,7 @@ fun EntryFormScreen(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { creatingPerson = false }, title = { Text("Who is it?") },
             text = { OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.testTag("new_person_name")) },
-            confirmButton = { TextButton(onClick = { onCreatePerson(name) { id -> draft = if (draft.kind == DraftKind.EXPENSE && splitMode == 2) draft.copy(paidBy = id) else if (draft.kind == DraftKind.EXPENSE) draft.copy(splitWith = (draft.splitWith + id).distinct(), splitAmounts = if (splitMode == 1) draft.splitAmounts + "" else draft.splitAmounts) else draft.copy(personId = id) }; creatingPerson = false }, enabled = name.isNotBlank(), modifier = Modifier.testTag("new_person_ok")) { Text("Add") } },
+            confirmButton = { TextButton(onClick = { onCreatePerson(name) { id -> draft = if (draft.kind == DraftKind.EXPENSE && splitMode == 2) draft.copy(paidBy = id) else if (draft.kind == DraftKind.EXPENSE) draft.copy(splitWith = (draft.splitWith + id).distinct(), splitAmounts = if (splitMode == 1) draft.splitAmounts + "" else draft.splitAmounts, splitWeights = if (splitMode == 3) draft.splitWeights + "" else if (splitMode == 4) draft.splitWeights + "1" else draft.splitWeights) else draft.copy(personId = id) }; creatingPerson = false }, enabled = name.isNotBlank(), modifier = Modifier.testTag("new_person_ok")) { Text("Add") } },
             dismissButton = { TextButton(onClick = { creatingPerson = false }) { Text("Cancel") } },
         )
     }
@@ -623,8 +623,16 @@ fun EntryFormScreen(
                 FilterChip(selected = sharing, onClick = { sharing = !sharing; if (!sharing) draft = draft.copy(splitWith = emptyList(), splitAmounts = emptyList(), paidBy = "") }, label = { Text("Split with friends") }, modifier = Modifier.testTag("split_toggle"))
                 if (sharing) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Equally" to 0, "My amounts" to 1, "A friend paid" to 2).forEach { (label, m) ->
-                            FilterChip(selected = mode == m, onClick = { splitMode = m; draft = draft.copy(splitWith = emptyList(), splitAmounts = emptyList(), paidBy = "") }, label = { Text(label) }, modifier = Modifier.testTag("split_mode_$m"))
+                        listOf("Equally" to 0, "My amounts" to 1, "Percent" to 3, "Shares" to 4, "A friend paid" to 2).forEach { (label, m) ->
+                            FilterChip(
+                                selected = mode == m,
+                                onClick = {
+                                    splitMode = m
+                                    draft = draft.copy(splitWith = emptyList(), splitAmounts = emptyList(), paidBy = "", splitWeights = emptyList(), splitMyShares = "1",
+                                        splitBy = when (m) { 3 -> app.expenses.core.domain.SplitWeighting.PERCENT; 4 -> app.expenses.core.domain.SplitWeighting.SHARES; else -> null })
+                                },
+                                label = { Text(label) }, modifier = Modifier.testTag("split_mode_$m"),
+                            )
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -635,8 +643,10 @@ fun EntryFormScreen(
                                 FilterChip(
                                     selected = at >= 0,
                                     onClick = {
-                                        draft = if (at >= 0) draft.copy(splitWith = draft.splitWith - p.id, splitAmounts = if (mode == 1) draft.splitAmounts.filterIndexed { i, _ -> i != at } else emptyList())
-                                        else draft.copy(splitWith = draft.splitWith + p.id, splitAmounts = if (mode == 1) draft.splitAmounts + "" else emptyList())
+                                        draft = if (at >= 0) draft.copy(splitWith = draft.splitWith - p.id, splitAmounts = if (mode == 1) draft.splitAmounts.filterIndexed { i, _ -> i != at } else emptyList(),
+                                            splitWeights = if (mode >= 3) draft.splitWeights.filterIndexed { i, _ -> i != at } else emptyList())
+                                        else draft.copy(splitWith = draft.splitWith + p.id, splitAmounts = if (mode == 1) draft.splitAmounts + "" else emptyList(),
+                                            splitWeights = when (mode) { 3 -> draft.splitWeights + ""; 4 -> draft.splitWeights + "1"; else -> emptyList() })
                                     },
                                     label = { Text(p.name) }, modifier = Modifier.testTag("split_person_${p.name}"),
                                 )
@@ -651,11 +661,17 @@ fun EntryFormScreen(
                             label = { Text("$name owes") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().testTag("split_amount_$name"),
                         )
                     }
+                    if (mode >= 3) SplitWeightFields(
+                        if (mode == 3) app.expenses.core.domain.SplitWeighting.PERCENT else app.expenses.core.domain.SplitWeighting.SHARES,
+                        draft.splitWith.map { id -> people.firstOrNull { it.id == id }?.name.orEmpty().let { SplitFriend(it, it) } }, draft.splitWeights, draft.splitMyShares, "split",
+                        onWeights = { draft = draft.copy(splitWeights = it) }, onMyShares = { draft = draft.copy(splitMyShares = it) },
+                    )
                     val owed = draft.splitAmounts.map { parseAmount(it, currency)?.minorUnits ?: 0L }
                     val shares = amount?.let { BillSplit.shares(it.minorUnits, draft.splitWith.size) }
                     val mineCustom = amount?.let { BillSplit.mineAfter(it.minorUnits, owed) }
                     Text(
                         when {
+                            mode >= 3 -> weightedSplitLine(draft.splitBy ?: app.expenses.core.domain.SplitWeighting.PERCENT, amount?.minorUnits, draft.splitWith.map { id -> people.firstOrNull { it.id == id }?.name.orEmpty() }, draft.splitWeights, draft.splitMyShares, currency)
                             mode == 2 -> if (draft.paidBy.isEmpty()) "Choose who paid. Enter your share of the bill as the amount; you will owe them that, and no account of yours moves." else "You owe ${people.firstOrNull { it.id == draft.paidBy }?.name.orEmpty()} ${amount?.formatted() ?: "your share"}. No account of yours moves."
                             draft.splitWith.isEmpty() -> "Choose who shares this bill."
                             mode == 1 -> if (mineCustom == null) "Enter the whole bill, then what each friend owes. Your part is what is left." else "You pay ${Money(mineCustom, currency).formatted()} of it. The whole bill leaves your account."

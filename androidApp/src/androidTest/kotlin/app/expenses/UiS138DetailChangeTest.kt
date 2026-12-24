@@ -175,6 +175,24 @@ class UiS138DetailChangeTest {
     }
 
     @Test
+    fun anEntrysSplitDialogSharesByPercentAndBySharesAndKeepsOnlyTheAmounts() {
+        spend("e1", 900, "Food", "Dinner")
+        val asha = person("Asha")
+        launch(); openDetail("e1")
+        tap("detail_split"); waitFor("detail_split_save")
+        tap("detail_split_person_$asha"); tap("detail_split_mode_3")
+        waitFor("detail_split_percent_$asha"); node("detail_split_percent_$asha").performTextInput("25")
+        compose.waitUntil(10_000) { textOf("detail_split_line") == "You pay ₹675.00 of it; Asha owes ₹225.00. The whole bill leaves your account." }
+        tap("detail_split_mode_4"); waitFor("detail_split_shares_$asha")
+        tap("detail_split_shares_me_plus") // you 2, Asha 1 of ₹900
+        compose.waitUntil(10_000) { textOf("detail_split_line") == "You pay ₹600.00 of it; Asha owes ₹300.00. The whole bill leaves your account." }
+        tap("detail_split_save")
+        compose.waitUntil(15_000) { shares("e1").size == 2 }
+        assertEquals(listOf(60_000L, 30_000L), shares("e1").map { it.amount_minor })
+        assertEquals(90_000L, entry("e1").amount_minor)
+    }
+
+    @Test
     fun theSplitRowIsHiddenWhereSharingCannotApply() {
         val other = otherAccount()
         runBlocking { container.write { ok ->

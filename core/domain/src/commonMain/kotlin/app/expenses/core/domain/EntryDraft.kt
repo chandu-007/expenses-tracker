@@ -63,7 +63,17 @@ data class EntryDraft(
     val expectAmount: String = "",
     /** For a new expense: the person took off the Travel mode tag the form offered for its date ("Tagged for Goa trip", x), so saving does not add it. Has no effect on an entry that already exists. */
     val noTripTag: Boolean = false,
+    /**
+     * With [splitWith] (release 0.21): the bill is shared by percent or by shares instead of equally or by typed amounts. [splitWeights] is each friend's percent or shares as typed (same order as [splitWith]),
+     * [splitMyShares] your own shares (by percent, your part is what is left of 100). [EntryDrafts.build] turns them into amounts ([BillSplit.byPercent], [BillSplit.byShares]); only the amounts are stored.
+     */
+    val splitBy: SplitWeighting? = null,
+    val splitWeights: List<String> = emptyList(),
+    val splitMyShares: String = "1",
 )
+
+/** How a bill shared with friends is weighed when it is not shared equally or by typed amounts. */
+enum class SplitWeighting { PERCENT, SHARES }
 
 /** Sharing one bill equally between you and some friends. */
 object BillSplit {
@@ -79,6 +89,47 @@ object BillSplit {
         if (owed.isEmpty() || owed.any { it <= 0 }) return null
         val left = totalMinor - owed.sum()
         return left.takeIf { it > 0 }
+    }
+
+    /** The most shares one person can have. */
+    const val MAX_SHARES = 99
+
+    /** A percent as typed ("33.33", "40", "12.5") in hundredths of a percent; null when it is not a number with at most two decimals above 0 and below 100. */
+    fun parsePercent(text: String): Long? {
+        val t = text.trim()
+        if (!Regex("\\d{1,2}(\\.\\d{0,2})?").matches(t)) return null
+        val (whole, frac) = t.split('.').let { it[0] to it.getOrElse(1) { "" }.padEnd(2, '0') }
+        return (whole.toLong() * 100 + frac.toLong()).takeIf { it in 1..9_999 }
+    }
+
+    /** Shares as typed: a whole number from 1 to [MAX_SHARES], else null. */
+    fun parseShares(text: String): Long? = text.trim().toLongOrNull()?.takeIf { it in 1..MAX_SHARES.toLong() }
+
+    /**
+     * A bill of [totalMinor] shared by percent: each friend's part in hundredths of a percent ([friendHundredths]); yours is what is left of 100%. Each friend gets their part rounded down to the paisa
+     * and you keep the rest, so the parts add up to the bill exactly and every odd paisa stays with you (as with "Equally"). Returns what each friend owes (same order) and your part; null when the friends' percents leave you nothing or a part
+     * comes to less than one paisa.
+     */
+    fun byPercent(totalMinor: Long, friendHundredths: List<Long>): Pair<List<Long>, Long>? {
+        if (friendHundredths.isEmpty() || friendHundredths.any { it <= 0 }) return null
+        val mine = 10_000L - friendHundredths.sum()
+        if (mine <= 0) return null
+        return weighed(totalMinor, mine, friendHundredths)
+    }
+
+    /** A bill of [totalMinor] shared by shares: [myShares] yours and [friendShares] each friend's (1 to [MAX_SHARES]). As [byPercent] otherwise. */
+    fun byShares(totalMinor: Long, myShares: Long, friendShares: List<Long>): Pair<List<Long>, Long>? {
+        if (friendShares.isEmpty() || myShares !in 1..MAX_SHARES || friendShares.any { it !in 1..MAX_SHARES }) return null
+        return weighed(totalMinor, myShares, friendShares)
+    }
+
+    private fun weighed(totalMinor: Long, mine: Long, friends: List<Long>): Pair<List<Long>, Long>? {
+        if (totalMinor <= 0) return null
+        val sum = friends.fold(mine) { a, w -> Math2.addExact(a, w) }
+        val owed = friends.map { app.expenses.core.domain.ledger.floorPart(totalMinor, it, sum) }
+        val left = totalMinor - owed.sum()
+        if (owed.any { it <= 0 } || left <= 0) return null
+        return owed to left
     }
 }
 
@@ -150,6 +201,22 @@ object EntryDrafts {
             if (d.paidBy.isNotEmpty() && d.id == null) return DraftResult.Ok(FriendPaid(id, d.occurredAt, PersonId(d.paidBy), amount, if (d.category.isEmpty()) emptyList() else listOf(CategorySplit(CategoryId(d.category), amount))))
             val friends = d.splitWith.distinct()
             if (friends.isEmpty()) return DraftResult.Ok(Expense(id, d.occurredAt, AccountId(d.accountId), amount, parts, original = original))
+            if (d.splitBy != null) {
+                // by percent or by shares: the amounts are worked out here, and only they are stored
+                val weights = friends.indices.map { i -> d.splitWeights.getOrElse(i) { "" } }
+                val split = when (d.splitBy) {
+                    SplitWeighting.PERCENT -> {
+                        val p = weights.mapIndexed { i, w -> BillSplit.parsePercent(w) ?: return DraftResult.Problem("Enter friend ${i + 1}'s percent, more than 0 and less than 100.") }
+                        BillSplit.byPercent(amount.minorUnits, p) ?: return DraftResult.Problem(if (p.sum() >= 10_000L) "Your friends' percents have to leave a part for you." else "That amount is too small to share this way.")
+                    }
+                    SplitWeighting.SHARES -> {
+                        val mineShares = BillSplit.parseShares(d.splitMyShares) ?: return DraftResult.Problem("Your shares have to be 1 to ${BillSplit.MAX_SHARES}.")
+                        val s = weights.mapIndexed { i, w -> BillSplit.parseShares(w) ?: return DraftResult.Problem("Friend ${i + 1}'s shares have to be 1 to ${BillSplit.MAX_SHARES}.") }
+                        BillSplit.byShares(amount.minorUnits, mineShares, s) ?: return DraftResult.Problem("That amount is too small to share this way.")
+                    }
+                }
+                return DraftResult.Ok(Expense(id, d.occurredAt, AccountId(d.accountId), amount, parts, listOf(Share(null, Money(split.second, currency))) + friends.indices.map { Share(PersonId(friends[it]), Money(split.first[it], currency)) }, original))
+            }
             if (d.splitAmounts.isNotEmpty()) {
                 // each friend's part was typed: yours is what is left
                 val owed = friends.indices.map { i -> parseAmount(d.splitAmounts.getOrElse(i) { "" }, currency)?.minorUnits ?: return DraftResult.Problem("Enter what friend ${i + 1} owes.") }

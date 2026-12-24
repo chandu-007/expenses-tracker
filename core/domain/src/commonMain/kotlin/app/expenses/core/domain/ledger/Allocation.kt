@@ -24,6 +24,9 @@ private fun mulDivRem(a: Long, b: Long, c: Long): Pair<Long, Long> {
     return q.toLong() to rem.toLong()
 }
 
+/** floor([total] × [weight] / [sum]), exactly, for 0 <= total and 0 < weight <= sum (no overflow: see [mulDivRem]). */
+internal fun floorPart(total: Long, weight: Long, sum: Long): Long = mulDivRem(total, weight, sum).first
+
 /**
  * Splits [total] minor units across [weights] proportionally with no rounding loss
  * (largest-remainder method; ties go to the earlier index). The result always sums to [total].

@@ -36,6 +36,7 @@ import app.expenses.core.domain.BaseCurrency
 import app.expenses.core.domain.BillSplit
 import app.expenses.core.domain.EntryDraft
 import app.expenses.core.domain.Money
+import app.expenses.core.domain.toPlainString
 import app.expenses.core.domain.formatted
 import app.expenses.core.domain.parseAmount
 
@@ -106,18 +107,36 @@ internal fun SplitWithDialog(draft: EntryDraft, people: List<PersonUi>, onCreate
         val owed = draft.splitAmounts.mapNotNull { parseAmount(it, currency)?.minorUnits }
         draft.splitWith.isEmpty() || (owed.size == draft.splitWith.size && owed.distinct().size <= 1 && BillSplit.shares(total, owed.size)?.first == owed.firstOrNull())
     }
-    var byAmounts by rememberSaveable { mutableStateOf(!wasEqual) }
+    // 0 equally, 1 by typed amounts, 3 by percent, 4 by shares (release 0.21; the numbers of the Add form's chips, which also has 2, a friend paid)
+    var mode by rememberSaveable { mutableStateOf(if (wasEqual) 0 else 1) }
+    val byAmounts = mode == 1
     var typed by remember { mutableStateOf(draft.splitWith.zip(draft.splitAmounts).toMap()) }
+    var weights by remember { mutableStateOf(emptyMap<String, String>()) }
+    var myShares by rememberSaveable { mutableStateOf("1") }
+    val weighting = when (mode) { 3 -> app.expenses.core.domain.SplitWeighting.PERCENT; 4 -> app.expenses.core.domain.SplitWeighting.SHARES; else -> null }
+    val weightList = chosen.map { weights[it] ?: if (mode == 4) "1" else "" }
+    val names = chosen.map { id -> people.firstOrNull { it.id == id }?.name ?: "Friend" }
     var creating by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
     val shared = draft.splitWith.isNotEmpty()
     val owed = if (byAmounts) chosen.map { parseAmount(typed[it].orEmpty(), currency)?.minorUnits } else emptyList()
+    val weighted = weighting?.let { w ->
+        when (w) {
+            app.expenses.core.domain.SplitWeighting.PERCENT -> chosen.indices.map { BillSplit.parsePercent(weightList[it]) }.takeIf { l -> l.none { it == null } }?.let { l -> BillSplit.byPercent(total, l.map { it!! }) }
+            app.expenses.core.domain.SplitWeighting.SHARES -> BillSplit.parseShares(myShares)?.let { m -> chosen.indices.map { BillSplit.parseShares(weightList[it]) }.takeIf { l -> l.none { it == null } }?.let { l -> BillSplit.byShares(total, m, l.map { it!! }) } }
+        }
+    }
     val line = when {
         chosen.isEmpty() -> ""
+        weighting != null -> weightedSplitLine(weighting, total, names, weightList, myShares, currency)
         byAmounts -> if (owed.any { it == null }) "Type what each of them owes." else BillSplit.mineAfter(total, owed.filterNotNull())?.let { "You keep ${Money(it, currency).formatted()}." } ?: "What they owe has to be less than the whole bill."
         else -> BillSplit.shares(total, chosen.size)?.let { (each, mine) -> "Each of them owes ${Money(each, currency).formatted()}; you keep ${Money(mine, currency).formatted()}." } ?: "That amount is too small to share."
     }
-    val ready = chosen.isNotEmpty() && (!byAmounts || (owed.none { it == null } && BillSplit.mineAfter(total, owed.filterNotNull()) != null)) && (byAmounts || BillSplit.shares(total, chosen.size) != null)
+    val ready = chosen.isNotEmpty() && when (mode) {
+        1 -> owed.none { it == null } && BillSplit.mineAfter(total, owed.filterNotNull()) != null
+        3, 4 -> weighted != null
+        else -> BillSplit.shares(total, chosen.size) != null
+    }
     if (creating) AlertDialog(
         onDismissRequest = { creating = false }, title = { Text("New person") },
         text = { OutlinedTextField(newName, { newName = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("detail_split_new_name")) },
@@ -134,9 +153,14 @@ internal fun SplitWithDialog(draft: EntryDraft, people: List<PersonUi>, onCreate
                     FilterChip(selected = false, onClick = { creating = true }, label = { Text("+ New person") }, modifier = Modifier.heightIn(min = 48.dp).testTag("detail_split_new_person"))
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !byAmounts, onClick = { byAmounts = false }, label = { Text("Equally") }, modifier = Modifier.heightIn(min = 48.dp).testTag("detail_split_mode_0"))
-                    FilterChip(selected = byAmounts, onClick = { byAmounts = true }, label = { Text("My amounts") }, modifier = Modifier.heightIn(min = 48.dp).testTag("detail_split_mode_1"))
+                    listOf("Equally" to 0, "My amounts" to 1, "Percent" to 3, "Shares" to 4).forEach { (label, m) ->
+                        FilterChip(selected = mode == m, onClick = { if (mode != m) { mode = m; weights = emptyMap(); myShares = "1" } }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp).testTag("detail_split_mode_$m"))
+                    }
                 }
+                if (weighting != null && chosen.isNotEmpty()) SplitWeightFields(
+                    weighting, chosen.mapIndexed { i, id -> SplitFriend(names[i], id) }, weightList, myShares, "detail_split",
+                    onWeights = { l -> weights = weights + chosen.zip(l) }, onMyShares = { myShares = it },
+                )
                 if (byAmounts) chosen.forEach { id ->
                     OutlinedTextField(
                         typed[id].orEmpty(), { v -> if (v.all { it.isDigit() || it == '.' }) typed = typed + (id to v) }, singleLine = true,
@@ -149,7 +173,11 @@ internal fun SplitWithDialog(draft: EntryDraft, people: List<PersonUi>, onCreate
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(draft.copy(splitWith = chosen, splitAmounts = if (byAmounts) chosen.map { typed[it].orEmpty() } else emptyList())) }, enabled = ready,
+                onClick = {
+                    // by percent or by shares the amounts are worked out here, so the entry is saved exactly as one shared by amounts: only the amounts are stored (plan decision 10)
+                    val amounts = when { byAmounts -> chosen.map { typed[it].orEmpty() }; weighted != null -> weighted.first.map { Money(it, currency).toPlainString() }; else -> emptyList() }
+                    onSave(draft.copy(splitWith = chosen, splitAmounts = amounts, splitBy = null, splitWeights = emptyList(), splitMyShares = "1"))
+                }, enabled = ready,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("detail_split_save"),
             ) { Text("Save") }
         },
