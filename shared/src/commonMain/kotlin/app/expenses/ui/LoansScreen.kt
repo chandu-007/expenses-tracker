@@ -1,6 +1,8 @@
 package app.expenses.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -74,12 +76,17 @@ fun LoansScreen(
     /** Release 0.21: a person's UPI ID (blank removes it; the callback gets the reason it was refused, else null) and the day their balance is due back (null removes it). */
     onSetUpi: (personId: String, text: String, done: (String?) -> Unit) -> Unit = { _, _, _ -> },
     onSetDue: (personId: String, day: Long?) -> Unit = { _, _ -> },
+    /** Release 0.21, "Ask for ₹X": your own UPI ID (blank removes it; the callback gets why it was refused, else null), and the share sheet with the message. */
+    onSetMyUpi: (text: String, done: (String?) -> Unit) -> Unit = { _, _ -> },
+    onShareText: (String) -> Unit = {},
 ) {
     val selected = ui.selected
     var editingUpi by rememberSaveable { mutableStateOf(false) }
     var pickingDue by rememberSaveable { mutableStateOf(false) }
     if (selected != null && editingUpi) UpiIdDialog(selected, onSetUpi, onClose = { editingUpi = false })
     if (selected != null && pickingDue) DueDateDialog(selected, onSet = { onSetDue(selected.id, it) }, onClose = { pickingDue = false })
+    var asking by rememberSaveable { mutableStateOf(false) }
+    if (selected != null && asking) AskDialog(selected, ui.myUpiId, onSetMyUpi, onShareText, onClose = { asking = false })
     val undoHost = rememberUndoSnackbar(undo, onUndo, onUndoGone)
     var gettingBack by rememberSaveable { mutableStateOf<String?>(null) }
     ui.waiting.firstOrNull { it.id == gettingBack }?.let { w -> GotItBackDialog(w, accounts, onGotItBack, onClose = { gettingBack = null }) }
@@ -140,6 +147,10 @@ fun LoansScreen(
                         ButtonPair("I gave money", { onNew(selected.id, true, 0) }, "loan_give", "I got money", { onNew(selected.id, false, 0) }, "loan_got_btn", secondFilled = false)
                         if (selected.minor != 0L) TextButton(onClick = { onNew(selected.id, selected.minor < 0, kotlin.math.abs(selected.minor)) }, modifier = Modifier.heightIn(min = 48.dp).testTag("loan_settle")) {
                             Text(if (selected.minor > 0) "${selected.name} paid it back" else "I paid it back", fontWeight = FontWeight.SemiBold)
+                        }
+                        // release 0.21 (plan decision 2): they owe you: a message through the share sheet (rupees only: decision 13)
+                        if (selected.minor > 0 && ui.upi) OutlinedButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("loan_ask")) {
+                            Text("Ask for ${selected.amountText.wholeAmounts()}", fontWeight = FontWeight.SemiBold)
                         }
                         // release 0.21: their UPI ID, and (while something is owed either way) the day it is due back
                         ListCard {
@@ -315,4 +326,37 @@ private fun DueDateDialog(p: LoanRowUi, onSet: (Long?) -> Unit, onClose: () -> U
             }
         },
     ) { androidx.compose.material3.DatePicker(state = state) }
+}
+
+/**
+ * "Ask for ₹X" (release 0.21, plan decision 2): the message as it will be sent (figures masked here under Hide amounts; the message itself carries the amount), your own UPI ID (optional, kept
+ * for next time), and Share, which hands the words to the apps the person picks. Nothing is sent by this app.
+ */
+@Composable
+private fun AskDialog(p: LoanRowUi, myUpiId: String, onSetMyUpi: (String, (String?) -> Unit) -> Unit, onShare: (String) -> Unit, onClose: () -> Unit) {
+    var upi by rememberSaveable(p.id) { mutableStateOf(myUpiId) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val message = app.expenses.core.domain.AskMessage.text(p.name, p.amountText, app.expenses.core.domain.UpiId.normalize(upi))
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose, modifier = Modifier.testTag("ask_sheet"),
+        title = { Text("Ask ${p.name} for ${p.amountText.wholeAmounts()}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.S)) {
+                Text(message, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().standardCard().padding(Space.M).testTag("ask_preview"))
+                androidx.compose.material3.OutlinedTextField(
+                    upi, { upi = it.take(app.expenses.core.domain.UpiId.MAX); problem = null }, singleLine = true, label = { Text("Your UPI ID (optional)") }, placeholder = { Text("name@bank") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth().testTag("ask_my_upi"),
+                )
+                Text(problem ?: "The message includes the amount. You choose the app it goes through.", style = MaterialTheme.typography.bodySmall,
+                    color = if (problem != null) Signal.watch else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("ask_note"))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSetMyUpi(upi) { why -> if (why != null) problem = why else { onShare(message); onClose() } }
+            }, modifier = Modifier.heightIn(min = 48.dp).testTag("ask_share")) { Text("Share") }
+        },
+        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("ask_cancel")) { Text("Cancel") } },
+    )
 }

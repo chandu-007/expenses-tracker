@@ -307,7 +307,9 @@ data class LoanRowUi(
 data class LoanEntryUi(val id: String, val dateText: String, val amountText: String, val gave: Boolean, val account: String, val note: String)
 
 /** The lent-and-borrowed screen: everyone's standing, the two totals, and the history of the person picked. */
-data class LoansUi(val rows: List<LoanRowUi> = emptyList(), val owedToYou: String = "", val youOwe: String = "", val selected: LoanRowUi? = null, val history: List<LoanEntryUi> = emptyList(), /** Expenses still waiting for money to come back. */ val waiting: List<WaitingRowUi> = emptyList())
+data class LoansUi(val rows: List<LoanRowUi> = emptyList(), val owedToYou: String = "", val youOwe: String = "", val selected: LoanRowUi? = null, val history: List<LoanEntryUi> = emptyList(), /** Expenses still waiting for money to come back. */ val waiting: List<WaitingRowUi> = emptyList(),
+    /** Release 0.21: your own UPI ID for "Ask for ₹X" ("" when not given), and whether the ledger is in rupees (UPI only then: plan decision 13). */
+    val myUpiId: String = "", val upi: Boolean = false)
 
 /** One of the first few items waiting in To review, for the home banner. */
 data class InboxPeekRow(val title: String, val amountText: String, val credit: Boolean)
@@ -2094,6 +2096,13 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         viewModelScope.launch(Dispatchers.Main) { onDone(problem) }
     }
 
+    /** Release 0.21: your own UPI ID, put in "Ask for ₹X" messages; blank removes it. [onDone] gets null when kept, else why it was refused. */
+    fun setMyUpi(text: String, onDone: (String?) -> Unit) = withStore { ok ->
+        val clean = if (text.isBlank()) "" else app.expenses.core.domain.UpiId.normalize(text)
+        if (clean != null) { ok.templates.putSetting(MY_UPI_ID, clean); loadLoans(ok) }
+        viewModelScope.launch(Dispatchers.Main) { onDone(if (clean == null) "Enter a UPI ID like name@bank." else null) }
+    }
+
     /** Release 0.21: sets or (null) removes the day the balance with a person is due back (days since 1970-01-01). */
     fun setPersonDue(id: String, day: Long?) = withStore { ok -> ok.people.setDueDay(id, day); loadLoans(ok) }
 
@@ -2126,7 +2135,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
             (lent + shares + paidForYou).sortedByDescending { it.first }.map { it.second }
         }.orEmpty()
         _loans.value = LoansUi(rows, Money(rows.filter { it.minor > 0 }.sumOf { it.minor }, inr).formatted(), Money(rows.filter { it.minor < 0 }.sumOf { -it.minor }, inr).formatted(), selected, history,
-            waitingRows(ok, currencyDigits, ok.db.schemaQueries.selectAccounts().executeAsList().filter { it.archived == 0L }.mapTo(HashSet()) { it.id }))
+            waitingRows(ok, currencyDigits, ok.db.schemaQueries.selectAccounts().executeAsList().filter { it.archived == 0L }.mapTo(HashSet()) { it.id }),
+            ok.templates.setting(MY_UPI_ID).orEmpty(), inr.code == "INR")
     }
 
     // ---- waiting to get back ("I expect this back") ----
@@ -3311,6 +3321,9 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     }
 
     private companion object {
+        /** Your own UPI ID (release 0.21), carried by backups (BackupStore.SETTINGS). */
+        const val MY_UPI_ID = "my_upi_id"
+
         /** The id of the Undo bar of "Make it a transfer": this and the item's id. */
         const val MADE_TRANSFER_UNDO = "transfer:"
 

@@ -184,6 +184,11 @@ class MainActivity : FragmentActivity() {
             try { startActivity(Intent.createChooser(send, "Send backup to")) } catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(this@MainActivity, "No app on this phone can take it.", android.widget.Toast.LENGTH_LONG).show() }
         }
 
+        override fun shareText(text: String) {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            try { startActivity(Intent.createChooser(send, "Send with")) } catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(this@MainActivity, "No app on this phone can take it.", android.widget.Toast.LENGTH_LONG).show() }
+        }
+
         override fun openAttachment(uri: String, mime: String) {
             val view = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), mime.ifBlank { "*/*" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             try { startActivity(Intent.createChooser(view, "Open with")) } catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(this@MainActivity, "No app on this phone can open that file.", android.widget.Toast.LENGTH_LONG).show() }

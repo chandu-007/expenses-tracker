@@ -798,15 +798,16 @@ UPDATE merchant_map SET uses = :uses WHERE key = :key;
 entriesMentioning:
 SELECT COUNT(*) FROM entry WHERE deleted = 0 AND kind IN ('EXPENSE', 'INCOME') AND (merchant LIKE '%' || :word || '%' ESCAPE '\' OR note LIKE '%' || :word || '%' ESCAPE '\');
 
--- Entries a captured debit might be: same amount going out (an expense, or a transfer out), in a window of time.
+-- Entries a captured debit might be: same amount going out (an expense, a transfer out, or, since 0.21, money paid to a person: "Paid Priya"), in a window of time.
+-- One pass over the window (entry_time), the person's name read only for a settlement. The nullable branch comes first so the column stays nullable (an expense may have no merchant).
 entriesNearDebit:
-SELECT id, occurred_at, source_ref, merchant FROM entry
-WHERE deleted = 0 AND kind IN ('EXPENSE', 'TRANSFER') AND amount_minor = :amount AND occurred_at >= :fromMillis AND occurred_at < :untilMillis;
+SELECT e.id, e.occurred_at, e.source_ref, CASE WHEN e.kind <> 'SETTLEMENT' THEN e.merchant ELSE COALESCE(e.merchant, 'Paid ' || (SELECT p.name FROM person p WHERE p.id = e.person_id)) END AS merchant FROM entry e
+WHERE e.deleted = 0 AND (e.kind IN ('EXPENSE', 'TRANSFER') OR (e.kind = 'SETTLEMENT' AND e.direction = 'PAID_TO_PERSON')) AND e.amount_minor = :amount AND e.occurred_at >= :fromMillis AND e.occurred_at < :untilMillis;
 
--- Entries a captured credit might be: the same amount coming in (income, a refund, or a transfer in).
+-- Entries a captured credit might be: the same amount coming in (income, a refund, a transfer in, or, since 0.21, money a person paid back: "From Priya").
 entriesNearCredit:
-SELECT id, occurred_at, source_ref, merchant FROM entry
-WHERE deleted = 0 AND kind IN ('INCOME', 'REFUND') AND amount_minor = :amount AND occurred_at >= :fromMillis AND occurred_at < :untilMillis
+SELECT e.id, e.occurred_at, e.source_ref, CASE WHEN e.kind <> 'SETTLEMENT' THEN e.merchant ELSE COALESCE(e.merchant, 'From ' || (SELECT p.name FROM person p WHERE p.id = e.person_id)) END AS merchant FROM entry e
+WHERE e.deleted = 0 AND (e.kind IN ('INCOME', 'REFUND') OR (e.kind = 'SETTLEMENT' AND e.direction = 'RECEIVED_FROM_PERSON')) AND e.amount_minor = :amount AND e.occurred_at >= :fromMillis AND e.occurred_at < :untilMillis
 UNION ALL
 SELECT id, occurred_at, source_ref, merchant FROM entry
 WHERE deleted = 0 AND kind = 'TRANSFER' AND to_amount_minor = :amount AND occurred_at >= :fromMillis AND occurred_at < :untilMillis;

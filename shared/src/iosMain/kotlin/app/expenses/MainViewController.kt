@@ -112,6 +112,8 @@ private class IosRootHost(override val platform: Platform, override val lock: Ap
         if (bytes.toNSData().writeToURL(url, atomically = true)) IosExport.offer(url)
     }
 
+    override fun shareText(text: String) = IosExport.offerText(text)
+
     override fun onDarkChanged(dark: Boolean) {}
     override fun onSecureChanged(secure: Boolean) {}
 

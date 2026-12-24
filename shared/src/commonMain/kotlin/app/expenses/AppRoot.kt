@@ -106,6 +106,9 @@ interface RootHost {
 
     /** Offers [bytes] as a file called [name] to the apps the person picks (Google Drive, email, a chat). */
     fun shareFile(name: String, mime: String, bytes: ByteArray) {}
+
+    /** Release 0.21: offers [text] to the apps the person picks through the system share sheet ("Ask for ₹X"). Nothing is sent unless they send it there. A host without a share sheet does nothing. */
+    fun shareText(text: String) {}
     val lock: AppLockPort
 
     /** Opens an attachment (a URI from [LedgerViewModel.attachmentUri]) in another app. */
@@ -1047,6 +1050,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onGotItBack = viewModel::gotItBack, onNotExpecting = viewModel::notExpectingBack,
                             undo = waitingUndo, onUndo = viewModel::undoWaiting, onUndoGone = viewModel::waitingUndoGone,
                             onSetUpi = viewModel::setPersonUpi, onSetDue = viewModel::setPersonDue,
+                            onSetMyUpi = viewModel::setMyUpi, onShareText = host::shareText,
                         )
                     }
                     else -> EntryListScreen(

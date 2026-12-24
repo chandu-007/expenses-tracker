@@ -88,6 +88,12 @@ internal object IosExport {
     }
 
     /** Shows the share sheet for [url] when it is a staging file; does nothing for any other location. */
+    /** Release 0.21: "Ask for ₹X": the share sheet with the message's words. */
+    fun offerText(text: String) = onMain {
+        val top = topViewController() ?: return@onMain
+        top.presentViewController(UIActivityViewController(activityItems = listOf(text), applicationActivities = null), animated = true, completion = null)
+    }
+
     fun offer(url: NSURL) {
         val path = url.path ?: return
         if (!path.contains("/export/")) return

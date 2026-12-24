@@ -88,6 +88,31 @@ class DuplicatesUiTest {
         assertEquals("Already in your ledger: Earlier on 1 Sep", textOf("inbox_duplicate_$id"))
     }
 
+    /** Release 0.21 (plan decision 12): the bank's text of money paid back to a person, or received from one, is not a new expense or income: it says which settlement it is. */
+    private fun settle(name: String, direction: app.expenses.core.domain.ledger.SettlementDirection) = save { ok ->
+        val p = ok.people.create(name)
+        ok.store.save(app.expenses.core.domain.ledger.Settlement(EntryId("s_$name"), oct5, app.expenses.core.domain.ledger.PersonId(p.id), AccountId("bank"), Money(125_000, Currency.INR), direction))
+    }
+
+    @Test
+    fun theDebitTextOfMoneyPaidToAPersonIsFlaggedAsThatSettlementAndSameOneAddsNothing() {
+        settle("Priya", app.expenses.core.domain.ledger.SettlementDirection.PAID_TO_PERSON)
+        settle("Ravi", app.expenses.core.domain.ledger.SettlementDirection.RECEIVED_FROM_PERSON) // the other direction: not a match for a debit
+        ingest("AX-HDFCBK-S", debit("555555555555", vpa = "priya@okaxis"), 5_000)
+        launch(); openInbox(); val id = ids().getValue(5_000); waitFor("inbox_duplicate_$id")
+        assertEquals("Looks like one you already added: Paid Priya on 5 Oct", textOf("inbox_duplicate_$id"))
+        tap("inbox_same_$id"); compose.waitUntil(10_000) { has("inbox_empty") }
+        assertEquals(2, entryCount(), "skipped as the same: nothing added")
+    }
+
+    @Test
+    fun theCreditTextOfMoneyReceivedFromAPersonIsFlaggedAsThatSettlement() {
+        settle("Ravi", app.expenses.core.domain.ledger.SettlementDirection.RECEIVED_FROM_PERSON)
+        ingest("AX-HDFCBK-S", credit("666666666666"), 6_000)
+        launch(); openInbox(); val id = ids().getValue(6_000); waitFor("inbox_duplicate_$id")
+        assertEquals("Looks like one you already added: From Ravi on 5 Oct", textOf("inbox_duplicate_$id"))
+    }
+
     @Test
     fun aCreditMatchesIncomeAndATransferInButNotAnExpense() {
         save {
