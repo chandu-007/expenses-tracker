@@ -16,7 +16,7 @@ import kotlinx.datetime.plus
  *  - the push notices [pausesNotice] says: a bill found in a message, "spending is ahead of the month", the month-end note and "card bill is paid".
  *
  * **Not paused**: Bills due (a bill due or overdue is a commitment with a date), push reminders of a tracked bill, a repeating expense or a card's due date, a card's statement and its limit,
- * budget "near" and "over" alerts, and the weekly recap (the person switched that on themselves, it is off by default). Those have their own switches in Notifications.
+ * budget "near" and "over" alerts, money lent or borrowed on the day it is due (a date the person set, release 0.21), and the weekly recap (the person switched that on themselves, it is off by default). Those have their own switches in Notifications.
  */
 object NudgePause {
     const val SETTING = "nudges_paused_until"
@@ -48,7 +48,7 @@ object NudgePause {
     fun pausesNotice(kind: NoticeKind): Boolean = when (kind) {
         NoticeKind.BILL_FOUND, NoticeKind.BUDGET_PACE, NoticeKind.BUDGET_WRAPUP, NoticeKind.CARD_CLEARED -> true
         NoticeKind.BILL_DUE, NoticeKind.CARD_DUE, NoticeKind.BILL_TRACKED, NoticeKind.CARD_STATEMENT, NoticeKind.CARD_LIMIT,
-        NoticeKind.BUDGET_NEAR, NoticeKind.BUDGET_OVER, NoticeKind.WEEKLY_RECAP -> false
+        NoticeKind.BUDGET_NEAR, NoticeKind.BUDGET_OVER, NoticeKind.WEEKLY_RECAP, NoticeKind.LOAN_DUE -> false
     }
 
     private val MONTH_NAMES = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

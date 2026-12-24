@@ -952,6 +952,10 @@ UPDATE person SET upi_id = :upiId WHERE id = :id;
 setPersonDue:
 UPDATE person SET due_day = :dueDay WHERE id = :id;
 
+-- The people whose balance is due back within these days (the reminder of release 0.21; the person table is small, and few have a date).
+peopleDueBetween:
+SELECT id, name, due_day FROM person WHERE deleted = 0 AND due_day IS NOT NULL AND due_day BETWEEN :fromDay AND :toDay;
+
 -- A restore: the file's UPI ID and due day go only to a person who has none yet.
 fillPersonExtras:
 UPDATE person SET upi_id = COALESCE(upi_id, :upiId), due_day = COALESCE(due_day, :dueDay) WHERE id = :id;

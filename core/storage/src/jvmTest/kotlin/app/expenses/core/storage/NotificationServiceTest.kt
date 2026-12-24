@@ -364,5 +364,28 @@ class NotificationServiceTest {
         budgets.setRollover(false)
         assertEquals(BudgetState.OVER, budgets.status(today, zone, inr).progress.first { it.categoryId == null }.state, "and over the plain 1,000")
     }
-}
 
+    // ---- release 0.21: money lent or borrowed ----
+    @Test
+    fun aDueDayOnAPersonWithABalanceIsRemindedWithTheAmountOrWithoutItUnderHideAmounts() {
+        val people = PeopleStore(db)
+        val priya = people.create("Priya"); val ravi = people.create("Ravi"); val asha = people.create("Asha")
+        fun settle(id: String, p: Person, minor: Long, gave: Boolean) = ledger.save(app.expenses.core.domain.ledger.Settlement(EntryId(id), 1_000, app.expenses.core.domain.ledger.PersonId(p.id), bank.id, m(minor),
+            if (gave) app.expenses.core.domain.ledger.SettlementDirection.PAID_TO_PERSON else app.expenses.core.domain.ledger.SettlementDirection.RECEIVED_FROM_PERSON))
+        settle("l1", priya, 65_000, true); settle("l2", ravi, 20_000, false); settle("l3", asha, 1_000, true)
+        val day = today.toEpochDays().toLong()
+        people.setDueDay(priya.id, day); people.setDueDay(ravi.id, day); people.setDueDay(asha.id, day + 1)
+        val n = service.check(today, noon, zone).notices.filter { it.kind == app.expenses.core.domain.NoticeKind.LOAN_DUE }
+        assertEquals(listOf("Pay Ravi back today" to "₹200.00 · Open Ravi's page", "Priya is due to pay you back today" to "₹650.00 · Open Priya's page"), n.map { it.title to it.text }.sortedBy { it.first })
+        assertEquals(setOf(priya.id, ravi.id), n.mapNotNull { it.ref }.toSet())
+        db.schemaQueries.putSetting("hide_amounts", "1")
+        assertEquals(listOf("Open Priya's page", "Open Ravi's page"), service.check(today, noon, zone).notices.filter { it.kind == app.expenses.core.domain.NoticeKind.LOAN_DUE }.map { it.text }.sorted())
+        db.schemaQueries.putSetting("hide_amounts", "0")
+        // the iPhone hands the phone tomorrow's one ahead of time
+        assertEquals(listOf("Asha is due to pay you back today"), service.plannedFor(LocalDate.fromEpochDays(today.toEpochDays() + 1), noon, zone).filter { it.kind == app.expenses.core.domain.NoticeKind.LOAN_DUE }.map { it.title })
+        // the switch is kept and honoured
+        service.setPrefs(service.prefs().copy(loans = false))
+        assertEquals(false, service.prefs().loans)
+        assertTrue(service.check(today, noon, zone).notices.none { it.kind == app.expenses.core.domain.NoticeKind.LOAN_DUE })
+    }
+}

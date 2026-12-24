@@ -2,7 +2,7 @@ package app.expenses.core.domain
 
 import kotlinx.datetime.LocalDate
 
-enum class NoticeKind { BILL_DUE, CARD_DUE, BUDGET_NEAR, BUDGET_OVER, WEEKLY_RECAP, BILL_FOUND, BILL_TRACKED, BUDGET_PACE, BUDGET_WRAPUP, CARD_STATEMENT, CARD_LIMIT, CARD_CLEARED }
+enum class NoticeKind { BILL_DUE, CARD_DUE, BUDGET_NEAR, BUDGET_OVER, WEEKLY_RECAP, BILL_FOUND, BILL_TRACKED, BUDGET_PACE, BUDGET_WRAPUP, CARD_STATEMENT, CARD_LIMIT, CARD_CLEARED, LOAN_DUE }
 
 /**
  * What the user chose about notifications. Bill reminders and budget alerts are separate switches; nothing else is ever sent.
@@ -31,6 +31,8 @@ data class NotificationPrefs(
     val cardStatement: Boolean = true,
     /** Say when a card's balance passes 80% and 100% of the credit limit the person entered. */
     val cardLimit: Boolean = true,
+    /** Release 0.21: on the day money lent or borrowed is due back (a date the person set on someone's page), from [billHour]. Under the bills switch. */
+    val loans: Boolean = true,
 ) {
     init {
         require(budgetNearPercent in 50..95) { "The near-limit warning must be 50 to 95 percent" }
@@ -80,6 +82,9 @@ data class CardLimitUse(val accountId: String, val name: String, val level: Int,
 /** A card whose statement, which it was reminded about, has been paid in full. */
 data class CardCleared(val accountId: String, val name: String, val dueDate: LocalDate)
 
+/** Release 0.21: the balance with a person is due back on [dueDate]; [theyOwe] when they owe you, else you owe them; [amountText] is null under Hide amounts or the App lock. */
+data class LoanDueNotice(val personId: String, val name: String, val amountText: String?, val theyOwe: Boolean, val dueDate: LocalDate)
+
 object NoticePlanner {
     /**
      * Which notices to send now. Nothing is planned during quiet hours or for a switched-off type; because planning does not record
@@ -106,6 +111,7 @@ object NoticePlanner {
         statements: List<CardStatementMade> = emptyList(),
         limits: List<CardLimitUse> = emptyList(),
         cleared: List<CardCleared> = emptyList(),
+        loans: List<LoanDueNotice> = emptyList(),
     ): List<Notice> {
         if (prefs.isQuiet(minuteOfDay)) return emptyList()
         val out = mutableListOf<Notice>()
@@ -183,6 +189,23 @@ object NoticePlanner {
                 out += Notice(key, NoticeKind.CARD_LIMIT, if (c.level >= 100) "${c.name} is at its credit limit" else "${c.name} is ${c.usedPercent}% of its limit", "${c.usedText} of ${c.limitText} used", ref = c.accountId)
             }
         }
+        if (prefs.bills && prefs.loans && minuteOfDay >= prefs.billHour * 60) {
+            // money lent or borrowed (plan decision 6): once, on the due day; if the phone could not show it that day, at a check within LOAN_LATE_DAYS after it; never a daily nag
+            for (l in loans.sortedBy { it.dueDate }) {
+                val late = (today.toEpochDays() - l.dueDate.toEpochDays()).toInt()
+                if (late !in 0..LOAN_LATE_DAYS) continue
+                val key = loanKey(l.personId, l.dueDate)
+                if (key in alreadySent) continue
+                val on = "${l.dueDate.dayOfMonth} ${MONTHS[l.dueDate.monthNumber - 1]}"
+                val title = when {
+                    l.theyOwe && late == 0 -> "${l.name} is due to pay you back today"
+                    l.theyOwe -> "${l.name} was due to pay you back on $on"
+                    late == 0 -> "Pay ${l.name} back today"
+                    else -> "You were due to pay ${l.name} back on $on"
+                }
+                out += Notice(key, NoticeKind.LOAN_DUE, title, listOfNotNull(l.amountText, "Open ${l.name}'s page").joinToString(" · "), ref = l.personId)
+            }
+        }
         if (prefs.recap && recap != null && minuteOfDay >= prefs.billHour * 60) {
             // Once for each finished week, from the hour set for reminders on any day of the week after it.
             val key = WeeklyRecap.key(recap.weekStart)
@@ -230,6 +253,11 @@ object NoticePlanner {
     fun cardLimitKey(accountId: String, level: Int, monthKey: Int) = "cardlimit:$accountId:$level:$monthKey"
 
     fun cardKey(accountId: String, due: LocalDate, onOrAfterDue: Boolean) = "card:$accountId:${due.toEpochDays()}:${if (onOrAfterDue) "due" else "ahead"}"
+
+    /** How many days after its due day a reminder of money lent or borrowed may still come, when it could not be shown on the day. */
+    const val LOAN_LATE_DAYS = 7
+
+    fun loanKey(personId: String, due: LocalDate) = "loandue:$personId:${due.toEpochDays()}"
 
     /** How many days ahead a tracked bill gets its first heads-up. */
     const val TRACKED_AHEAD_DAYS = 3

@@ -104,6 +104,9 @@ fun NotificationSettingsScreen(
                         SettingsDivider()
                         SettingsSwitchRow("Near the credit limit", "At 80% and 100% of the limit you set on the card", prefs.cardLimit, { on -> onChange { p -> p.copy(cardLimit = on) } }, "notif_card_limit", enabled = prefs.bills)
                         SettingsDivider()
+                        // release 0.21 (plan decision 7): the day set on a person's page, under the bills switch, never held back by Pause suggestions
+                        SettingsSwitchRow("Money lent or borrowed", NotificationTimings.loans(prefs), prefs.loans, { on -> onChange { p -> p.copy(loans = on) } }, "notif_loans", enabled = prefs.bills)
+                        SettingsDivider()
                         SettingsSwitchRow(
                             "Budget near or over", NotificationTimings.budgets(prefs), prefs.budgets, { on -> onChange { p -> p.copy(budgets = on) } }, "notif_budgets_row",
                             switchTag = "notif_budgets", onOpen = { sheet = When.BUDGETS }, openTag = "notif_budgets_when",

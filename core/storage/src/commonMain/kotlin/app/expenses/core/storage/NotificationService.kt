@@ -53,7 +53,7 @@ class NotificationService(
                 bills = flag(BILLS, d.bills), budgets = flag(BUDGETS, d.budgets), quietEnabled = flag(QUIET_ON, d.quietEnabled),
                 quietStartMinute = int(QUIET_START, d.quietStartMinute), quietEndMinute = int(QUIET_END, d.quietEndMinute), billHour = int(BILL_HOUR, d.billHour), recap = flag(RECAP, d.recap),
                 budgetNearPercent = int(NEAR_PERCENT, d.budgetNearPercent), budgetPace = flag(PACE, d.budgetPace), budgetWrapUp = flag(WRAP_UP, d.budgetWrapUp),
-                billAhead3 = flag(AHEAD3, d.billAhead3), billAhead1 = flag(AHEAD1, d.billAhead1), cardStatement = flag(CARD_STATEMENT, d.cardStatement), cardLimit = flag(CARD_LIMIT, d.cardLimit),
+                billAhead3 = flag(AHEAD3, d.billAhead3), billAhead1 = flag(AHEAD1, d.billAhead1), cardStatement = flag(CARD_STATEMENT, d.cardStatement), cardLimit = flag(CARD_LIMIT, d.cardLimit), loans = flag(LOANS, d.loans),
             )
         }.getOrDefault(d) // a damaged value falls back to the defaults rather than blocking the app
     }
@@ -74,6 +74,7 @@ class NotificationService(
             q.putSetting(AHEAD1, if (p.billAhead1) "1" else "0")
             q.putSetting(CARD_STATEMENT, if (p.cardStatement) "1" else "0")
             q.putSetting(CARD_LIMIT, if (p.cardLimit) "1" else "0")
+            q.putSetting(LOANS, if (p.loans) "1" else "0")
         }
     }
 
@@ -119,7 +120,7 @@ class NotificationService(
         val pausedUntil = q.settingValue(NudgePause.SETTING).executeAsOneOrNull()?.toLongOrNull()
         val paused = NudgePause.isPaused(pausedUntil, startOfDay(today, zone) + minuteOfDay * 60_000L)
         return CheckResult(posted, NoticePlanner.plan(prefs, today, minuteOfDay, bills, standings, sent(), cardsDue(today, zone), if (prefs.recap) recapDue(today, zone, currency) else null, foundBills(hide), trackedBills(hide),
-            pace = pace, wrapUp = wrapUp, statements = cardStatements(today, zone), limits = cardLimits(today, zone), cleared = cardsCleared(today, zone)).filter { !(paused && NudgePause.pausesNotice(it.kind)) }.map { NoticePrivacy.masked(it, hide) })
+            pace = pace, wrapUp = wrapUp, statements = cardStatements(today, zone), limits = cardLimits(today, zone), cleared = cardsCleared(today, zone), loans = loansDue(today, today, hide)).filter { !(paused && NudgePause.pausesNotice(it.kind)) }.map { NoticePrivacy.masked(it, hide) })
     }
 
     /**
@@ -132,7 +133,20 @@ class NotificationService(
         val prefs = prefs()
         val hide = q.settingValue("hide_amounts").executeAsOneOrNull() == "1" || hideText
         val due = recurring.due(day).filter { !it.item.auto }.map { BillDue(it.item.id, it.item.name, it.item.amount?.formatted(), it.date) }
-        return NoticePlanner.plan(prefs.copy(budgets = false, recap = false), day, minuteOfDay, due, emptyList(), sent(), cardsDue(day, zone), null, emptyList(), trackedBills(hide)).map { NoticePrivacy.masked(it, hide) }
+        // money lent or borrowed: only a date that is that very day (one planned ahead for a day already past would never fire)
+        return NoticePlanner.plan(prefs.copy(budgets = false, recap = false), day, minuteOfDay, due, emptyList(), sent(), cardsDue(day, zone), null, emptyList(), trackedBills(hide), loans = loansDue(day, day, hide, lateDays = 0)).map { NoticePrivacy.masked(it, hide) }
+    }
+
+    /**
+     * Release 0.21: the people whose balance was due back from [lateDays] days before [today] up to [upTo], with what is owed either way now in the ledger's base currency (a settled balance
+     * has no date: [LedgerStore] removes it, and one that is zero here is skipped anyway). Only the few people with a date in the window are summed.
+     */
+    private fun loansDue(today: LocalDate, upTo: LocalDate, hide: Boolean, lateDays: Int = NoticePlanner.LOAN_LATE_DAYS): List<app.expenses.core.domain.LoanDueNotice> {
+        val base = app.expenses.core.domain.BaseCurrency.current
+        return q.peopleDueBetween(today.toEpochDays().toLong() - lateDays, upTo.toEpochDays().toLong()).executeAsList().mapNotNull { p ->
+            val balance = q.balanceOfPerson(base.code, p.id).executeAsOne().takeIf { it != 0L } ?: return@mapNotNull null
+            app.expenses.core.domain.LoanDueNotice(p.id, p.name, money(kotlin.math.abs(balance), base.code, hide), balance > 0, LocalDate.fromEpochDays(p.due_day!!.toInt()))
+        }
     }
 
     private fun money(minor: Long, code: String, hide: Boolean): String? {
@@ -262,6 +276,7 @@ class NotificationService(
         private const val AHEAD1 = "notif_ahead1"
         private const val CARD_STATEMENT = "notif_card_statement"
         private const val CARD_LIMIT = "notif_card_limit"
+        private const val LOANS = "notif_loans"
 
         /** Only the most recent events are remembered; a notice older than this could repeat, which is harmless. */
         const val MAX_REMEMBERED = 400

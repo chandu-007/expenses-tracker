@@ -49,7 +49,7 @@ class NudgePauseTest {
     fun onlyPlainSuggestionsAmongTheNoticesWait() {
         val paused = NoticeKind.entries.filter { NudgePause.pausesNotice(it) }.toSet()
         assertEquals(setOf(NoticeKind.BILL_FOUND, NoticeKind.BUDGET_PACE, NoticeKind.BUDGET_WRAPUP, NoticeKind.CARD_CLEARED), paused)
-        for (kept in listOf(NoticeKind.BILL_DUE, NoticeKind.CARD_DUE, NoticeKind.BILL_TRACKED, NoticeKind.BUDGET_OVER, NoticeKind.BUDGET_NEAR, NoticeKind.WEEKLY_RECAP, NoticeKind.CARD_STATEMENT, NoticeKind.CARD_LIMIT)) {
+        for (kept in listOf(NoticeKind.BILL_DUE, NoticeKind.CARD_DUE, NoticeKind.BILL_TRACKED, NoticeKind.BUDGET_OVER, NoticeKind.BUDGET_NEAR, NoticeKind.WEEKLY_RECAP, NoticeKind.CARD_STATEMENT, NoticeKind.CARD_LIMIT, NoticeKind.LOAN_DUE)) {
             assertFalse(NudgePause.pausesNotice(kept), "$kept is a commitment or something the person asked for")
         }
     }

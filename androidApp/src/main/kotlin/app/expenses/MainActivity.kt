@@ -58,6 +58,15 @@ class MainActivity : FragmentActivity() {
     private val payCardRequests = MutableStateFlow<PayCardRequest?>(null)
     private val shortcutRequests = MutableStateFlow<ShortcutRequest?>(null)
     private val sharedTexts = MutableStateFlow<SharedText?>(null)
+    private val personRequests = MutableStateFlow<PersonRequest?>(null)
+
+    /** A reminder of money lent or borrowed: open that person's page (release 0.21). */
+    private fun takePerson(from: Intent) {
+        if (from.action != ACTION_OPEN_PERSON) return
+        val id = from.getStringExtra(EXTRA_PERSON_ID) ?: return
+        personRequests.value = PersonRequest((personRequests.value?.n ?: 0) + 1, id)
+        viewModel.deferGuide()
+    }
     private var sharedCount = 0 // counts shares for the screen to tell a new one from one it took; it never goes back, whatever happens to [sharedTexts]
 
     /** Words another app shared (Share, RupeeLog): handed to "Check a message" and dropped from the intent, so they live in memory only. */
@@ -77,6 +86,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null && intent.action == ACTION_PAY_CARD) intent.getStringExtra(EXTRA_CARD_ID)?.let { payCardRequests.value = PayCardRequest(1, it) }
         if (savedInstanceState == null && (intent.action == ACTION_ADD_EXPENSE || intent.action == ACTION_OPEN_BILLS || intent.action == Intent.ACTION_SEND)) viewModel.deferGuide()
         if (savedInstanceState == null) takeShared(intent)
+        if (savedInstanceState == null) takePerson(intent)
         if (savedInstanceState == null) takeQuickShortcut(intent)
         // Measurement builds only: `am start -n app.expenses/.MainActivity --ei seed_rows 100000`
         intent.getIntExtra("seed_rows", 0).takeIf { it > 0 && BuildConfig.SEEDING_ENABLED && savedInstanceState == null }?.let { viewModel.seed(it, full = intent.getBooleanExtra("seed_full", false)) }
@@ -153,6 +163,7 @@ class MainActivity : FragmentActivity() {
         override val platform get() = app.platform
         override val addRequests get() = this@MainActivity.addRequests
         override val billsRequests get() = this@MainActivity.billsRequests
+        override val personRequests get() = this@MainActivity.personRequests
         override val payCardRequests get() = this@MainActivity.payCardRequests
         override val shortcutRequests get() = this@MainActivity.shortcutRequests
         override val sharedTexts get() = this@MainActivity.sharedTexts
@@ -256,6 +267,7 @@ class MainActivity : FragmentActivity() {
         if (intent.action == ACTION_PAY_CARD) intent.getStringExtra(EXTRA_CARD_ID)?.let { payCardRequests.value = PayCardRequest((payCardRequests.value?.n ?: 0) + 1, it) }
         if (intent.action == ACTION_ADD_EXPENSE || intent.action == ACTION_OPEN_BILLS || intent.action == Intent.ACTION_SEND) viewModel.deferGuide()
         takeShared(intent)
+        takePerson(intent)
         takeQuickShortcut(intent)
     }
 
@@ -266,6 +278,9 @@ class MainActivity : FragmentActivity() {
         /** A card notice's Pay now: open the add form as a transfer to the card in [EXTRA_CARD_ID]. */
         const val ACTION_PAY_CARD = "app.expenses.action.PAY_CARD"
         const val EXTRA_CARD_ID = "card_id"
+        /** A reminder of money lent or borrowed: open the page of the person in [EXTRA_PERSON_ID]. */
+        const val ACTION_OPEN_PERSON = "app.expenses.action.OPEN_PERSON"
+        const val EXTRA_PERSON_ID = "person_id"
     }
 }
 

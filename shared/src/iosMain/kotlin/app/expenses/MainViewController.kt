@@ -90,6 +90,7 @@ private class IosRootHost(override val platform: Platform, override val lock: Ap
     override val addRequests: StateFlow<Int> = IosLinks.addCount
     override val payCardRequests: StateFlow<PayCardRequest?> = IosLinks.payCount
     override val billsRequests: StateFlow<Int> = IosNotifications.billsRequests
+    override val personRequests: StateFlow<PersonRequest?> = IosNotifications.personRequests
 
     override fun openAttachment(uri: String, mime: String) {
         val url = NSURL.URLWithString(uri) ?: return

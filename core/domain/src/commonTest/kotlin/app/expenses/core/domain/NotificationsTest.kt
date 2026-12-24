@@ -240,4 +240,31 @@ class NotificationsTest {
         kotlin.test.assertFailsWith<IllegalArgumentException> { NotificationPrefs(budgetNearPercent = 40) }
         kotlin.test.assertFailsWith<IllegalArgumentException> { NotificationPrefs(budgetNearPercent = 96) }
     }
+
+    // ---- release 0.21: money lent or borrowed ----
+    private fun loan(id: String, due: LocalDate, theyOwe: Boolean = true) = LoanDueNotice(id, id, "₹650.00", theyOwe, due)
+    private fun plusDays(d: LocalDate, n: Int) = LocalDate.fromEpochDays(d.toEpochDays() + n)
+
+    @Test
+    fun moneyLentOrBorrowedIsRemindedOnceOnTheDueDayFromTheReminderHour() {
+        val p = NotificationPrefs(quietEnabled = false)
+        assertTrue(NoticePlanner.plan(p, today, at(8), emptyList(), emptyList(), emptySet(), loans = listOf(loan("Priya", today))).isEmpty(), "not before the hour")
+        val n = NoticePlanner.plan(p, today, at(9), emptyList(), emptyList(), emptySet(), loans = listOf(loan("Priya", today), loan("Ravi", today, theyOwe = false), loan("Asha", plusDays(today, 1)))).filter { it.kind == NoticeKind.LOAN_DUE }
+        assertEquals(listOf("Priya is due to pay you back today", "Pay Ravi back today"), n.map { it.title }, "not a day early")
+        assertEquals("₹650.00 · Open Priya's page", n[0].text); assertEquals("Priya", n[0].ref)
+        assertTrue(NoticePlanner.plan(p, today, at(10), emptyList(), emptyList(), n.map { it.key }.toSet(), loans = listOf(loan("Priya", today), loan("Ravi", today, false))).isEmpty(), "once")
+    }
+
+    @Test
+    fun aMissedDayIsRemindedOnceWithinAWeekAndTheSwitchesAndQuietHoursHold() {
+        val p = NotificationPrefs(quietEnabled = false)
+        val late = NoticePlanner.plan(p, today, at(9), emptyList(), emptyList(), emptySet(), loans = listOf(loan("Priya", plusDays(today, -2)), loan("Old", plusDays(today, -(NoticePlanner.LOAN_LATE_DAYS + 1))))).filter { it.kind == NoticeKind.LOAN_DUE }
+        assertEquals(listOf("Priya was due to pay you back on 5 Oct"), late.map { it.title })
+        val one = listOf(loan("Priya", today))
+        assertTrue(NoticePlanner.plan(p.copy(loans = false), today, at(9), emptyList(), emptyList(), emptySet(), loans = one).isEmpty(), "its own switch")
+        assertTrue(NoticePlanner.plan(p.copy(bills = false), today, at(9), emptyList(), emptyList(), emptySet(), loans = one).isEmpty(), "under the bills switch")
+        assertTrue(NoticePlanner.plan(NotificationPrefs(quietEnabled = true, quietStartMinute = at(8), quietEndMinute = at(11)), today, at(9), emptyList(), emptyList(), emptySet(), loans = one).isEmpty(), "quiet hours")
+        assertFalse(NudgePause.pausesNotice(NoticeKind.LOAN_DUE), "a date the person set is not a suggestion")
+        assertEquals("On the due day, from 9 am", NotificationTimings.loans(p))
+    }
 }

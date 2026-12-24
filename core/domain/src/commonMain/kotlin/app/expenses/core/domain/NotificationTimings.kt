@@ -23,6 +23,9 @@ object NotificationTimings {
         return said.replaceFirstChar { it.uppercase() } + ", from ${hour(p.billHour)}"
     }
 
+    /** Money lent or borrowed (release 0.21): "On the due day, from 9 am". */
+    fun loans(p: NotificationPrefs): String = "On the due day, from ${hour(p.billHour)}"
+
     /** Budget near or over: "At 80% and when you go over". */
     fun budgets(p: NotificationPrefs): String = "At ${p.budgetNearPercent}% and when you go over"
 

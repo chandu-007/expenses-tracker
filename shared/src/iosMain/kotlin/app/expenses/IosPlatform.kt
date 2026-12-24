@@ -216,7 +216,7 @@ class IosPlatform(host: IosHostServices) : Platform {
     override val signingExpiresAtMillis: Long? by lazy { IosSigning.expiresAtMillis() }
 
     override fun notificationsAllowed(): Boolean = IosNotificationCenter.allowed()
-    override val notificationTimingNote get() = "iPhone decides when the app may look in the background, which can be rarely. So reminders for bills and cards in the next 7 days are handed to the phone ahead of time and arrive at the hour above even if the app is not opened; budget alerts, the weekly recap and bills found in a message appear when the app next runs, at the latest when you open it."
+    override val notificationTimingNote get() = "iPhone decides when the app may look in the background, which can be rarely. So reminders for bills, cards and money lent or borrowed in the next 7 days are handed to the phone ahead of time and arrive at the hour above even if the app is not opened; budget alerts, the weekly recap and bills found in a message appear when the app next runs, at the latest when you open it."
     override fun showNotices(notices: List<Notice>): List<Notice> = IosNotificationCenter.show(notices)
 
     override fun authenticate(title: String, subtitle: String?, onResult: (success: Boolean, message: String?, cancelled: Boolean) -> Unit) = IosAuthentication.authenticate(title, onResult)

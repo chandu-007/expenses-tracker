@@ -77,6 +77,9 @@ object IosNotifications {
     /** Raised when a notification that belongs on the Bills page is tapped; the iPhone root host exposes it as `billsRequests`. */
     val billsRequests = MutableStateFlow(0)
 
+    /** Raised when a reminder of money lent or borrowed is tapped (release 0.21): the iPhone root host exposes it as `personRequests`. */
+    val personRequests = MutableStateFlow<PersonRequest?>(null)
+
     private var host: IosHostServices? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var running: Job? = null
@@ -158,6 +161,8 @@ object IosNotifications {
     /** A notification was tapped. Bill notices that wait on the Bills page open it (as on Android); everything else only opens the app. */
     fun opened(key: String) {
         if (key.startsWith("billfound:") || key.startsWith("billtrack:")) billsRequests.value += 1
+        // "loandue:<person id>:<day>": that person's page
+        if (key.startsWith("loandue:")) key.removePrefix("loandue:").substringBeforeLast(':').takeIf { it.isNotEmpty() }?.let { personRequests.value = PersonRequest((personRequests.value?.n ?: 0) + 1, it) }
     }
 
     /** Asks for permission (the system dialog, once), or opens this app's notification settings when it was refused. [onDone] runs on the main thread. */

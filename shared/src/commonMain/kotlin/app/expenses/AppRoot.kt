@@ -73,6 +73,11 @@ import app.expenses.ui.RecurringScreen
 /** Text another app shared to this one (Android's Share, "RupeeLog") for "Check a message": [n] counts shares, so the same words shared twice are two. Kept in memory only. */
 data class SharedText(val n: Int, val text: String)
 
+/** Release 0.21: a reminder of money lent or borrowed was tapped: open [personId]'s page. [n] tells a new request from one already handled. */
+data class PersonRequest(val n: Int, val personId: String)
+
+private val NoPersonRequests: StateFlow<PersonRequest?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+
 private val NoSharedTexts: StateFlow<SharedText?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 
 /** A request to pay a credit card: open the add form as a transfer to [accountId]. [n] counts requests, so the same card asked twice is two requests. */
@@ -141,6 +146,9 @@ interface RootHost {
 
     /** Text shared to the app from another app, to be shown in "Check a message" (checked and forgotten: never saved). A host with no share target keeps the default. */
     val sharedTexts: StateFlow<SharedText?> get() = NoSharedTexts
+
+    /** Release 0.21: a reminder of money lent or borrowed that was tapped (its person's page opens). A host without notifications keeps the default. */
+    val personRequests: StateFlow<PersonRequest?> get() = NoPersonRequests
 
     /** The shared text has been taken by the screen: the host forgets it (it must not come back after the app lock, nor stay in memory while the person does other things). */
     fun sharedTextTaken() {}
@@ -263,6 +271,9 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
             val billAsks by host.billsRequests.collectAsState()
             var handledBillAsks by rememberSaveable { mutableIntStateOf(0) }
             LaunchedEffect(billAsks) { if (billAsks > handledBillAsks) { handledBillAsks = billAsks; billsOpen = true; viewModel.watchBills(true) } }
+            val personAsk by host.personRequests.collectAsState()
+            var handledPersonAsks by rememberSaveable { mutableIntStateOf(0) }
+            LaunchedEffect(personAsk) { personAsk?.takeIf { it.n > handledPersonAsks }?.let { handledPersonAsks = it.n; loansOpen = true; viewModel.watchLoans(true); viewModel.selectLoanPerson(it.personId) } }
             // "personId|gave|amount" when the add form is opened from the lent-and-borrowed pages
             var prefillLoan by rememberSaveable { mutableStateOf<String?>(null) }
             val loans by viewModel.loans.collectAsStateWithLifecycle(context = MAIN)

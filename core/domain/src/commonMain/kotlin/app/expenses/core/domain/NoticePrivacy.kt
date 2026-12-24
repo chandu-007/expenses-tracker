@@ -31,6 +31,8 @@ object NoticePrivacy {
             NoticeKind.WEEKLY_RECAP -> n.copy(title = RECAP_TITLE, text = "Open the app to see how last week went")
             // "₹1,842.50 · Mark it paid when it is done": the hint is the last part (a reminder snoozed before Hide amounts was turned on still has the amount)
             NoticeKind.BILL_TRACKED -> n.copy(text = n.text.substringAfterLast(" · "))
+            // "₹650.00 · Open Priya's page": the hint only
+            NoticeKind.LOAN_DUE -> n.copy(text = n.text.substringAfterLast(" · "))
             NoticeKind.BILL_FOUND -> n // built without the amount already, by the notification service
         }
     }
@@ -43,6 +45,7 @@ object NoticePrivacy {
         NoticeKind.BUDGET_NEAR, NoticeKind.BUDGET_OVER, NoticeKind.BUDGET_PACE -> "A budget needs attention"
         NoticeKind.BUDGET_WRAPUP -> "Your budget summary"
         NoticeKind.WEEKLY_RECAP -> RECAP_TITLE
+        NoticeKind.LOAN_DUE -> "Money lent or borrowed is due"
         NoticeKind.CARD_CLEARED -> null
     }
 }

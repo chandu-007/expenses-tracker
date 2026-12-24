@@ -31,6 +31,7 @@ class NoticePrivacyTest {
             statements = listOf(CardStatementMade("amex", "Amex", today, today.plus(20, kotlinx.datetime.DateTimeUnit.DAY), "₹40,000.00", "₹2,000.00")),
             limits = listOf(CardLimitUse("amex", "Amex", 80, 80, "₹80,000.00", "₹1,00,000.00", 2026 * 12 + 10)),
             cleared = listOf(CardCleared("amex", "Amex", today)),
+            loans = listOf(LoanDueNotice("p1", "Priya", "₹650.00", theyOwe = true, today)),
         )
         return all
     }
@@ -42,7 +43,7 @@ class NoticePrivacyTest {
         val all = everyKind()
         assertEquals(NoticeKind.entries.toSet(), all.map { it.kind }.toSet(), "a notice of every kind")
         // the kinds the check writes figures into carry them when nothing is hidden (so the next test proves the masking, not an empty harness)
-        for (k in listOf(NoticeKind.BILL_DUE, NoticeKind.CARD_DUE, NoticeKind.BUDGET_NEAR, NoticeKind.BUDGET_OVER, NoticeKind.BUDGET_PACE, NoticeKind.BUDGET_WRAPUP, NoticeKind.CARD_STATEMENT, NoticeKind.CARD_LIMIT, NoticeKind.BILL_TRACKED)) {
+        for (k in listOf(NoticeKind.BILL_DUE, NoticeKind.CARD_DUE, NoticeKind.BUDGET_NEAR, NoticeKind.BUDGET_OVER, NoticeKind.BUDGET_PACE, NoticeKind.BUDGET_WRAPUP, NoticeKind.CARD_STATEMENT, NoticeKind.CARD_LIMIT, NoticeKind.BILL_TRACKED, NoticeKind.LOAN_DUE)) {
             assertTrue(all.filter { it.kind == k }.all { "₹" in it.text }, "$k carries an amount when nothing is hidden")
         }
         assertTrue("₹" in all.single { it.kind == NoticeKind.WEEKLY_RECAP }.title, "the recap's title carries the amount spent")
@@ -80,6 +81,8 @@ class NoticePrivacyTest {
         assertEquals("Your weekly recap", recap.title); assertEquals("Open the app to see how last week went", recap.text)
         assertEquals("Mark it paid when it is done", text(NoticeKind.BILL_TRACKED), "a tracked bill keeps only its hint")
         assertEquals("Mark it paid when it is done", NoticePrivacy.masked(Notice("k", NoticeKind.BILL_TRACKED, "t", "Mark it paid when it is done"), true).text, "and a text that never had an amount is not cut")
+        assertEquals("Open Priya's page", text(NoticeKind.LOAN_DUE), "money lent or borrowed keeps only its hint")
+        assertEquals("Money lent or borrowed is due", NoticePrivacy.publicTitle(NoticeKind.LOAN_DUE))
     }
 
     @Test

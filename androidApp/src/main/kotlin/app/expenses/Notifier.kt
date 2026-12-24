@@ -27,7 +27,7 @@ object Notifier {
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_BILLS, "Bill reminders", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "A repeating expense or a credit card bill that is due" })
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_BILLS, "Bill reminders", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "A repeating expense, a card bill or money lent or borrowed that is due" })
         manager.createNotificationChannel(NotificationChannel(CHANNEL_RECAP, "Weekly recap", NotificationManager.IMPORTANCE_LOW).apply { description = "A short summary of last week's spending" })
         manager.createNotificationChannel(NotificationChannel(CHANNEL_BUDGETS, "Budget alerts", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "A budget that is near or over its limit" })
     }
@@ -39,7 +39,7 @@ object Notifier {
     }
 
     internal fun channelOf(kind: NoticeKind) = when (kind) {
-        NoticeKind.BILL_DUE, NoticeKind.CARD_DUE, NoticeKind.BILL_FOUND, NoticeKind.BILL_TRACKED, NoticeKind.CARD_STATEMENT, NoticeKind.CARD_LIMIT, NoticeKind.CARD_CLEARED -> CHANNEL_BILLS
+        NoticeKind.BILL_DUE, NoticeKind.CARD_DUE, NoticeKind.BILL_FOUND, NoticeKind.BILL_TRACKED, NoticeKind.CARD_STATEMENT, NoticeKind.CARD_LIMIT, NoticeKind.CARD_CLEARED, NoticeKind.LOAN_DUE -> CHANNEL_BILLS
         NoticeKind.BUDGET_NEAR, NoticeKind.BUDGET_OVER, NoticeKind.BUDGET_PACE, NoticeKind.BUDGET_WRAPUP -> CHANNEL_BUDGETS
         NoticeKind.WEEKLY_RECAP -> CHANNEL_RECAP
     }
@@ -84,6 +84,13 @@ object Notifier {
         return NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(NoticePrivacy.PUBLIC_TEXT).build()
     }
 
+    /** A reminder of money lent or borrowed opens its person's page (release 0.21). */
+    private fun openPerson(context: Context, n: Notice): PendingIntent = PendingIntent.getActivity(
+        context, n.key.hashCode() * 4 + 5,
+        Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_PERSON).putExtra(MainActivity.EXTRA_PERSON_ID, n.ref).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     /** Shows each notice that can be shown and returns those that were. */
     fun show(context: Context, notices: List<Notice>): List<Notice> {
         if (notices.isEmpty() || !canShow(context)) return emptyList()
@@ -97,7 +104,7 @@ object Notifier {
             val isBill = n.kind == NoticeKind.BILL_FOUND || n.kind == NoticeKind.BILL_TRACKED
             val builder = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle(n.title).setContentText(n.text)
-                .setContentIntent(if (isBill) openBills else open).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setContentIntent(if (isBill) openBills else if (n.kind == NoticeKind.LOAN_DUE && n.ref != null) openPerson(context, n) else open).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_REMINDER)
             // every notice that can carry an amount is private on a lock screen that hides sensitive content, with a public version in our own words
             publicVersion(context, channel, n)?.let { builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(it) }
             addButtons(context, builder, n)
