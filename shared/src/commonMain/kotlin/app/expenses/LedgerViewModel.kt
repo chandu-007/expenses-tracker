@@ -295,7 +295,13 @@ data class BillPayUi(
 data class PersonUi(val id: String, val name: String)
 
 /** One person's standing: [minor] is positive when they owe you, negative when you owe them. */
-data class LoanRowUi(val id: String, val name: String, val minor: Long, val amountText: String, val state: String, val entries: Int)
+data class LoanRowUi(
+    val id: String, val name: String, val minor: Long, val amountText: String, val state: String, val entries: Int,
+    /** Release 0.21: their UPI ID ("" when none), the day the balance is due back, and that day in words ("due 15 Jan", "overdue since 2 Jan"; "" when none). */
+    val upiId: String = "", val dueDay: Long? = null, val dueText: String = "", val overdue: Boolean = false,
+    /** The date alone for the person page ("29 Dec", "Today", "2 Dec · overdue"). */
+    val dueDateText: String = "",
+)
 
 /** One lent or borrowed entry with a person. */
 data class LoanEntryUi(val id: String, val dateText: String, val amountText: String, val gave: Boolean, val account: String, val note: String)
@@ -2081,6 +2087,16 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         viewModelScope.launch(Dispatchers.Main) { onCreated(p.id) }
     }
 
+    /** Release 0.21: sets or (blank) removes a person's UPI ID. [onDone] gets null when it was kept, else the reason it was refused (shown in the dialog, which stays open). */
+    fun setPersonUpi(id: String, text: String, onDone: (String?) -> Unit) = withStore { ok ->
+        val problem = runCatching { ok.people.setUpiId(id, text) }.exceptionOrNull()?.message
+        if (problem == null) loadLoans(ok)
+        viewModelScope.launch(Dispatchers.Main) { onDone(problem) }
+    }
+
+    /** Release 0.21: sets or (null) removes the day the balance with a person is due back (days since 1970-01-01). */
+    fun setPersonDue(id: String, day: Long?) = withStore { ok -> ok.people.setDueDay(id, day); loadLoans(ok) }
+
     fun removePerson(id: String) = withStore { ok ->
         val name = ok.people.list().firstOrNull { it.id == id }?.name
         ok.people.remove(id); selectedPerson = null
@@ -2089,8 +2105,11 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     }
 
     private fun loadLoans(ok: AppContainer.Opened.Ok) {
+        val today = dateOfMillis(nowMillis())
         val rows = ok.people.balances(inr.code).map { b ->
-            LoanRowUi(b.person.id, b.person.name, b.minor, Money(kotlin.math.abs(b.minor), inr).formatted(), when { b.minor > 0 -> "owes you"; b.minor < 0 -> "you owe"; else -> "settled up" }, b.entries)
+            val due = app.expenses.core.domain.LoanDue.line(b.person.dueDay, b.minor, today)
+            LoanRowUi(b.person.id, b.person.name, b.minor, Money(kotlin.math.abs(b.minor), inr).formatted(), when { b.minor > 0 -> "owes you"; b.minor < 0 -> "you owe"; else -> "settled up" }, b.entries,
+                b.person.upiId.orEmpty(), b.person.dueDay, due?.text.orEmpty(), due?.overdue == true, app.expenses.core.domain.LoanDue.dateLine(b.person.dueDay, b.minor, today)?.text.orEmpty())
         }
         val selected = rows.firstOrNull { it.id == selectedPerson }
         val history = selected?.let { s ->

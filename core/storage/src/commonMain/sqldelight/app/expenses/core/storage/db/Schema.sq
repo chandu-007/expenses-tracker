@@ -153,6 +153,10 @@ CREATE TABLE entry_split (
 );
 
 CREATE INDEX entry_split_category ON entry_split(category_id);
+-- Release 0.21: one person's balance (balanceOfPerson, on a write that names someone with a due date and in the hourly reminder check) reads their shares and the bills they paid
+-- through these, not the whole entry_share table and every entry.
+CREATE INDEX entry_share_person ON entry_share(person_id) WHERE person_id IS NOT NULL;
+CREATE INDEX entry_friend_paid ON entry(person_id, currency, amount_minor) WHERE kind = 'FRIEND_PAID' AND deleted = 0;
 -- Income entries carry a category directly; this keeps "how many things use this category" fast on a large ledger.
 CREATE INDEX entry_income_category ON entry(category_id) WHERE category_id IS NOT NULL;
 

@@ -32,14 +32,7 @@ class PeopleStore(private val db: ExpensesDb) {
     /** What [id] owes you (positive) or you owe them (negative) in [currency]: the figure of [balances] for one person. */
     fun balanceOf(id: String, currency: String): Long = q.balanceOfPerson(currency, id).executeAsOne()
 
-    /**
-     * Removes [id]'s due date once the balance with them is zero (plan decision 4: a date belongs to the balance, so a later loan never inherits an old one).
-     * Called in the transaction of every write of an entry that names a person; one person's sums, nothing else.
-     */
-    fun clearDueIfSettled(id: String, currency: String) {
-        val p = q.personById(id).executeAsOneOrNull() ?: return
-        if (p.due_day != null && balanceOf(id, currency) == 0L) q.setPersonDue(null, id)
-    }
+
 
     /** The person with this name (any capitalisation, any spacing), made if there is none yet: typing "chandu" twice is one person. */
     fun create(name: String): Person = db.transactionWithResult {

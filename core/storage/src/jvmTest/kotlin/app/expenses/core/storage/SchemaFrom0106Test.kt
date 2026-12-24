@@ -52,8 +52,8 @@ class SchemaFrom0106Test {
         val trip = { s: String -> s.startsWith("table trip") || s.startsWith("trip.") || s == "index trip_days" }
         val kindDetail = { s: String -> s == "saved_search.kind_detail TEXT notnull=0 pk=0" }
         val refIndex = { s: String -> s == "index entry_ref_nocase" }
-        val personExtras = { s: String -> s == "person.upi_id TEXT notnull=0 pk=0" || s == "person.due_day INTEGER notnull=0 pk=0" }
-        assertEquals(2, shape(now).count(personExtras), "release 0.21: two optional columns of a person, their UPI ID and the day their balance is due")
+        val personExtras = { s: String -> s == "person.upi_id TEXT notnull=0 pk=0" || s == "person.due_day INTEGER notnull=0 pk=0" || s == "index entry_share_person" || s == "index entry_friend_paid" }
+        assertEquals(4, shape(now).count(personExtras), "release 0.21: two optional columns of a person (their UPI ID and the day their balance is due) and two indexes for one person's balance")
         assertTrue(shape(now).any(kindDetail), "Slice 143: one optional column for the kinds an older app does not know")
         assertTrue(shape(now).any(refIndex), "Slice 163: one index for the bank-reference lookup")
         assertEquals(shape(now).filterNot(replaced).filterNot(trip).filterNot(kindDetail).filterNot(refIndex).filterNot(personExtras), shape(old), "no other table, column, index or trigger changed since 0.10.6")

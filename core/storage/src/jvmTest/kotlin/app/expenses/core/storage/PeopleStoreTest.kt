@@ -165,15 +165,28 @@ class PeopleStoreTest {
         val c = people.create("Chandu")
         gave("l1", c, 50_000, 1_000)
         people.setDueDay(c.id, 20_500L)
-        people.clearDueIfSettled(c.id, "INR")
         assertEquals(20_500L, people.get(c.id)!!.dueDay, "still owed: the date stays")
         got("l2", c, 20_000, 2_000)
-        people.clearDueIfSettled(c.id, "INR")
         assertEquals(20_500L, people.get(c.id)!!.dueDay, "a part payment keeps it")
         got("l3", c, 30_000, 3_000)
         assertEquals(0L, people.balanceOf(c.id, "INR"))
-        people.clearDueIfSettled(c.id, "INR")
         assertEquals(null, people.get(c.id)!!.dueDay, "settled: the date is gone")
         assertEquals(owed(c), people.balanceOf(c.id, "INR"))
+    }
+
+    @Test
+    fun aSharedBillAndABillAFriendPaidCountTowardsTheBalanceThatClearsTheDate() {
+        val c = people.create("Chandu")
+        // a bill of 600 shared with Chandu: he owes 300
+        d.ledger.save(app.expenses.core.domain.ledger.Expense(EntryId("s1"), 1_000, AccountId("bank"), m(60_000), emptyList(), listOf(app.expenses.core.domain.ledger.Share(null, m(30_000)), app.expenses.core.domain.ledger.Share(PersonId(c.id), m(30_000)))))
+        people.setDueDay(c.id, 20_500L)
+        // he paid a bill of which 100 was yours, then 200 back: settled
+        d.ledger.save(app.expenses.core.domain.ledger.FriendPaid(EntryId("f1"), 2_000, PersonId(c.id), m(10_000), emptyList()))
+        assertEquals(20_000L, people.balanceOf(c.id, "INR")); assertEquals(20_500L, people.get(c.id)!!.dueDay)
+        got("l1", c, 20_000, 3_000)
+        assertEquals(null, people.get(c.id)!!.dueDay, "the three kinds together come to zero")
+        // a person with no date costs nothing and nothing changes
+        val other = people.create("Asha"); gave("l2", other, 5_000, 4_000); got("l3", other, 5_000, 5_000)
+        assertEquals(null, people.get(other.id)!!.dueDay)
     }
 }

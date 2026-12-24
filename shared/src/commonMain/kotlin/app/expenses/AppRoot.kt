@@ -1035,6 +1035,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             accounts = s.accounts,
                             onGotItBack = viewModel::gotItBack, onNotExpecting = viewModel::notExpectingBack,
                             undo = waitingUndo, onUndo = viewModel::undoWaiting, onUndoGone = viewModel::waitingUndoGone,
+                            onSetUpi = viewModel::setPersonUpi, onSetDue = viewModel::setPersonDue,
                         )
                     }
                     else -> EntryListScreen(

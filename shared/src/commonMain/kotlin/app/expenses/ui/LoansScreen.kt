@@ -71,8 +71,15 @@ fun LoansScreen(
     undo: app.expenses.ScreenUndo? = null,
     onUndo: (String) -> Unit = {},
     onUndoGone: (String) -> Unit = {},
+    /** Release 0.21: a person's UPI ID (blank removes it; the callback gets the reason it was refused, else null) and the day their balance is due back (null removes it). */
+    onSetUpi: (personId: String, text: String, done: (String?) -> Unit) -> Unit = { _, _, _ -> },
+    onSetDue: (personId: String, day: Long?) -> Unit = { _, _ -> },
 ) {
     val selected = ui.selected
+    var editingUpi by rememberSaveable { mutableStateOf(false) }
+    var pickingDue by rememberSaveable { mutableStateOf(false) }
+    if (selected != null && editingUpi) UpiIdDialog(selected, onSetUpi, onClose = { editingUpi = false })
+    if (selected != null && pickingDue) DueDateDialog(selected, onSet = { onSetDue(selected.id, it) }, onClose = { pickingDue = false })
     val undoHost = rememberUndoSnackbar(undo, onUndo, onUndoGone)
     var gettingBack by rememberSaveable { mutableStateOf<String?>(null) }
     ui.waiting.firstOrNull { it.id == gettingBack }?.let { w -> GotItBackDialog(w, accounts, onGotItBack, onClose = { gettingBack = null }) }
@@ -98,6 +105,8 @@ fun LoansScreen(
                                     r.name, r.state, "loan_row_${r.name}", onClick = { onSelect(r.id) }, onClickLabel = "Open", chevron = false,
                                     leading = { Initial(r.name) },
                                     amount = r.amountText.takeIf { r.minor != 0L }, amountTag = "loan_amount_${r.name}", lineTag = "loan_state_${r.name}",
+                                    // release 0.21: the due date on its own line, so the "owes you" / "you owe" line keeps its words; overdue in the watch colour, in words (never red)
+                                    below = if (r.dueText.isEmpty()) null else { { DueLine(r, "loan_due_${r.name}") } },
                                 )
                             }
                         }
@@ -131,6 +140,17 @@ fun LoansScreen(
                         ButtonPair("I gave money", { onNew(selected.id, true, 0) }, "loan_give", "I got money", { onNew(selected.id, false, 0) }, "loan_got_btn", secondFilled = false)
                         if (selected.minor != 0L) TextButton(onClick = { onNew(selected.id, selected.minor < 0, kotlin.math.abs(selected.minor)) }, modifier = Modifier.heightIn(min = 48.dp).testTag("loan_settle")) {
                             Text(if (selected.minor > 0) "${selected.name} paid it back" else "I paid it back", fontWeight = FontWeight.SemiBold)
+                        }
+                        // release 0.21: their UPI ID, and (while something is owed either way) the day it is due back
+                        ListCard {
+                            ListRow("UPI ID", selected.upiId.ifEmpty { "Add their UPI ID" }, "loan_upi_row", onClick = { editingUpi = true }, onClickLabel = "Change", lineTag = "loan_upi_line")
+                            if (selected.minor != 0L) {
+                                ListDivider()
+                                ListRow(
+                                    if (selected.minor > 0) "Due back by" else "Pay back by", selected.dueDateText.ifEmpty { "Add a date" }, "loan_due_row", onClick = { pickingDue = true }, onClickLabel = "Change",
+                                    lineTag = "loan_due_line", lineColor = if (selected.overdue) Signal.watch else androidx.compose.ui.graphics.Color.Unspecified,
+                                )
+                            }
                         }
                     }
                 }
@@ -245,4 +265,54 @@ private fun GotItBackDialog(w: app.expenses.WaitingRowUi, accounts: List<app.exp
         },
         dismissButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("got_cancel")) { Text("Cancel") } },
     )
+}
+
+/** "due 15 Jan" / "overdue since 2 Jan" under a person's row (release 0.21). */
+@Composable
+private fun DueLine(r: LoanRowUi, tag: String) {
+    Text(
+        r.dueText, style = MaterialTheme.typography.bodySmall, color = if (r.overdue) Signal.watch else MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = if (r.overdue) FontWeight.SemiBold else null, modifier = Modifier.testTag(tag),
+    )
+}
+
+/** A person's UPI ID: typed, checked when saved ("Enter a UPI ID like name@bank."), removed when left empty. Only stored on this phone. */
+@Composable
+private fun UpiIdDialog(p: LoanRowUi, onSet: (String, String, (String?) -> Unit) -> Unit, onClose: () -> Unit) {
+    var text by rememberSaveable(p.id) { mutableStateOf(p.upiId) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose, modifier = Modifier.testTag("loan_upi_dialog"),
+        title = { Text("${p.name}'s UPI ID") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.S)) {
+                androidx.compose.material3.OutlinedTextField(
+                    text, { text = it.take(app.expenses.core.domain.UpiId.MAX); problem = null }, singleLine = true, placeholder = { Text("name@bank") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth().testTag("loan_upi_field"),
+                )
+                Text(problem ?: "It stays on this phone. Leave it empty to remove it.", style = MaterialTheme.typography.bodySmall,
+                    color = if (problem != null) Signal.watch else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("loan_upi_note"))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSet(p.id, text) { why -> if (why == null) onClose() else problem = why } }, modifier = Modifier.heightIn(min = 48.dp).testTag("loan_upi_save")) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("loan_upi_cancel")) { Text("Cancel") } },
+    )
+}
+
+/** The day the balance with a person is due back: a date picker, with Remove when one is set. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DueDateDialog(p: LoanRowUi, onSet: (Long?) -> Unit, onClose: () -> Unit) {
+    val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = p.dueDay?.let { it * 86_400_000L })
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onClose, modifier = Modifier.testTag("loan_due_dialog"),
+        confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let { onSet(it.floorDiv(86_400_000L)) }; onClose() }, enabled = state.selectedDateMillis != null, modifier = Modifier.heightIn(min = 48.dp).testTag("loan_due_ok")) { Text("Done") } },
+        dismissButton = {
+            Row {
+                if (p.dueDay != null) TextButton(onClick = { onSet(null); onClose() }, modifier = Modifier.heightIn(min = 48.dp).testTag("loan_due_remove")) { Text("Remove") }
+                TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("loan_due_cancel")) { Text("Cancel") }
+            }
+        },
+    ) { androidx.compose.material3.DatePicker(state = state) }
 }

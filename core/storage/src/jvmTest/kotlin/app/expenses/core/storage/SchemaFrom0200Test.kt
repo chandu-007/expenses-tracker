@@ -43,6 +43,8 @@ class SchemaFrom0200Test {
         val driver = JdbcSqliteDriver("jdbc:sqlite:${f.path}")
         SchemaUpgrade.ensureLatest(driver); SchemaUpgrade.ensureLatest(driver)
         assertEquals(listOf("id", "name", "deleted", "upi_id", "due_day"), columns(f, "person"), "the two columns are added once, at the end")
+        val plan = DriverManager.getConnection("jdbc:sqlite:${f.path}").use { c -> c.createStatement().use { st -> st.executeQuery("EXPLAIN QUERY PLAN SELECT SUM(amount_minor) FROM entry WHERE kind = 'FRIEND_PAID' AND deleted = 0 AND currency = 'INR' AND person_id = 'p2'").use { rs -> buildList { while (rs.next()) add(rs.getString("detail")) }.joinToString(" | ") } } }
+        assertTrue("entry_friend_paid" in plan, "one person's friend-paid bills are found through the new index: $plan")
         val people = PeopleStore(ExpensesDb(driver))
         assertEquals(listOf("Arjun", "Priya"), people.list().map { it.name })
         assertTrue(people.list().all { it.upiId == null && it.dueDay == null }, "empty for every person")

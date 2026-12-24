@@ -148,7 +148,10 @@ class LedgerStore(
             require(before == null || before.deleted == 0L) { "This entry was deleted. Restore it before editing it." }
             require(before == null || before.kind == cols.kind) { "The type of an entry cannot be changed here." }
             validate(entry)
-            val beforeFields = before?.let { EntryMapping.fields(it, splitsOf(it), sharesOf(it)) }
+            val beforeShares = before?.let { sharesOf(it) }
+            val beforeFields = before?.let { EntryMapping.fields(it, splitsOf(it), beforeShares!!) }
+            // the people the entry named before and names now (no extra read: the shares are read for the history anyway)
+            val people = (listOfNotNull(before?.person_id, cols.personId) + beforeShares.orEmpty().mapNotNull { it.person?.value } + cols.shares.mapNotNull { it.person?.value }).toSet()
             // Travel mode: only a NEW entry is ever tagged for a trip, by its own date; an edit never re-adds a tag the person took off.
             val tripTag = if (before == null && details.tripTag) tripTagFor(entry) else null
 
@@ -176,6 +179,21 @@ class LedgerStore(
             fieldsAfter["tags"] = TagRules.joined(tagsNow).ifEmpty { null }
             logChanges("entry", cols.id, beforeFields?.plus("tags" to TagRules.joined(tagsBefore).ifEmpty { null }), fieldsAfter)
             rebuildSpendLines(entry)
+            clearSettledDues(people)
+        }
+    }
+
+    /** The people an entry names: the person of a lent, borrowed or friend-paid entry and the friends of a shared bill (only an expense has shares: nothing is read for another kind). */
+    private fun peopleOf(row: EntryRow): Set<String> = (listOfNotNull(row.person_id) + if (row.kind == "EXPENSE") q.sharesOf(row.id).executeAsList().mapNotNull { it.person_id } else emptyList()).toSet()
+
+    /**
+     * Release 0.21 (plan decision 4): a person's due date belongs to the balance with them, so it goes once that balance is zero. Run in the transaction of each write of an entry that names
+     * people: a key lookup per person, and the sums of one person only for someone who has a date. In the ledger's base currency, the one balances are shown in.
+     */
+    private fun clearSettledDues(people: Set<String>) {
+        for (id in people) {
+            if (q.personById(id).executeAsOneOrNull()?.due_day == null) continue
+            if (q.balanceOfPerson(app.expenses.core.domain.BaseCurrency.current.code, id).executeAsOne() == 0L) q.setPersonDue(null, id)
         }
     }
 
@@ -204,6 +222,7 @@ class LedgerStore(
             q.deleteSpendLines(id.value)
             logChanges("entry", id.value, mapOf("deleted" to "0"), mapOf("deleted" to "1"))
             if (row.kind == "REFUND") rebuildRefundLines(originalOf(row))
+            clearSettledDues(peopleOf(row))
         }
     }
 
@@ -221,6 +240,7 @@ class LedgerStore(
             logChanges("entry", id.value, mapOf("deleted" to "1"), mapOf("deleted" to "0"))
             replaced.clear(id.value)
             rebuildSpendLines(entry)
+            clearSettledDues(peopleOf(row))
         }
     }
 

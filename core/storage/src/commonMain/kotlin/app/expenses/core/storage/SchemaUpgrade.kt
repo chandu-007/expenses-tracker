@@ -52,6 +52,8 @@ object SchemaUpgrade {
         // release 0.21: a person's UPI ID and the day their balance is due back
         if ("upi_id" !in columns(driver, "person")) run(driver, "ALTER TABLE person ADD COLUMN upi_id TEXT")
         if ("due_day" !in columns(driver, "person")) run(driver, "ALTER TABLE person ADD COLUMN due_day INTEGER")
+        run(driver, "CREATE INDEX IF NOT EXISTS entry_share_person ON entry_share(person_id) WHERE person_id IS NOT NULL")
+        run(driver, "CREATE INDEX IF NOT EXISTS entry_friend_paid ON entry(person_id, currency, amount_minor) WHERE kind = 'FRIEND_PAID' AND deleted = 0")
         run(driver, "CREATE TABLE IF NOT EXISTS entry_origin (entry_id TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL, sender TEXT, text TEXT NOT NULL, received_at INTEGER)")
         run(driver, "CREATE TABLE IF NOT EXISTS entry_expect (entry_id TEXT NOT NULL PRIMARY KEY, from_text TEXT, person_id TEXT, expected_minor INTEGER NOT NULL, closed INTEGER NOT NULL DEFAULT 0)")
         run(driver, "CREATE TABLE IF NOT EXISTS entry_replaced (entry_id TEXT NOT NULL PRIMARY KEY, replaced_by TEXT NOT NULL, reason TEXT NOT NULL)")
