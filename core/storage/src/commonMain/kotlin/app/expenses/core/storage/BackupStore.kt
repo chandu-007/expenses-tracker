@@ -112,7 +112,7 @@ class BackupStore(
             expects = q.allLiveExpects().executeAsList().map { BackupExpect(it.entry_id, it.from_text, it.person_id, it.expected_minor, it.closed == 1L) },
             captureRules = q.allCaptureRules().executeAsList().map { BackupCaptureRule(it.id, it.position.toInt(), it.pattern, it.category_id) },
             merchantMap = q.allMerchantMap().executeAsList().map { BackupMerchant(it.key, it.category_id, it.uses.toInt()) },
-            people = q.allPeople().executeAsList().map { BackupPerson(it.id, it.name, it.deleted == 1L) },
+            people = q.allPeople().executeAsList().map { BackupPerson(it.id, it.name, it.deleted == 1L, it.upi_id, it.due_day) },
             bills = q.allBills().executeAsList().map { BackupBill(it.id, it.issuer, it.kind, it.title, it.amount_minor, it.min_due_minor, it.currency, it.due_date, it.account_last4, it.reference, it.auto_debit == 1L, it.received_at, it.status, it.paid_at, it.dedupe_key) },
             origins = q.allLiveOrigins().executeAsList().map { BackupOrigin(it.entry_id, it.kind, it.sender, it.text, it.received_at) },
             recurringDone = q.allRecurringDone().executeAsList().map { BackupDone(it.recurring_id, it.day, it.outcome, it.entry_id) },
@@ -242,6 +242,12 @@ class BackupStore(
         }
         // people before the entries that refer to them; one already here keeps its own name
         for (p in data.people) q.insertPersonRaw(p.id, p.name, if (p.deleted) 1 else 0)
+        // release 0.21: a UPI ID and a due day go only to a person who has none yet; one that is not a UPI ID, or a day outside 2000 to 2099, is left out
+        for (p in data.people) {
+            val upi = p.upi?.let { app.expenses.core.domain.UpiId.normalize(it) }
+            val due = p.dueDay?.takeIf { it in app.expenses.core.domain.TripRules.FIRST_DAY..app.expenses.core.domain.TripRules.LAST_DAY } // the days trips take: 2000 to 2099
+            if (upi != null || due != null) q.fillPersonExtras(upi, due, p.id)
+        }
         // a bill still waiting (FOUND) is not restored: it was never added, and its message is not in the file; a restore keeps what the person acted on
         for (b in data.bills.filter { it.status != BillStatus.FOUND.name }) q.insertBill(b.id, "backup", "", b.issuer, b.kind, b.title, b.amountMinor, b.minDueMinor, b.currency, b.dueDate, b.accountLast4, b.reference, if (b.autoDebit) 1L else 0L, b.receivedAt, null, b.status, null, b.paidAt, b.dedupeKey)
         val addedEntries = HashSet<String>()
@@ -400,7 +406,7 @@ class BackupStore(
         /** The only settings a backup carries: the notification choices. What was already shown is per device and is not restored. */
         val SETTINGS = listOf("notif_bills", "notif_budgets", "notif_quiet_on", "notif_quiet_start", "notif_quiet_end", "notif_bill_hour", "home_layout", "hide_amounts", "appearance", "base_currency", "capture_extra_roots",
             "goals", "budget_rollover", "notif_recap", "notif_near_percent", "notif_pace", "notif_wrapup", "notif_ahead3", "notif_ahead1", "notif_card_statement", "notif_card_limit",
-            "safe_to_spend_on_home", "sinking_funds_on", "show_spending_red")
+            "safe_to_spend_on_home", "sinking_funds_on", "show_spending_red", "notif_loans", "my_upi_id")
 
         /** The accounts the app makes by itself on its first start (see AppContainer): `cash` and `bank`. */
         val FIRST_START_ACCOUNTS = setOf("cash", "bank")

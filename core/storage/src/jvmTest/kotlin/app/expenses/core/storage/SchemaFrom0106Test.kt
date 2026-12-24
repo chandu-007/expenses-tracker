@@ -52,9 +52,11 @@ class SchemaFrom0106Test {
         val trip = { s: String -> s.startsWith("table trip") || s.startsWith("trip.") || s == "index trip_days" }
         val kindDetail = { s: String -> s == "saved_search.kind_detail TEXT notnull=0 pk=0" }
         val refIndex = { s: String -> s == "index entry_ref_nocase" }
+        val personExtras = { s: String -> s == "person.upi_id TEXT notnull=0 pk=0" || s == "person.due_day INTEGER notnull=0 pk=0" }
+        assertEquals(2, shape(now).count(personExtras), "release 0.21: two optional columns of a person, their UPI ID and the day their balance is due")
         assertTrue(shape(now).any(kindDetail), "Slice 143: one optional column for the kinds an older app does not know")
         assertTrue(shape(now).any(refIndex), "Slice 163: one index for the bank-reference lookup")
-        assertEquals(shape(now).filterNot(replaced).filterNot(trip).filterNot(kindDetail).filterNot(refIndex), shape(old), "no other table, column, index or trigger changed since 0.10.6")
+        assertEquals(shape(now).filterNot(replaced).filterNot(trip).filterNot(kindDetail).filterNot(refIndex).filterNot(personExtras), shape(old), "no other table, column, index or trigger changed since 0.10.6")
         assertEquals(listOf("table trip", "trip.id TEXT notnull=1 pk=1", "trip.name TEXT notnull=1 pk=0", "trip.tag TEXT notnull=1 pk=0", "trip.start_day INTEGER notnull=1 pk=0", "trip.end_day INTEGER notnull=1 pk=0", "trip.enabled INTEGER notnull=1 pk=0", "trip.daily_budget_minor INTEGER notnull=0 pk=0"), shape(now).filter { it.startsWith("table trip") || it.startsWith("trip.") }, "Travel mode is one small table")
         assertTrue("index trip_days" in shape(now))
         assertEquals(listOf("table entry_replaced", "entry_replaced.entry_id TEXT notnull=1 pk=1", "entry_replaced.replaced_by TEXT notnull=1 pk=0", "entry_replaced.reason TEXT notnull=1 pk=0"), shape(now).filter(replaced), "the record of replaced entries is one small table")

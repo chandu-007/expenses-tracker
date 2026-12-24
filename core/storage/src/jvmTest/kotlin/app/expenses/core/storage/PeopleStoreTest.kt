@@ -148,5 +148,32 @@ class PeopleStoreTest {
         assertEquals(0L, PeopleStore(other.db).balances("INR").first { it.person.name == "Asha" }.minor)
         assertEquals(30_000L, other.ledger.spendByCategory(Currency.INR)[app.expenses.core.domain.ledger.CategoryId("Food")]?.minorUnits)
     }
-}
 
+    @Test
+    fun aUpiIdIsKeptCleanAndOneThatIsNotAUpiIdIsRefused() {
+        val c = people.create("Chandu")
+        people.setUpiId(c.id, "  Chandu@OKAXIS ")
+        assertEquals("chandu@okaxis", people.get(c.id)!!.upiId)
+        assertFailsWith<IllegalArgumentException> { people.setUpiId(c.id, "chandu") }
+        assertEquals("chandu@okaxis", people.get(c.id)!!.upiId, "a refused one changes nothing")
+        people.setUpiId(c.id, " ")
+        assertEquals(null, people.get(c.id)!!.upiId)
+    }
+
+    @Test
+    fun theDueDayGoesWhenTheBalanceReachesZeroAndOnlyThen() {
+        val c = people.create("Chandu")
+        gave("l1", c, 50_000, 1_000)
+        people.setDueDay(c.id, 20_500L)
+        people.clearDueIfSettled(c.id, "INR")
+        assertEquals(20_500L, people.get(c.id)!!.dueDay, "still owed: the date stays")
+        got("l2", c, 20_000, 2_000)
+        people.clearDueIfSettled(c.id, "INR")
+        assertEquals(20_500L, people.get(c.id)!!.dueDay, "a part payment keeps it")
+        got("l3", c, 30_000, 3_000)
+        assertEquals(0L, people.balanceOf(c.id, "INR"))
+        people.clearDueIfSettled(c.id, "INR")
+        assertEquals(null, people.get(c.id)!!.dueDay, "settled: the date is gone")
+        assertEquals(owed(c), people.balanceOf(c.id, "INR"))
+    }
+}

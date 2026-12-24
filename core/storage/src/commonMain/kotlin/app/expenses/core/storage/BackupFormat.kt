@@ -72,7 +72,15 @@ data class BackupRecurring(
 @Serializable data class BackupCardTerms(val accountId: String, val statementDay: Int, val dueDay: Int, val minDuePercent: Int = 5, val remindDaysBefore: Int = 3)
 @Serializable data class BackupSavedSearch(val id: String, val name: String, val text: String = "", val minRupees: String = "", val maxRupees: String = "", val categoryId: String? = null, val kind: String = "ANY", val range: String = "ANY", val tag: String? = null, val fromDay: Long? = null, val toDay: Long? = null, val accountId: String? = null, val kindDetail: String? = null)
 
-@Serializable data class BackupPerson(val id: String, val name: String, val deleted: Boolean = false)
+/**
+ * A person lent to, borrowed from or sharing bills. [upi] (their UPI ID) and [dueDay] (the day the balance with them is due back, days since 1970-01-01) came with release 0.21: left out of the JSON
+ * when absent, so a backup without them is exactly as before, and an older reader ignores them.
+ */
+@Serializable data class BackupPerson(
+    val id: String, val name: String, val deleted: Boolean = false,
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val upi: String? = null,
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val dueDay: Long? = null,
+)
 
 @Serializable data class BackupBill(
     val id: String, val issuer: String, val kind: String, val title: String, val amountMinor: Long, val minDueMinor: Long? = null, val currency: String, val dueDate: String? = null,

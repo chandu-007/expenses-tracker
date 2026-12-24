@@ -3,7 +3,8 @@ package app.expenses.core.storage
 import app.expenses.core.storage.db.ExpensesDb
 import kotlin.random.Random
 
-data class Person(val id: String, val name: String)
+/** [upiId] is their UPI ID, if given; [dueDay] the day the balance with them is due back (days since 1970-01-01), if set. */
+data class Person(val id: String, val name: String, val upiId: String? = null, val dueDay: Long? = null)
 
 /** What one person owes the user (positive) or is owed by the user (negative), in minor units of the base currency, from the lent-and-borrowed entries with them. */
 data class LoanBalance(val person: Person, val minor: Long, val entries: Int, val lastAt: Long)
@@ -15,9 +16,30 @@ data class LoanBalance(val person: Person, val minor: Long, val entries: Int, va
 class PeopleStore(private val db: ExpensesDb) {
     private val q get() = db.schemaQueries
 
-    fun list(): List<Person> = q.livePeople().executeAsList().map { Person(it.id, it.name) }
+    fun list(): List<Person> = q.livePeople().executeAsList().map { Person(it.id, it.name, it.upi_id, it.due_day) }
 
-    fun get(id: String): Person? = q.personById(id).executeAsOneOrNull()?.takeIf { it.deleted == 0L }?.let { Person(it.id, it.name) }
+    fun get(id: String): Person? = q.personById(id).executeAsOneOrNull()?.takeIf { it.deleted == 0L }?.let { Person(it.id, it.name, it.upi_id, it.due_day) }
+
+    /** Sets or (with null or blank) removes [id]'s UPI ID; one that is not a UPI ID is refused ([app.expenses.core.domain.UpiId]). */
+    fun setUpiId(id: String, text: String?) {
+        val clean = text?.takeIf { it.isNotBlank() }?.let { requireNotNull(app.expenses.core.domain.UpiId.normalize(it)) { "Enter a UPI ID like name@bank." } }
+        q.setPersonUpi(clean, id)
+    }
+
+    /** Sets or (with null) removes the day the balance with [id] is due back. */
+    fun setDueDay(id: String, day: Long?) = q.setPersonDue(day, id)
+
+    /** What [id] owes you (positive) or you owe them (negative) in [currency]: the figure of [balances] for one person. */
+    fun balanceOf(id: String, currency: String): Long = q.balanceOfPerson(currency, id).executeAsOne()
+
+    /**
+     * Removes [id]'s due date once the balance with them is zero (plan decision 4: a date belongs to the balance, so a later loan never inherits an old one).
+     * Called in the transaction of every write of an entry that names a person; one person's sums, nothing else.
+     */
+    fun clearDueIfSettled(id: String, currency: String) {
+        val p = q.personById(id).executeAsOneOrNull() ?: return
+        if (p.due_day != null && balanceOf(id, currency) == 0L) q.setPersonDue(null, id)
+    }
 
     /** The person with this name (any capitalisation, any spacing), made if there is none yet: typing "chandu" twice is one person. */
     fun create(name: String): Person = db.transactionWithResult {
