@@ -521,9 +521,21 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                 androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { viewModel.resumedFromHandOff(); onPauseOrDispose { } }
                 fun openPerson(id: String) { viewModel.closeEditor(); loansOpen = true; viewModel.watchLoans(true); viewModel.selectLoanPerson(id) }
                 settleUi.pay?.let { p ->
+                    val upiApps = androidx.compose.runtime.remember(p) { platform.upiApps() }
                     app.expenses.ui.PaySheet(
-                        p, androidx.compose.runtime.remember(p) { platform.upiApps() }, onCopy = { platform.copyText(it) },
-                        onOpen = { app -> if (platform.openUpiApp(app)) viewModel.handedOff(p.personId, p.amountMinor) else viewModel.say("That app could not be opened.") },
+                        p, upiApps, onCopy = { platform.copyText(it) },
+                        onOpen = { app, amount -> if (platform.openUpiApp(app)) viewModel.handedOff(p.personId, amount) else viewModel.say("That app could not be opened.") },
+                        // TRIAL (try-upi-filled): the payment link for the picked app; if it refuses the link, the app opens plainly with the UPI ID copied, and the question says so
+                        onOpenFilled = { appId, amount ->
+                            val name = upiApps.firstOrNull { it.first == appId }?.second ?: "The app"
+                            platform.openUpiPayment(appId, app.expenses.core.domain.UpiPayLink.query(p.upiId, p.name, amount, "Paying back")) { ok ->
+                                when {
+                                    ok -> viewModel.handedOff(p.personId, amount)
+                                    platform.openUpiApp(appId) -> { viewModel.say("$name did not take the filled-in payment. The UPI ID is copied: paste it there."); viewModel.handedOff(p.personId, amount, fallbackApp = name) }
+                                    else -> viewModel.say("That app could not be opened.")
+                                }
+                            }
+                        },
                         onAddUpi = { viewModel.closeSettle(); openPerson(p.personId) }, onClose = viewModel::closeSettle,
                     )
                 }

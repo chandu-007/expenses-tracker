@@ -177,6 +177,12 @@ interface Platform {
     /** Opens the UPI app [id] (from [upiApps]) at its own start screen, as its icon would. No payment link is handed over: the person pays in it. False when it could not be opened. */
     fun openUpiApp(id: String): Boolean = false
 
+    /**
+     * TRIAL (try-upi-filled): hands the UPI app [id] a payment link with [query] (from [app.expenses.core.domain.UpiPayLink.query]) so it opens on that UPI ID with the amount filled in.
+     * [done] gets whether the app took the link (iPhone: once the system has answered). Whatever the app later returns is not read.
+     */
+    fun openUpiPayment(id: String, query: String, done: (Boolean) -> Unit) = done(false)
+
     /** Opens [url] in the app that handles it (iPhone: `shortcuts://`; both: a `mailto:` address opens the mail app with the message filled in). False when nothing could be opened. */
     fun openExternalUrl(url: String): Boolean = false
 

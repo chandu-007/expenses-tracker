@@ -320,7 +320,7 @@ data class PayUi(val personId: String, val name: String, val amountMinor: Long, 
 data class AskUi(val personId: String, val name: String, val amountText: String, val forWhat: String?, val myUpiId: String)
 
 /** Release 0.21: "Did you pay Priya ₹650?": [accountId] is where Yes records from to start with. */
-data class UpiPendingUi(val personId: String, val name: String, val amountMinor: Long, val amountText: String, val accountId: String)
+data class UpiPendingUi(val personId: String, val name: String, val amountMinor: Long, val amountText: String, val accountId: String, val fallbackApp: String? = null)
 
 /** The settle-up dialogs that are open over the current screen (release 0.21). */
 data class SettleUi(val pay: PayUi? = null, val ask: AskUi? = null, val question: UpiPendingUi? = null)
@@ -2147,8 +2147,12 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
 
     fun closeSettle() { _settle.value = SettleUi() }
 
+    /** TRIAL: the app that refused the filled-in link and was opened plainly instead; said in the question that follows. */
+    private var handOffFallback: String? = null
+
     /** A UPI app was opened from the Pay sheet: kept for 24 hours until "Did you pay …?" is answered (nothing is recorded yet). */
-    fun handedOff(personId: String, amountMinor: Long) = withStore { ok ->
+    fun handedOff(personId: String, amountMinor: Long, fallbackApp: String? = null) = withStore { ok ->
+        handOffFallback = fallbackApp
         ok.templates.putSetting(app.expenses.core.domain.UpiHandoff.SETTING, app.expenses.core.domain.UpiHandoff(personId, amountMinor, nowMillis()).encode())
         handedOff = true
         _settle.value = SettleUi()
@@ -2159,7 +2163,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
     fun resumedFromHandOff() {
         if (!handedOff) return
         handedOff = false
-        withStore { ok -> pendingOf(ok)?.let { _settle.value = SettleUi(question = it) } }
+        val fallback = handOffFallback; handOffFallback = null
+        withStore { ok -> pendingOf(ok)?.let { _settle.value = SettleUi(question = it.copy(fallbackApp = fallback)) } }
     }
 
     /** The row on the person's page (the app was closed meanwhile): the same question. */

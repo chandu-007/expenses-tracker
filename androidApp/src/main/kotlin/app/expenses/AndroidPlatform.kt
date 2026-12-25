@@ -186,6 +186,12 @@ class AndroidPlatform(context: Context) : Platform {
         return try { context.startActivity(launch); true } catch (_: ActivityNotFoundException) { false }
     }
 
+    /** TRIAL: `upi://pay?…` for the app the person picked only (the package is set; no chooser). The result the app sends back is never asked for. */
+    override fun openUpiPayment(id: String, query: String, done: (Boolean) -> Unit) {
+        val view = Intent(Intent.ACTION_VIEW, Uri.parse(app.expenses.core.domain.UpiPayLink.ANDROID_PREFIX + query)).setPackage(id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        done(try { context.startActivity(view); true } catch (_: ActivityNotFoundException) { false } catch (_: SecurityException) { false })
+    }
+
     /** Puts [text] on the clipboard (no permission needed to write to it). */
     override fun copyText(text: String): Boolean = try {
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("RupeeLog", text)); true

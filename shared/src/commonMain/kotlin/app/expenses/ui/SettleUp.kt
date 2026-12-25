@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -24,14 +25,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.expenses.AccountUi
 import app.expenses.AskUi
 import app.expenses.PayUi
 import app.expenses.UpiPendingUi
 import app.expenses.core.domain.AskMessage
+import app.expenses.core.domain.Currency
+import app.expenses.core.domain.Money
+import app.expenses.core.domain.formatted
+import app.expenses.core.domain.parseAmount
+import app.expenses.core.domain.toPlainString
 import app.expenses.core.domain.UpiId
 import app.expenses.core.domain.wholeAmounts
 
@@ -41,8 +50,15 @@ import app.expenses.core.domain.wholeAmounts
  * Nothing is recorded here: "Did you pay …?" asks when the person comes back.
  */
 @Composable
-internal fun PaySheet(p: PayUi, apps: List<Pair<String, String>>, onCopy: (String) -> Unit, onOpen: (appId: String) -> Unit, onAddUpi: () -> Unit, onClose: () -> Unit) {
+internal fun PaySheet(
+    p: PayUi, apps: List<Pair<String, String>>, onCopy: (String) -> Unit, onOpen: (appId: String, amountMinor: Long) -> Unit, onOpenFilled: (appId: String, amountMinor: Long) -> Unit,
+    onAddUpi: () -> Unit, onClose: () -> Unit,
+) {
     var copied by remember { mutableStateOf(false) }
+    // TRIAL (try-upi-filled): the amount can be changed before opening (the owner's ₹1 test against a real balance); "Did you pay …?" then asks about this amount
+    var amountText by rememberSaveable(p.personId, p.amountMinor) { mutableStateOf(Money(p.amountMinor, Currency.INR).toPlainString()) }
+    val amount = parseAmount(amountText, Currency.INR)?.minorUnits?.takeIf { it > 0 }
+    val amountShown = amount?.let { Money(it, Currency.INR).formatted().wholeAmounts() }
     AlertDialog(
         onDismissRequest = onClose, modifier = Modifier.testTag("upi_sheet"),
         title = { Text("Pay ${p.name} ${p.amountText.wholeAmounts()}") },
@@ -53,18 +69,33 @@ internal fun PaySheet(p: PayUi, apps: List<Pair<String, String>>, onCopy: (Strin
                         below = { TextButton(onClick = { onCopy(p.upiId); copied = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("upi_copy")) { Text(if (copied) "Copied" else "Copy UPI ID", fontWeight = FontWeight.SemiBold) } })
                     else ListRow("No UPI ID yet", "Add it, or pay them by phone number in your UPI app", "upi_add_id", onClick = onAddUpi, onClickLabel = "Add")
                 }
+                OutlinedTextField(
+                    value = amountText, onValueChange = { amountText = it }, label = { Text("Amount to pay (₹)") }, singleLine = true, isError = amount == null,
+                    supportingText = { if (amount == null) Text("Enter an amount above zero") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth().testTag("upi_amount"),
+                )
                 if (apps.isEmpty()) Text("No UPI app on this phone. Copy the UPI ID and pay from another phone or the bank's app.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("upi_none"))
                 else {
                     ListGroupLabel("Open a UPI app", tag = "upi_apps_label")
-                    ListCard {
-                        apps.forEachIndexed { n, (id, name) ->
-                            if (n > 0) ListDivider()
-                            ListRow(name, null, "upi_app_$n", onClick = { if (p.upiId.isNotEmpty()) onCopy(p.upiId); onOpen(id) }, onClickLabel = "Open", leading = { ListIconTile(Icons.Outlined.AccountBalanceWallet) })
+                    apps.forEachIndexed { n, (id, name) ->
+                        ListCard {
+                            ListRow(
+                                name, if (p.upiId.isNotEmpty()) "Copy UPI ID and open" else null, "upi_app_$n",
+                                onClick = { if (amount != null) { if (p.upiId.isNotEmpty()) onCopy(p.upiId); onOpen(id, amount) } }, onClickLabel = "Copy the UPI ID and open",
+                                leading = { ListIconTile(Icons.Outlined.AccountBalanceWallet) },
+                            )
+                            // the main choice: the app opens on their UPI ID with the amount filled in (the owner's ₹1 test decides whether this ships)
+                            if (p.upiId.isNotEmpty()) Button(
+                                onClick = { if (amount != null) { onCopy(p.upiId); onOpenFilled(id, amount) } }, enabled = amount != null,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Space.M, end = Space.M, bottom = Space.M)
+                                    .semantics { contentDescription = "Open $name with ${amountShown ?: "the amount"} filled in" }.testTag("upi_app_filled_$n"),
+                            ) { Text(if (amountShown != null) "Open with $amountShown filled in" else "Open with the amount filled in", textAlign = TextAlign.Center) }
                         }
                     }
                 }
                 Text(
-                    (if (p.upiId.isNotEmpty()) "The UPI ID is copied when the app opens: paste it there and pay ${p.amountText}. " else "Pay ${p.amountText} in the app. ") + "RupeeLog never moves money; it asks you afterwards.",
+                    (if (p.upiId.isNotEmpty()) "The UPI ID is copied either way, so you can paste it if the app does not fill it in. Check the name and ${amountShown ?: "the amount"} in the app before you pay. " else "Pay ${amountShown ?: p.amountText} in the app. ") + "RupeeLog never moves money; it asks you afterwards.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("upi_note"),
                 )
             }
@@ -73,10 +104,6 @@ internal fun PaySheet(p: PayUi, apps: List<Pair<String, String>>, onCopy: (Strin
     )
 }
 
-/**
- * "Did you pay Priya ₹650?" (decision 9): Yes records an "I paid it back" settlement from the account chosen here (Undo on the person's page); Change amount opens the form; Not yet records nothing.
- */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PaidQuestion(q: UpiPendingUi, accounts: List<AccountUi>, onYes: (accountId: String) -> Unit, onChange: (accountId: String) -> Unit, onNotYet: () -> Unit, onClose: () -> Unit) {
     var account by rememberSaveable(q.personId) { mutableStateOf(q.accountId.takeIf { id -> accounts.any { it.id == id } }.orEmpty()) }
@@ -85,6 +112,7 @@ internal fun PaidQuestion(q: UpiPendingUi, accounts: List<AccountUi>, onYes: (ac
         title = { Text("Did you pay ${q.name} ${q.amountText.wholeAmounts()}?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.S)) {
+                q.fallbackApp?.let { app -> Text("$app did not take the filled-in payment, so it opened at its start screen with the UPI ID copied.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("paid_fallback_note")) }
                 Text("Only if the money left your account. Nothing is recorded until you say so.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("paid_note"))
                 Text(if (account.isEmpty()) "Paid from: choose the account" else "Paid from", style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("paid_from_label"))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.S)) {

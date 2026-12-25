@@ -212,6 +212,12 @@ class IosPlatform(host: IosHostServices) : Platform {
         return openExternalUrl(scheme)
     }
 
+    /** TRIAL: each app's own payment link (IOS_UPI_PAY_PREFIX); [done] gets what iOS answers (false: no app took the link), on the main queue. */
+    override fun openUpiPayment(id: String, query: String, done: (Boolean) -> Unit) {
+        val target = IOS_UPI_PAY_PREFIX[id]?.let { NSURL.URLWithString(it + query) } ?: return done(false)
+        UIApplication.sharedApplication.openURL(target, options = emptyMap<Any?, Any?>(), completionHandler = { ok -> done(ok) })
+    }
+
     override fun openExternalUrl(url: String): Boolean {
         val target = NSURL.URLWithString(url) ?: return false
         UIApplication.sharedApplication.openURL(target, options = emptyMap<Any?, Any?>(), completionHandler = null)
@@ -240,3 +246,12 @@ class IosPlatform(host: IosHostServices) : Platform {
 private val IOS_UPI_APPS = listOf(
     Triple("gpay", "Google Pay", "gpay://"), Triple("phonepe", "PhonePe", "phonepe://"), Triple("paytm", "Paytm", "paytmmp://"), Triple("bhim", "BHIM", "bhim://"),
 )
+
+/**
+ * TRIAL (try-upi-filled): each app's own payment link on iPhone, followed by the UpiPayLink query. Taken from payment providers' docs (Dec 2026), none tried on a phone yet:
+ * - Google Pay `tez://upi/pay?`: Cashfree's UPI intent docs and Razorpay's iOS scheme list (`tez`); PayU lists `gpay://upi/pay?` instead.
+ * - PhonePe `phonepe://pay?`: Cashfree; PayU lists `phonepe://upi/pay?`.
+ * - Paytm `paytmmp://pay?`: Cashfree and Razorpay's scheme list (`paytmmp`).
+ * - BHIM `bhim://upi/pay?`: PayU; Cashfree writes `bhim://upi://pay?`. Least certain.
+ */
+private val IOS_UPI_PAY_PREFIX = mapOf("gpay" to "tez://upi/pay?", "phonepe" to "phonepe://pay?", "paytm" to "paytmmp://pay?", "bhim" to "bhim://upi/pay?")

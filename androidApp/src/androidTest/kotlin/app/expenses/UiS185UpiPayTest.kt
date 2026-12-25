@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -77,13 +78,14 @@ class UiS185UpiPayTest {
         p.id
     } }!!
     private fun balance(id: String) = runBlocking { container.write { it.people.balanceOf(id, "INR") } }!!
+    private val stubPackage get() = inst.context.packageName
     private fun handoff() = runBlocking { container.write { it.templates.setting(UpiHandoff.SETTING) } }
 
     /** Catches the app opening the stand-in UPI app (blocked: the test plays the person coming back). */
-    private class Catch : Instrumentation.ActivityMonitor() {
+    private inner class Catch : Instrumentation.ActivityMonitor() {
         @Volatile var intent: Intent? = null
         override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
-            if (intent.component?.className == StubUpiActivity::class.java.name) { this.intent = intent; Instrumentation.ActivityResult(0, null) } else null
+            if (intent.component?.className == StubUpiActivity::class.java.name || intent.`package` == stubPackage) { this.intent = intent; Instrumentation.ActivityResult(0, null) } else null
     }
 
     private fun payThroughTheStub(): Intent {
@@ -184,5 +186,42 @@ class UiS185UpiPayTest {
         compose.onNodeWithTag("paid_yes", useUnmergedTree = true).assertIsNotEnabled()
         tap("paid_account_Cash")
         compose.onNodeWithTag("paid_yes", useUnmergedTree = true).assertIsEnabled()
+    }
+
+    /** TRIAL (try-upi-filled): the person's own app gets exactly the payment link: their UPI ID, name, the amount typed in, INR, a short note, all percent-encoded; nothing of a merchant. */
+    @Test
+    fun theFilledInLinkGoesToThePickedAppWithTheAmountTypedInAndDidYouPayAsksAboutThatAmount() {
+        val ravi = runBlocking { container.write { ok ->
+            val p = ok.people.create("Ravi & सन्स"); ok.people.setUpiId(p.id, "ravi.k@okaxis")
+            ok.store.save(Settlement(EntryId("borrowed"), System.currentTimeMillis() - 3_600_000, PersonId(p.id), AccountId("cash"), Money(85_000, inr), SettlementDirection.RECEIVED_FROM_PERSON))
+            p.id
+        } }!!
+        openPerson("Ravi & सन्स")
+        tap("loan_pay_upi"); waitFor("upi_sheet")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Stub UPI"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Open with ₹850 filled in"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // nothing above zero: no link can be made
+        compose.onNodeWithTag("upi_app_filled_0", useUnmergedTree = true).assert(androidx.compose.ui.test.hasContentDescription("Open Stub UPI with ₹850 filled in"))
+        compose.onNodeWithTag("upi_amount", useUnmergedTree = true).performTextReplacement("0")
+        compose.onNodeWithTag("upi_app_filled_0", useUnmergedTree = true).assertIsNotEnabled()
+        // the owner's ₹1 test against a real balance
+        compose.onNodeWithTag("upi_amount", useUnmergedTree = true).performTextReplacement("1")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Open with ₹1 filled in"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val catch = Catch(); inst.addMonitor(catch)
+        try { tap("upi_app_filled_0"); compose.waitUntil(10_000) { catch.intent != null } } finally { inst.removeMonitor(catch) }
+        val sent = catch.intent!!
+        assertEquals(Intent.ACTION_VIEW, sent.action)
+        assertEquals(stubPackage, sent.`package`, "only the app the person picked, no chooser")
+        assertEquals("upi://pay?pa=ravi.k%40okaxis&pn=Ravi%20%26%20%E0%A4%B8%E0%A4%A8%E0%A5%8D%E0%A4%B8&am=1.00&cu=INR&tn=Paying%20back", sent.dataString)
+        var clip: String? = null
+        inst.runOnMainSync { clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.text?.toString() }
+        assertEquals("ravi.k@okaxis", clip, "copied as well, to paste if the app does not fill it in")
+        assertTrue(handoff().orEmpty().startsWith("$ravi|100|"), "nothing recorded; the question is about ₹1")
+        assertEquals(-85_000L, balance(ravi))
+        scenario!!.moveToState(Lifecycle.State.STARTED); scenario!!.moveToState(Lifecycle.State.RESUMED)
+        waitFor("paid_sheet")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Did you pay Ravi & सन्स ₹1?"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        tap("paid_yes")
+        compose.waitUntil(10_000) { balance(ravi) == -84_900L }
     }
 }
