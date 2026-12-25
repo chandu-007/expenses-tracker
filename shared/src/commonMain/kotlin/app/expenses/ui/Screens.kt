@@ -637,9 +637,16 @@ private fun SwipeableRow(row: RowUi, pos: CardPos, onOpen: (RowUi) -> Unit, onDe
 /** Explains why an entry cannot be edited here yet, instead of offering a form that would lose information. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReadOnlyEntryScreen(title: String, reason: String, onBack: () -> Unit, origin: app.expenses.OriginUi? = null) {
+fun ReadOnlyEntryScreen(
+    title: String, reason: String, onBack: () -> Unit, origin: app.expenses.OriginUi? = null,
+    /** Release 0.21 (plan decision 11): a bill a friend paid: "You owe Arjun ₹400 of this · Pay" opens Pay via UPI for that part. */
+    settle: app.expenses.SettleRowUi? = null, onPay: (personId: String, amountMinor: Long) -> Unit = { _, _ -> },
+) {
     Scaffold(topBar = { ScreenHeader(title, onBack, "cancel") }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (settle != null) ListCard(tag = "detail_settle_card") {
+                ListRow(settle.text, "Copy their UPI ID and pay in your UPI app", "detail_settle_${settle.personId}", onClick = { onPay(settle.personId, settle.amountMinor) }, onClickLabel = "Pay")
+            }
             Text("Can't edit this entry here", style = MaterialTheme.typography.titleMedium)
             Text(reason, modifier = Modifier.testTag("read_only_reason"))
             if (origin != null) OriginSection(origin)

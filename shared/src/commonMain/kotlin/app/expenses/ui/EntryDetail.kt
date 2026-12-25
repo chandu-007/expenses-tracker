@@ -140,6 +140,8 @@ fun EntryDetailScreen(
     merchantYear: (suspend (String) -> MerchantYearUi?)? = null,
     /** "See all" on that line: Activity with the same search (expenses, this year, these words). */
     onSeeAll: ((String) -> Unit)? = null,
+    /** Release 0.21 (plan decision 11): "Priya owes ₹350 of this · Ask" on an expense shared with friends: the person, their part, and what it was for ("Dinner (23 Dec)"). Null: no such rows. */
+    onAskShare: ((personId: String, amountMinor: Long, forWhat: String) -> Unit)? = null,
 ) {
     val d = form.draft
     val currency = BaseCurrency.current
@@ -291,6 +293,19 @@ fun EntryDetailScreen(
                 form.origin?.let { DetailOrigin(it) }
 
                 // the quiet list: what else can be done with this entry
+                // release 0.21: each friend's part of a shared bill, with Ask (rupees only); their balance as a whole is on Lent and borrowed
+                val owedParts = if (onAskShare != null && currency.code == "INR" && d.kind == DraftKind.EXPENSE) d.splitWith.mapIndexedNotNull { i, id ->
+                    parseAmount(d.splitAmounts.getOrElse(i) { "" }, currency)?.minorUnits?.takeIf { it > 0 }?.let { id to it }
+                } else emptyList()
+                if (owedParts.isNotEmpty()) Column(Modifier.fillMaxWidth().standardCard().testTag("detail_settle_card")) {
+                    val forWhat = d.note.ifBlank { "a shared bill" } + " (" + app.expenses.DatePattern("d MMM").format(d.occurredAt) + ")"
+                    owedParts.forEachIndexed { n, (id, minor) ->
+                        if (n > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        val name = people.firstOrNull { it.id == id }?.name ?: "A friend"
+                        QuietRow(Icons.Outlined.Groups, "$name owes ${Money(minor, currency).formatted()} of this · Ask", "detail_settle_$id") { onAskShare!!(id, minor, forWhat) }
+                    }
+                }
+
                 if (canSplitWith || onRefund != null || onDuplicate != null || onHistory != null) Column(Modifier.fillMaxWidth().standardCard()) {
                     val actions = buildList<@Composable () -> Unit> {
                         if (canSplitWith) add { QuietRow(Icons.Outlined.Groups, if (d.splitWith.isEmpty()) "Split with someone" else "Shared with " + d.splitWith.joinToString(", ") { id -> people.firstOrNull { it.id == id }?.name ?: "a friend" }, "detail_split") { dialog = "split" } }

@@ -173,6 +173,19 @@ class AndroidPlatform(context: Context) : Platform {
         return try { context.startActivity(intent); true } catch (_: ActivityNotFoundException) { false }
     }
 
+    /** The apps that answer `upi:` links (visible through the manifest's `<queries>` entry; no permission), by name. */
+    override fun upiApps(): List<Pair<String, String>> = try {
+        val pm = context.packageManager
+        pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .filter { it.first != context.packageName }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+    } catch (_: RuntimeException) { emptyList() }
+
+    /** The app's own launch intent: it opens at its start screen; nothing is handed to it. */
+    override fun openUpiApp(id: String): Boolean {
+        val launch = context.packageManager.getLaunchIntentForPackage(id)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        return try { context.startActivity(launch); true } catch (_: ActivityNotFoundException) { false }
+    }
+
     /** Puts [text] on the clipboard (no permission needed to write to it). */
     override fun copyText(text: String): Boolean = try {
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("RupeeLog", text)); true

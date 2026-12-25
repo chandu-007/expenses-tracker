@@ -957,6 +957,10 @@ UPDATE person SET due_day = :dueDay WHERE id = :id;
 peopleDueBetween:
 SELECT id, name, due_day FROM person WHERE deleted = 0 AND due_day IS NOT NULL AND due_day BETWEEN :fromDay AND :toDay;
 
+-- The account of the latest lent or borrowed entry: where "Did you pay …? Yes" records from by default (release 0.21). Read once when the question opens; entry_loans holds the rows.
+lastSettlementAccount:
+SELECT account_id FROM entry WHERE kind = 'SETTLEMENT' AND deleted = 0 AND account_id IS NOT NULL ORDER BY occurred_at DESC LIMIT 1;
+
 -- A restore: the file's UPI ID and due day go only to a person who has none yet.
 fillPersonExtras:
 UPDATE person SET upi_id = COALESCE(upi_id, :upiId), due_day = COALESCE(due_day, :dueDay) WHERE id = :id;

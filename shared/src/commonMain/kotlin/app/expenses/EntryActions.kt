@@ -54,7 +54,7 @@ sealed interface Editable {
     data class Form(val draft: EntryDraft, val title: String, val refundOf: String? = null, val canRefund: Boolean = false, val origin: OriginUi? = null, val canChangeKind: Boolean = false, val suggestion: SuggestedCategoryUi? = null) : Editable
 
     /** Shown read-only, with the reason it cannot be edited here yet, so nothing is changed by accident. */
-    data class ReadOnly(val id: String, val title: String, val reason: String, val origin: OriginUi? = null) : Editable
+    data class ReadOnly(val id: String, val title: String, val reason: String, val origin: OriginUi? = null, /** Release 0.21: "You owe Arjun ₹400 of this · Pay" on a bill a friend paid. */ val settle: SettleRowUi? = null) : Editable
 }
 
 /**
@@ -225,6 +225,11 @@ class EntryActions(private val ok: AppContainer.Opened.Ok, nowMillis: () -> Long
                 Editable.Form(base.copy(kind = DraftKind.REFUND, refundsEntry = target, refundableMinor = refundable), "Edit refund", refundOf = titleOf(target))
             }
             "SETTLEMENT" -> Editable.Form(base.copy(kind = DraftKind.LOAN, personId = row.person_id.orEmpty(), gave = row.direction == "PAID_TO_PERSON", note = row.note.orEmpty()), "Edit lent or borrowed")
+            // a bill a friend paid (release 0.21, decision 11): what you owe them for it, with Pay via UPI (rupees only)
+            "FRIEND_PAID" -> readOnly("This kind of entry can't be edited here yet.").let { r ->
+                val p = row.person_id?.let { ok.people.get(it) }
+                if (p == null || BaseCurrency.current.code != "INR") r else r.copy(settle = SettleRowUi(p.id, "You owe ${p.name} ${Money(row.amount_minor, BaseCurrency.current).formatted()} of this · Pay", row.amount_minor))
+            }
             else -> readOnly("This kind of entry can't be edited here yet.")
         }
     }
@@ -536,3 +541,6 @@ class EntryActions(private val ok: AppContainer.Opened.Ok, nowMillis: () -> Long
 
     fun restore(entryId: String) = ok.store.restore(EntryId(entryId))
 }
+
+/** Release 0.21: one settle-up row on an entry: [text] as drawn ("You owe Arjun ₹400 of this · Pay"), for [amountMinor] with [personId]. */
+data class SettleRowUi(val personId: String, val text: String, val amountMinor: Long)

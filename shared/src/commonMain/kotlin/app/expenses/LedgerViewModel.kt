@@ -309,7 +309,21 @@ data class LoanEntryUi(val id: String, val dateText: String, val amountText: Str
 /** The lent-and-borrowed screen: everyone's standing, the two totals, and the history of the person picked. */
 data class LoansUi(val rows: List<LoanRowUi> = emptyList(), val owedToYou: String = "", val youOwe: String = "", val selected: LoanRowUi? = null, val history: List<LoanEntryUi> = emptyList(), /** Expenses still waiting for money to come back. */ val waiting: List<WaitingRowUi> = emptyList(),
     /** Release 0.21: your own UPI ID for "Ask for ₹X" ("" when not given), and whether the ledger is in rupees (UPI only then: plan decision 13). */
-    val myUpiId: String = "", val upi: Boolean = false)
+    val myUpiId: String = "", val upi: Boolean = false,
+    /** A payment handed to a UPI app for the selected person and not answered yet (shown as a row on their page for 24 hours). */
+    val pending: UpiPendingUi? = null)
+
+/** Release 0.21: "Pay via UPI" for [personId]: [amountMinor] to pay, their UPI ID ("" when none). */
+data class PayUi(val personId: String, val name: String, val amountMinor: Long, val amountText: String, val upiId: String)
+
+/** Release 0.21: "Ask for ₹X" for [personId]; [forWhat] names one shared bill ("Dinner (23 Dec)") or is null for the whole balance. */
+data class AskUi(val personId: String, val name: String, val amountText: String, val forWhat: String?, val myUpiId: String)
+
+/** Release 0.21: "Did you pay Priya ₹650?": [accountId] is where Yes records from to start with. */
+data class UpiPendingUi(val personId: String, val name: String, val amountMinor: Long, val amountText: String, val accountId: String)
+
+/** The settle-up dialogs that are open over the current screen (release 0.21). */
+data class SettleUi(val pay: PayUi? = null, val ask: AskUi? = null, val question: UpiPendingUi? = null)
 
 /** One of the first few items waiting in To review, for the home banner. */
 data class InboxPeekRow(val title: String, val amountText: String, val credit: Boolean)
@@ -2103,6 +2117,76 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         viewModelScope.launch(Dispatchers.Main) { onDone(if (clean == null) "Enter a UPI ID like name@bank." else null) }
     }
 
+    // ---- settle up through UPI (release 0.21, plan decisions 1, 2, 9, 11) ----
+
+    private val _settle = MutableStateFlow(SettleUi())
+    val settle: StateFlow<SettleUi> get() = _settle
+    /** A UPI app was opened from the Pay sheet in this run of the app: the next return asks "Did you pay …?". */
+    @Volatile private var handedOff = false
+
+    private fun pendingOf(ok: AppContainer.Opened.Ok): UpiPendingUi? {
+        val h = app.expenses.core.domain.UpiHandoff.decode(ok.templates.setting(app.expenses.core.domain.UpiHandoff.SETTING))?.takeIf { it.isLive(nowMillis()) } ?: return null
+        val p = ok.people.get(h.personId) ?: return null
+        // a UPI payment never comes out of cash (decision 9, owner 25 Dec): the latest settlement's account if it is not cash, else the account used last, else the first non-cash; none when all are cash
+        val live = ok.db.schemaQueries.selectAccounts().executeAsList().filter { it.archived == 0L }.map { it.id to (it.type == "CASH") }
+        val account = app.expenses.core.domain.UpiHandoff.paidFrom(ok.db.schemaQueries.lastSettlementAccount().executeAsOneOrNull(), (_state.value as? UiState.Ready)?.lastAccountId, live).orEmpty()
+        return UpiPendingUi(p.id, p.name, h.amountMinor, Money(h.amountMinor, inr).formatted(), account)
+    }
+
+    /** Opens the Pay sheet for [amountMinor] to [personId]. */
+    fun startPay(personId: String, amountMinor: Long) = withStore { ok ->
+        val p = ok.people.get(personId) ?: return@withStore
+        _settle.value = SettleUi(pay = PayUi(p.id, p.name, amountMinor, Money(amountMinor, inr).formatted(), p.upiId.orEmpty()))
+    }
+
+    /** Opens "Ask for ₹X" for [amountMinor] from [personId] ([forWhat]: one shared bill). */
+    fun startAsk(personId: String, amountMinor: Long, forWhat: String? = null) = withStore { ok ->
+        val p = ok.people.get(personId) ?: return@withStore
+        _settle.value = SettleUi(ask = AskUi(p.id, p.name, Money(amountMinor, inr).formatted(), forWhat, ok.templates.setting(MY_UPI_ID).orEmpty()))
+    }
+
+    fun closeSettle() { _settle.value = SettleUi() }
+
+    /** A UPI app was opened from the Pay sheet: kept for 24 hours until "Did you pay …?" is answered (nothing is recorded yet). */
+    fun handedOff(personId: String, amountMinor: Long) = withStore { ok ->
+        ok.templates.putSetting(app.expenses.core.domain.UpiHandoff.SETTING, app.expenses.core.domain.UpiHandoff(personId, amountMinor, nowMillis()).encode())
+        handedOff = true
+        _settle.value = SettleUi()
+        if (loansWatching) loadLoans(ok)
+    }
+
+    /** The app is back in front: after a hand-off in this run, the question comes at once. */
+    fun resumedFromHandOff() {
+        if (!handedOff) return
+        handedOff = false
+        withStore { ok -> pendingOf(ok)?.let { _settle.value = SettleUi(question = it) } }
+    }
+
+    /** The row on the person's page (the app was closed meanwhile): the same question. */
+    fun askPending() = withStore { ok -> pendingOf(ok)?.let { _settle.value = SettleUi(question = it) } }
+
+    /** "Yes, record it": an "I paid it back" settlement of what was handed off, from [accountId], with Undo on the person's page. */
+    fun answerPaid(accountId: String) = withStore { ok ->
+        val q = _settle.value.question ?: pendingOf(ok) ?: return@withStore
+        val id = Uuid.random().toString()
+        val problem = runCatching {
+            ok.store.save(app.expenses.core.domain.ledger.Settlement(EntryId(id), nowMillis(), app.expenses.core.domain.ledger.PersonId(q.personId), app.expenses.core.domain.ledger.AccountId(accountId),
+                Money(q.amountMinor, inr), app.expenses.core.domain.ledger.SettlementDirection.PAID_TO_PERSON), app.expenses.core.storage.EntryDetails(note = "Paid through UPI"))
+        }.exceptionOrNull()?.message
+        if (problem != null) { say(problem); return@withStore }
+        ok.templates.putSetting(app.expenses.core.domain.UpiHandoff.SETTING, "")
+        _settle.value = SettleUi()
+        _waitingUndo.value = ScreenUndo("settle:$id", "Recorded ${q.amountText} paid to ${q.name}" + (accountNames[accountId]?.let { " from $it" } ?: ""))
+        refresh(ok)
+    }
+
+    /** "Not yet" (nothing is recorded), or "Change amount" (the caller opens the form): the hand-off is forgotten. */
+    fun forgetHandOff() = withStore { ok ->
+        ok.templates.putSetting(app.expenses.core.domain.UpiHandoff.SETTING, "")
+        _settle.value = SettleUi()
+        if (loansWatching) loadLoans(ok)
+    }
+
     /** Release 0.21: sets or (null) removes the day the balance with a person is due back (days since 1970-01-01). */
     fun setPersonDue(id: String, day: Long?) = withStore { ok -> ok.people.setDueDay(id, day); loadLoans(ok) }
 
@@ -2136,7 +2220,8 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
         }.orEmpty()
         _loans.value = LoansUi(rows, Money(rows.filter { it.minor > 0 }.sumOf { it.minor }, inr).formatted(), Money(rows.filter { it.minor < 0 }.sumOf { -it.minor }, inr).formatted(), selected, history,
             waitingRows(ok, currencyDigits, ok.db.schemaQueries.selectAccounts().executeAsList().filter { it.archived == 0L }.mapTo(HashSet()) { it.id }),
-            ok.templates.setting(MY_UPI_ID).orEmpty(), inr.code == "INR")
+            ok.templates.setting(MY_UPI_ID).orEmpty(), inr.code == "INR",
+            selected?.let { s -> pendingOf(ok)?.takeIf { it.personId == s.id } })
     }
 
     // ---- waiting to get back ("I expect this back") ----
@@ -2177,6 +2262,7 @@ class LedgerViewModel(private val container: AppContainer, private val platform:
 
     fun undoWaiting(id: String) = withStore { ok ->
         when {
+            id.startsWith("settle:") -> ok.store.delete(EntryId(id.removePrefix("settle:")))
             id.startsWith("refund:") -> ok.store.delete(EntryId(id.removePrefix("refund:")))
             id.startsWith("close:") -> ok.expects.reopen(id.removePrefix("close:"))
         }

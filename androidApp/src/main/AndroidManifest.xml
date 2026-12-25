@@ -13,6 +13,11 @@
 
     <queries>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+        <!-- Settle up (release 0.21): the UPI apps on this phone, so the person can pick one and it opens at its own start screen (this app starts no payment) -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" />
+        </intent>
         <!-- Send feedback: the mail app that opens with a message filled in (nothing is sent by this app) -->
         <intent>
             <action android:name="android.intent.action.SENDTO" />

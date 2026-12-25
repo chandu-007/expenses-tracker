@@ -204,6 +204,14 @@ class IosPlatform(host: IosHostServices) : Platform {
 
     override fun copyText(text: String): Boolean { UIPasteboard.generalPasteboard.string = text; return true }
 
+    /** iPhone cannot list apps by the links they answer: the known UPI apps, opened by their own scheme with nothing in it (no `canOpenURL`, so no LSApplicationQueriesSchemes). */
+    override fun upiApps(): List<Pair<String, String>> = IOS_UPI_APPS.map { it.first to it.second }
+
+    override fun openUpiApp(id: String): Boolean {
+        val scheme = IOS_UPI_APPS.firstOrNull { it.first == id }?.third ?: return false
+        return openExternalUrl(scheme)
+    }
+
     override fun openExternalUrl(url: String): Boolean {
         val target = NSURL.URLWithString(url) ?: return false
         UIApplication.sharedApplication.openURL(target, options = emptyMap<Any?, Any?>(), completionHandler = null)
@@ -227,3 +235,8 @@ class IosPlatform(host: IosHostServices) : Platform {
     override fun readPdfText(bytes: ByteArray, password: String?): PdfText = IosPdf.read(bytes, password)
     override fun recognizeText(bytes: ByteArray): String = IosOcr.recognize(bytes)
 }
+
+/** Release 0.21: the UPI apps the iPhone's Pay sheet offers, (id, name, scheme). Not verified on a phone yet (plan decision 17): one that does not open is left out after the owner's check. */
+private val IOS_UPI_APPS = listOf(
+    Triple("gpay", "Google Pay", "gpay://"), Triple("phonepe", "PhonePe", "phonepe://"), Triple("paytm", "Paytm", "paytmmp://"), Triple("bhim", "BHIM", "bhim://"),
+)

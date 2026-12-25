@@ -168,6 +168,15 @@ interface Platform {
     /** Puts [text] on the clipboard. False where that is not offered. */
     fun copyText(text: String): Boolean = false
 
+    /**
+     * Release 0.21 (plan decisions 1 and 17): the UPI apps this phone can open, as (id, name). Android lists the apps that answer `upi:` links; iPhone cannot list apps, so it offers the
+     * known ones (a tap that fails says so). Empty where there are none.
+     */
+    fun upiApps(): List<Pair<String, String>> = emptyList()
+
+    /** Opens the UPI app [id] (from [upiApps]) at its own start screen, as its icon would. No payment link is handed over: the person pays in it. False when it could not be opened. */
+    fun openUpiApp(id: String): Boolean = false
+
     /** Opens [url] in the app that handles it (iPhone: `shortcuts://`; both: a `mailto:` address opens the mail app with the message filled in). False when nothing could be opened. */
     fun openExternalUrl(url: String): Boolean = false
 

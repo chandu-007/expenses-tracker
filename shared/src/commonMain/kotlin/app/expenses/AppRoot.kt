@@ -481,6 +481,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                                 onCreatePerson = { name, done -> viewModel.createPerson(name, done) },
                                 problem = editorProblem, onProblemShown = viewModel::editorProblemShown,
                                 undo = detailUndo, onUndo = viewModel::undoDetailChange, onUndoGone = viewModel::detailUndoGone,
+                                onAskShare = { id, minor, what -> viewModel.startAsk(id, minor, what) },
                             )
                         } else {
                         EntryFormScreen(
@@ -512,9 +513,29 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                     }
                     is Editable.ReadOnly -> {
                         ScreenBackHandler { viewModel.closeEditor() }
-                        ReadOnlyEntryScreen(e.title, e.reason, viewModel::closeEditor, e.origin)
+                        ReadOnlyEntryScreen(e.title, e.reason, viewModel::closeEditor, e.origin, settle = e.settle, onPay = viewModel::startPay)
                     }
                 } }
+                // release 0.21: the settle-up dialogs over whatever screen opened them (the person page, an entry), and "Did you pay …?" when the app comes back from a UPI app
+                val settleUi by viewModel.settle.collectAsStateWithLifecycle(context = MAIN)
+                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { viewModel.resumedFromHandOff(); onPauseOrDispose { } }
+                fun openPerson(id: String) { viewModel.closeEditor(); loansOpen = true; viewModel.watchLoans(true); viewModel.selectLoanPerson(id) }
+                settleUi.pay?.let { p ->
+                    app.expenses.ui.PaySheet(
+                        p, androidx.compose.runtime.remember(p) { platform.upiApps() }, onCopy = { platform.copyText(it) },
+                        onOpen = { app -> if (platform.openUpiApp(app)) viewModel.handedOff(p.personId, p.amountMinor) else viewModel.say("That app could not be opened.") },
+                        onAddUpi = { viewModel.closeSettle(); openPerson(p.personId) }, onClose = viewModel::closeSettle,
+                    )
+                }
+                settleUi.ask?.let { a -> app.expenses.ui.AskDialog(a, viewModel::setMyUpi, host::shareText, onClose = viewModel::closeSettle) }
+                settleUi.question?.let { q ->
+                    app.expenses.ui.PaidQuestion(
+                        q, s.accounts,
+                        onYes = { account -> viewModel.answerPaid(account); openPerson(q.personId) },
+                        onChange = { account -> viewModel.forgetHandOff(); prefillLoan = listOf(q.personId, "1", app.expenses.core.domain.Money(q.amountMinor, BaseCurrency.current).toPlainString(), account).joinToString("|"); adding = true },
+                        onNotYet = viewModel::forgetHandOff, onClose = viewModel::closeSettle,
+                    )
+                }
                 // the screens keep their place in this list as their key (-1 is home); places 1 and 2 are the editor, decided below
                 val screens = listOf(
                     history != null, false, false, inboxOpen, healthOpen, privacyOpen, rulesOpen, captureOpen, currencyOpen, appearing,
@@ -617,7 +638,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                         attachments = stagedList, attachmentProblem = attachmentProblem, onAttach = viewModel::stageAttachment,
                         onOpenAttachment = { a -> host.openAttachment(viewModel.attachmentUri(a.id), a.mime) },
                         onRemoveAttachment = { a -> viewModel.unstageAttachment(a.id) },
-                        start = prefillTransfer?.split('|')?.let { p -> EntryDraft(null, DraftKind.TRANSFER, p[2], "", emptyList(), p[0], p[1], p.getOrElse(3) { "" }, nowMillis()) } ?: prefillLoan?.split('|')?.let { p -> EntryDraft(null, DraftKind.LOAN, p[2], "", emptyList(), s.lastAccountId, "", "", nowMillis(), personId = p[0], gave = p[1] == "1") } ?: EntryDraft(null, DraftKind.EXPENSE, prefillAmount, prefillCategory ?: s.lastCategory, emptyList(), prefillAccount ?: s.lastAccountId, "", prefillNote, nowMillis()),
+                        start = prefillTransfer?.split('|')?.let { p -> EntryDraft(null, DraftKind.TRANSFER, p[2], "", emptyList(), p[0], p[1], p.getOrElse(3) { "" }, nowMillis()) } ?: prefillLoan?.split('|')?.let { p -> EntryDraft(null, DraftKind.LOAN, p[2], "", emptyList(), p.getOrNull(3)?.ifEmpty { null } ?: s.lastAccountId, "", "", nowMillis(), personId = p[0], gave = p[1] == "1") } ?: EntryDraft(null, DraftKind.EXPENSE, prefillAmount, prefillCategory ?: s.lastCategory, emptyList(), prefillAccount ?: s.lastAccountId, "", prefillNote, nowMillis()),
                         kinds = listOf(DraftKind.EXPENSE, DraftKind.INCOME, DraftKind.TRANSFER),
                         usualCategory = viewModel::usualCategory,
                         accounts = s.accounts,
@@ -1050,7 +1071,7 @@ fun ExpensesRoot(viewModel: LedgerViewModel, host: RootHost) {
                             onGotItBack = viewModel::gotItBack, onNotExpecting = viewModel::notExpectingBack,
                             undo = waitingUndo, onUndo = viewModel::undoWaiting, onUndoGone = viewModel::waitingUndoGone,
                             onSetUpi = viewModel::setPersonUpi, onSetDue = viewModel::setPersonDue,
-                            onSetMyUpi = viewModel::setMyUpi, onShareText = host::shareText,
+                            onAsk = { id, minor -> viewModel.startAsk(id, minor) }, onPay = viewModel::startPay, onPending = viewModel::askPending,
                         )
                     }
                     else -> EntryListScreen(
